@@ -1,0 +1,16 @@
+from typing import Protocol
+from uuid import UUID
+
+
+class PasswordHasher(Protocol):
+    def hash(self, password: str) -> str: ...
+
+    def verify(self, plain: str, hashed: str) -> bool: ...
+
+
+class TokenService(Protocol):
+    def create_access_token(self, user_id: UUID) -> str: ...
+
+    def create_refresh_token(self, user_id: UUID) -> str: ...
+
+    def decode(self, token: str) -> UUID: ...
