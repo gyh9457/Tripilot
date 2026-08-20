@@ -1,7 +1,6 @@
 from collections.abc import AsyncIterator
 
-from fastapi import Depends
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.use_cases.auth_use_cases import AuthUseCases
@@ -17,9 +16,6 @@ from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
 from src.infrastructure.persistence.database import get_session
 from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
 from src.infrastructure.persistence.user_repository import SQLModelUserRepository
-
-_bearer = HTTPBearer(auto_error=False)
-
 
 def get_trip_repository(session: AsyncSession = Depends(get_session)) -> TripRepository:
     return SQLModelTripRepository(session)
@@ -52,9 +48,10 @@ def get_trip_use_cases(
 
 
 async def get_current_user(
-    creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    request: Request,
     auth: AuthUseCases = Depends(get_auth_use_cases),
 ) -> User:
-    if creds is None:
-        raise InvalidCredentialsError("missing authorization header")
-    return await auth.get_user_from_token(creds.credentials)
+    token = request.cookies.get("access_token")
+    if not token:
+        raise InvalidCredentialsError("未登录")
+    return await auth.get_user_from_token(token)
