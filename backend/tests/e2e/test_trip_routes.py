@@ -73,7 +73,7 @@ async def client(db_engine):
         yield c
 
 
-async def _register_and_token(client) -> str:
+async def _register_and_cookies(client) -> dict:
     email = f"user-{uuid4().hex[:8]}@example.com"
     await client.post(
         "/api/v1/auth/register",
@@ -83,7 +83,7 @@ async def _register_and_token(client) -> str:
         "/api/v1/auth/login",
         json={"email": email, "password": "password123"},
     )
-    return login.json()["access_token"]
+    return {"access_token": login.cookies["access_token"]}
 
 
 def _create_payload() -> dict:
@@ -95,10 +95,9 @@ def _create_payload() -> dict:
 
 
 async def test_create_and_get_trip(client):
-    token = await _register_and_token(client)
-    headers = {"Authorization": f"Bearer {token}"}
+    cookies = await _register_and_cookies(client)
 
-    resp = await client.post("/api/v1/trips", json=_create_payload(), headers=headers)
+    resp = await client.post("/api/v1/trips", json=_create_payload(), cookies=cookies)
     assert resp.status_code == 201
     body = resp.json()
     assert body["status"] == "draft"
@@ -107,46 +106,43 @@ async def test_create_and_get_trip(client):
     assert body["days"][0]["items"][0]["name"] == "浅草寺"
 
     trip_id = body["id"]
-    resp = await client.get(f"/api/v1/trips/{trip_id}", headers=headers)
+    resp = await client.get(f"/api/v1/trips/{trip_id}", cookies=cookies)
     assert resp.status_code == 200
     assert resp.json()["id"] == trip_id
 
 
 async def test_list_trips(client):
-    token = await _register_and_token(client)
-    headers = {"Authorization": f"Bearer {token}"}
-    await client.post("/api/v1/trips", json=_create_payload(), headers=headers)
-    await client.post("/api/v1/trips", json=_create_payload(), headers=headers)
+    cookies = await _register_and_cookies(client)
+    await client.post("/api/v1/trips", json=_create_payload(), cookies=cookies)
+    await client.post("/api/v1/trips", json=_create_payload(), cookies=cookies)
 
-    resp = await client.get("/api/v1/trips", headers=headers)
+    resp = await client.get("/api/v1/trips", cookies=cookies)
     assert resp.status_code == 200
     assert len(resp.json()) == 2
 
 
 async def test_update_trip_status(client):
-    token = await _register_and_token(client)
-    headers = {"Authorization": f"Bearer {token}"}
-    created = await client.post("/api/v1/trips", json=_create_payload(), headers=headers)
+    cookies = await _register_and_cookies(client)
+    created = await client.post("/api/v1/trips", json=_create_payload(), cookies=cookies)
     trip_id = created.json()["id"]
 
     resp = await client.patch(
         f"/api/v1/trips/{trip_id}",
         json={"status": "confirmed"},
-        headers=headers,
+        cookies=cookies,
     )
     assert resp.status_code == 200
     assert resp.json()["status"] == "confirmed"
 
 
 async def test_delete_trip(client):
-    token = await _register_and_token(client)
-    headers = {"Authorization": f"Bearer {token}"}
-    created = await client.post("/api/v1/trips", json=_create_payload(), headers=headers)
+    cookies = await _register_and_cookies(client)
+    created = await client.post("/api/v1/trips", json=_create_payload(), cookies=cookies)
     trip_id = created.json()["id"]
 
-    resp = await client.delete(f"/api/v1/trips/{trip_id}", headers=headers)
+    resp = await client.delete(f"/api/v1/trips/{trip_id}", cookies=cookies)
     assert resp.status_code == 204
-    resp = await client.get(f"/api/v1/trips/{trip_id}", headers=headers)
+    resp = await client.get(f"/api/v1/trips/{trip_id}", cookies=cookies)
     assert resp.status_code == 404
 
 
@@ -156,29 +152,28 @@ async def test_trip_requires_auth(client):
 
 
 async def test_other_user_cannot_read_trip(client):
-    token_a = await _register_and_token(client)
+    cookies_a = await _register_and_cookies(client)
     created = await client.post(
         "/api/v1/trips", json=_create_payload(),
-        headers={"Authorization": f"Bearer {token_a}"},
+        cookies=cookies_a,
     )
     trip_id = created.json()["id"]
 
-    token_b = await _register_and_token(client)
+    cookies_b = await _register_and_cookies(client)
     resp = await client.get(
         f"/api/v1/trips/{trip_id}",
-        headers={"Authorization": f"Bearer {token_b}"},
+        cookies=cookies_b,
     )
     assert resp.status_code == 404
 
 
 async def test_patch_invalid_status_returns_422(client):
-    token = await _register_and_token(client)
-    headers = {"Authorization": f"Bearer {token}"}
-    created = await client.post("/api/v1/trips", json=_create_payload(), headers=headers)
+    cookies = await _register_and_cookies(client)
+    created = await client.post("/api/v1/trips", json=_create_payload(), cookies=cookies)
     trip_id = created.json()["id"]
     resp = await client.patch(
         f"/api/v1/trips/{trip_id}",
         json={"status": "bogus"},
-        headers=headers,
+        cookies=cookies,
     )
     assert resp.status_code == 422
