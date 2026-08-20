@@ -42,7 +42,12 @@ async def test_register_and_login_flow(client):
         json={"email": "alice@example.com", "password": "password123", "display_name": "Alice"},
     )
     assert resp.status_code == 201
-    assert resp.json()["email"] == "alice@example.com"
+    data = resp.json()
+    assert data["email"] == "alice@example.com"
+    assert data["display_name"] == "Alice"
+    # 验证 cookie 被设置
+    assert "access_token" in resp.cookies
+    assert "refresh_token" in resp.cookies
 
     resp = await client.post(
         "/api/v1/auth/login",
@@ -50,9 +55,8 @@ async def test_register_and_login_flow(client):
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data["access_token"]
-    assert data["refresh_token"]
-    assert data["token_type"] == "bearer"
+    assert data["email"] == "alice@example.com"
+    assert "access_token" in resp.cookies
 
 
 async def test_login_wrong_password_returns_401(client):
@@ -85,7 +89,10 @@ async def test_refresh_returns_new_access(client):
         "/api/v1/auth/login",
         json={"email": "dave@example.com", "password": "password123"},
     )
-    refresh = login.json()["refresh_token"]
-    resp = await client.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
+    # 使用 login 设置的 cookie 调 refresh
+    resp = await client.post(
+        "/api/v1/auth/refresh",
+        cookies={"refresh_token": login.cookies["refresh_token"]},
+    )
     assert resp.status_code == 200
-    assert resp.json()["access_token"]
+    assert resp.json()["email"] == "dave@example.com"
