@@ -1,0 +1,74 @@
+// frontend/src/types/index.ts
+export interface User {
+  id: string;
+  email: string;
+  display_name: string | null;
+}
+
+export interface Destination {
+  city: string;
+  country: string;
+  region?: string | null;
+}
+
+export interface DateRange {
+  start_date: string;
+  end_date: string;
+}
+
+export interface Preferences {
+  interests: string[];
+  budget_level: string;
+  pace: string;
+  accommodation_type?: string | null;
+}
+
+export interface TripItem {
+  id: string;
+  type: string;
+  name: string;
+  description: string;
+  location: Record<string, unknown> | null;
+  start_time: string | null;
+  end_time: string | null;
+  order: number;
+}
+
+export interface Day {
+  id: string;
+  day_number: number;
+  date: string | null;
+  items: TripItem[];
+}
+
+export interface Trip {
+  id: string;
+  destination: Destination;
+  date_range: DateRange;
+  preferences: Preferences;
+  status: string;
+  days: Day[];
+}
+
+export interface CreateTripRequest {
+  destination: Destination;
+  date_range: DateRange;
+  preferences: Preferences;
+}
+
+export interface UpdateTripRequest {
+  status?: string;
+  days?: Day[];
+}
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(message: string, status: number, code: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
