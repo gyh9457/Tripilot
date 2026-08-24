@@ -56,8 +56,39 @@ Tripilot/
 - **Python 3.14+** + [uv](https://docs.astral.sh/uv/)
 - **Node.js 20+** + npm
 - **Docker**（用于 PostgreSQL；推荐 [OrbStack](https://orbstack.dev/) 或 Docker Desktop）
+- **make**（macOS 自带）
+- **HTTPS 证书**：运行 `./scripts/setup-https.sh` 生成（推荐安装 [mkcert](https://github.com/FiloSottile/mkcert) 以获得浏览器信任的证书）
 
-### 1. 启动后端
+### 首次启动
+
+```bash
+# 1. 配置环境变量（按需编辑 backend/.env，至少填入 LLM_API_KEY）
+make setup
+
+# 2. 生成 HTTPS 证书（首次运行）
+./scripts/setup-https.sh
+
+# 3. 一键启动全部服务
+make dev
+```
+
+启动后访问 https://localhost:3000 即可使用。
+
+### 分别启动（需要时）
+
+```bash
+make dev          # 全部启动
+make dev-db       # 仅 PostgreSQL
+make dev-backend  # 仅后端 API（https://localhost:8000）
+make dev-frontend # 仅前端（https://localhost:3000）
+```
+
+### 手动启动（逐步了解每个环节）
+
+<details>
+<summary>展开查看逐步操作</summary>
+
+#### 1. 启动后端
 
 ```bash
 # 进入后端目录
@@ -76,11 +107,11 @@ uv sync --extra dev
 # 执行数据库迁移
 uv run alembic upgrade head
 
-# 启动 API 服务（默认 http://localhost:8000）
+# 启动 API 服务（默认 https://localhost:8000）
 uv run uvicorn src.main:app --reload
 ```
 
-### 2. 启动前端
+#### 2. 启动前端
 
 ```bash
 # 新开一个终端，进入前端目录
@@ -89,15 +120,17 @@ cd frontend
 # 安装依赖
 npm install
 
-# 启动开发服务器（默认 http://localhost:3000）
+# 启动开发服务器（默认 https://localhost:3000）
 npm run dev
 ```
 
+</details>
+
 ### 3. 验证
 
-打开浏览器访问 **http://localhost:3000**，你将被重定向到登录页。注册一个账号后即可开始使用。
+打开浏览器访问 **https://localhost:3000**，你将被重定向到登录页。注册一个账号后即可开始使用。
 
-**API 文档**：启动后端后访问 http://localhost:8000/api/v1/docs（Swagger UI）。
+**API 文档**：启动后端后访问 https://localhost:8000/api/v1/docs（Swagger UI）。
 
 ### 环境变量一览
 
@@ -111,40 +144,41 @@ npm run dev
 | `LLM_BASE_URL` | LLM API 地址 | `https://api.openai.com/v1` |
 | `LLM_MODEL` | 模型名称 | `gpt-4o-mini` |
 | `LLM_API_KEY` | LLM API 密钥 | 需填入真实 key |
-| `CORS_ORIGINS` | 允许的前端地址 | `http://localhost:3000` |
+| `CORS_ORIGINS` | 允许的前端地址 | `https://localhost:3000` |
+| `COOKIE_SECURE` | Cookie Secure 标志 | `true` |
 
 **前端**（`frontend/.env.local`）：
 
 | 变量 | 说明 | 默认值 |
 |------|------|--------|
-| `NEXT_PUBLIC_API_URL` | 后端 API 地址 | `http://localhost:8000/api/v1` |
+| `NEXT_PUBLIC_API_URL` | 后端 API 地址 | `https://localhost:8000/api/v1` |
 
 ## 测试
 
-### 后端
+```bash
+make test          # 运行全部测试（后端 + 前端）
+make test-backend  # 仅后端
+make test-frontend # 仅前端
+```
+
+### 手动运行（按层级）
+
+#### 后端
 
 ```bash
 cd backend
-
-# 运行全部测试（需要 PostgreSQL 运行中）
-uv run pytest
-
-# 按层级运行
-uv run pytest tests/unit/
-uv run pytest tests/integration/
-uv run pytest tests/e2e/
+uv run pytest                     # 全部测试（需要 PostgreSQL 运行中）
+uv run pytest tests/unit/          # 单元测试
+uv run pytest tests/integration/   # 集成测试
+uv run pytest tests/e2e/           # 端到端测试
 ```
 
-### 前端
+#### 前端
 
 ```bash
 cd frontend
-
-# 单次运行
-npm test
-
-# 监听模式
-npm run test:watch
+npm test            # 单次运行
+npm run test:watch  # 监听模式
 ```
 
 ## 架构概要
@@ -183,5 +217,5 @@ presentation  →  application  →  domain  ←  infrastructure
 ## 已知问题
 
 1. **Server Component 认证**：`trips/page.tsx` 和 `trips/[id]/page.tsx` 的服务端 fetch 无法携带浏览器 Cookie，列表页和详情页的部分数据加载需改为客户端 fetch 或通过 `cookies()` 转发。
-2. **Cookie secure 标志**：当前 `secure=False`，生产环境需改为 `secure=True` 并配置 `samesite`。
+2. **Cookie secure 标志**：当前可通过 `COOKIE_SECURE` 环境变量控制（默认 `true`，HTTPS）。切换到 HTTP 开发时将 `COOKIE_SECURE` 设为 `false`。
 3. **CSRF**：Cookie 认证存在 CSRF 风险，`samesite="lax"` 已缓解大部分场景，后续可考虑添加 CSRF Token。
