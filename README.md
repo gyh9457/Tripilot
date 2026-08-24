@@ -1,32 +1,187 @@
-# 旅行规划应用
+# Tripilot
 
-## 后端结构（backend/）
+AI 驱动的旅行规划应用，前后端分离架构。
 
-后端为 FastAPI 项目，采用领域驱动设计（DDD）分层，由 `uv` 管理依赖（Python 3.14）：
+## 项目结构
 
 ```
-backend/
-├── pyproject.toml          # 项目元数据与依赖（uv 管理）
-├── .env.example            # 环境变量示例
-├── docker-compose.yml      # PostgreSQL 16（含 tripilot_dev / tripilot_test 两个库）
-├── initdb/                 # 数据库初始化脚本
-├── src/
-│   ├── domain/             # 领域层：entities / value_objects / services / interfaces
-│   ├── application/        # 应用层：use_cases
-│   ├── infrastructure/     # 基础设施层：llm / persistence / auth
-│   └── presentation/       # 表现层：routes / schemas
-└── tests/                  # unit / integration / e2e 三层层级测试
+Tripilot/
+├── AGENTS.md                 # 项目通用约定（Git 规范、编码准则）
+├── CLAUDE.md                 # → AGENTS.md
+├── README.md
+├── docs/                     # 设计与计划文档
+│   └── superpowers/
+│       ├── plans/            # 实现计划
+│       └── specs/            # 设计规格
+├── backend/                  # FastAPI + DDD 后端
+│   ├── AGENTS.md             # 后端专属规范
+│   ├── pyproject.toml        # 项目元数据与依赖（uv 管理）
+│   ├── .env.example          # 环境变量示例
+│   ├── docker-compose.yml    # PostgreSQL 16
+│   ├── alembic.ini           # 数据库迁移配置
+│   ├── migrations/           # Alembic 迁移文件
+│   ├── initdb/               # 容器初始化 SQL（自动创建 test DB）
+│   ├── src/
+│   │   ├── domain/           # 领域层：entities / value_objects / services / interfaces
+│   │   ├── application/      # 应用层：use_cases
+│   │   ├── infrastructure/   # 基础设施层：llm / persistence / auth
+│   │   └── presentation/     # 表现层：routes / schemas
+│   └── tests/                # unit / integration / e2e
+└── frontend/                 # Next.js 前端
+    ├── AGENTS.md             # 前端专属规范（Next.js 16）
+    ├── package.json          # 依赖与脚本
+    ├── .env.local            # 前端环境变量
+    └── src/
+        ├── app/              # App Router 页面与布局
+        ├── components/       # UI 组件（shadcn/ui + 业务组件）
+        ├── lib/              # API 客户端、Auth Context、工具函数
+        └── types/            # TypeScript 类型定义
 ```
 
-## Backend 启动指南
+## 技术栈
+
+| 层 | 技术 |
+|---|------|
+| 前端 | Next.js 16.3.1、React 19、TypeScript、Tailwind CSS v4、shadcn/ui v4（Base UI） |
+| 后端 | Python 3.14、FastAPI、SQLModel、DDD（四层架构） |
+| 数据库 | PostgreSQL 16（Docker Compose） |
+| LLM | LiteLLM（统一调用接口，兼容 OpenAI） |
+| 包管理 | uv（后端）、npm（前端） |
+| 测试 | pytest + pytest-asyncio（后端）、Vitest + Testing Library（前端） |
+
+## 本地运行完整应用
+
+### 前置条件
+
+- **Python 3.14+** + [uv](https://docs.astral.sh/uv/)
+- **Node.js 20+** + npm
+- **Docker**（用于 PostgreSQL；推荐 [OrbStack](https://orbstack.dev/) 或 Docker Desktop）
+
+### 1. 启动后端
 
 ```bash
+# 进入后端目录
 cd backend
-cp .env.example .env       # 按需修改
-docker compose up -d db    # 启动 PostgreSQL
+
+# 配置环境变量
+cp .env.example .env
+# 编辑 .env：至少要配置 LLM_API_KEY（如使用 OpenAI 兼容接口则填入真实 key）
+
+# 启动 PostgreSQL（首次运行会自动创建 tripilot_dev 和 tripilot_test 数据库）
+docker compose up -d db
+
+# 安装依赖
 uv sync --extra dev
+
+# 执行数据库迁移
 uv run alembic upgrade head
+
+# 启动 API 服务（默认 http://localhost:8000）
 uv run uvicorn src.main:app --reload
 ```
 
-测试：`uv run pytest`
+### 2. 启动前端
+
+```bash
+# 新开一个终端，进入前端目录
+cd frontend
+
+# 安装依赖
+npm install
+
+# 启动开发服务器（默认 http://localhost:3000）
+npm run dev
+```
+
+### 3. 验证
+
+打开浏览器访问 **http://localhost:3000**，你将被重定向到登录页。注册一个账号后即可开始使用。
+
+**API 文档**：启动后端后访问 http://localhost:8000/api/v1/docs（Swagger UI）。
+
+### 环境变量一览
+
+**后端**（`backend/.env`）：
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `DATABASE_URL` | 主数据库连接串 | `postgresql+asyncpg://tripilot:tripilot@localhost:5432/tripilot_dev` |
+| `DATABASE_URL_TEST` | 测试数据库连接串 | `postgresql+asyncpg://tripilot:tripilot@localhost:5432/tripilot_test` |
+| `JWT_SECRET` | JWT 签名密钥 | 需修改为随机字符串 |
+| `LLM_BASE_URL` | LLM API 地址 | `https://api.openai.com/v1` |
+| `LLM_MODEL` | 模型名称 | `gpt-4o-mini` |
+| `LLM_API_KEY` | LLM API 密钥 | 需填入真实 key |
+| `CORS_ORIGINS` | 允许的前端地址 | `http://localhost:3000` |
+
+**前端**（`frontend/.env.local`）：
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `NEXT_PUBLIC_API_URL` | 后端 API 地址 | `http://localhost:8000/api/v1` |
+
+## 测试
+
+### 后端
+
+```bash
+cd backend
+
+# 运行全部测试（需要 PostgreSQL 运行中）
+uv run pytest
+
+# 按层级运行
+uv run pytest tests/unit/
+uv run pytest tests/integration/
+uv run pytest tests/e2e/
+```
+
+### 前端
+
+```bash
+cd frontend
+
+# 单次运行
+npm test
+
+# 监听模式
+npm run test:watch
+```
+
+## 架构概要
+
+### 后端分层
+
+```
+presentation  →  application  →  domain  ←  infrastructure
+   (routes)      (use_cases)   (entities)     (persistence/llm/auth)
+```
+
+依赖方向：外层依赖内层，domain 层不依赖任何外部库。
+
+- **domain** — 核心业务对象：Trip、User、Day、TripItem，以及 Repository 接口
+- **application** — 用例编排：AuthUseCases、TripUseCases
+- **infrastructure** — 技术实现：SQLModel 持久化、JWT 认证、LiteLLM 客户端
+- **presentation** — FastAPI 路由、Pydantic schemas、依赖注入
+
+### 前端路由
+
+| 路由 | 权限 | 说明 |
+|------|------|------|
+| `/login` | 公开 | 登录表单 |
+| `/register` | 公开 | 注册表单 |
+| `/trips` | 需登录 | 行程卡片列表 |
+| `/trips/new` | 需登录 | 创建行程 |
+| `/trips/[id]` | 需登录 | 行程详情（天时间线） |
+| `/trips/[id]/edit` | 需登录 | 编辑行程（状态修改） |
+
+### 认证流程
+
+- 后端使用 **httpOnly Cookie** 传递 JWT，登录/注册后 Set-Cookie
+- 前端 Client Components 通过 `credentials: 'include'` 自动携带 Cookie
+- 前端通过 AuthContext（`AuthProvider` + `useAuth`）管理认证状态
+
+## 已知问题
+
+1. **Server Component 认证**：`trips/page.tsx` 和 `trips/[id]/page.tsx` 的服务端 fetch 无法携带浏览器 Cookie，列表页和详情页的部分数据加载需改为客户端 fetch 或通过 `cookies()` 转发。
+2. **Cookie secure 标志**：当前 `secure=False`，生产环境需改为 `secure=True` 并配置 `samesite`。
+3. **CSRF**：Cookie 认证存在 CSRF 风险，`samesite="lax"` 已缓解大部分场景，后续可考虑添加 CSRF Token。
