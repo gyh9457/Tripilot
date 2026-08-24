@@ -1,3 +1,5 @@
+import os
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
@@ -12,13 +14,15 @@ from src.presentation.schemas.auth import (
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+
 
 def _set_auth_cookies(response: JSONResponse, access_token: str, refresh_token: str):
     response.set_cookie(
         key="access_token",
         value=access_token,
         httponly=True,
-        secure=False,
+        secure=COOKIE_SECURE,
         samesite="lax",
         max_age=900,
         path="/api",
@@ -27,7 +31,7 @@ def _set_auth_cookies(response: JSONResponse, access_token: str, refresh_token: 
         key="refresh_token",
         value=refresh_token,
         httponly=True,
-        secure=False,
+        secure=COOKIE_SECURE,
         samesite="lax",
         max_age=604800,
         path="/api/v1/auth",
@@ -86,7 +90,7 @@ async def refresh(
         key="access_token",
         value=access,
         httponly=True,
-        secure=False,
+        secure=COOKIE_SECURE,
         samesite="lax",
         max_age=900,
         path="/api",
