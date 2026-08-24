@@ -5,7 +5,8 @@ dev: dev-db
 	(cd backend && uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000 \
 		--ssl-certfile ../certs/localhost.pem \
 		--ssl-keyfile ../certs/localhost-key.pem) & \
-	(cd frontend && npm run dev -- \
+	(cd frontend && NODE_TLS_REJECT_UNAUTHORIZED=0 npm run dev -- \
+		--experimental-https \
 		--experimental-https-cert ../certs/localhost.pem \
 		--experimental-https-key ../certs/localhost-key.pem) & \
 	wait
@@ -22,7 +23,8 @@ dev-backend:
 
 # 启动前端开发服务器（https://localhost:3000）
 dev-frontend:
-	cd frontend && npm run dev -- \
+	cd frontend && NODE_TLS_REJECT_UNAUTHORIZED=0 npm run dev -- \
+		--experimental-https \
 		--experimental-https-cert ../certs/localhost.pem \
 		--experimental-https-key ../certs/localhost-key.pem
 

@@ -1,32 +1,47 @@
+'use client';
+
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/api';
 import { Trip } from '@/types';
 import { StatusBadge } from '@/components/trips/status-badge';
 import { DayTimeline } from '@/components/trips/day-timeline';
 import { formatDateRange, daysBetween } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { DeleteButton } from '@/components/trips/delete-button';
-import { notFound } from 'next/navigation';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:8000/api/v1';
+export default function TripDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const [trip, setTrip] = useState<Trip | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-async function getTrip(id: string): Promise<Trip | null> {
-  try {
-    const res = await fetch(`${API_BASE}/trips/${id}`, {
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      cache: 'no-store',
-    });
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
+  useEffect(() => {
+    api.trips.get(id)
+      .then(setTrip)
+      .catch(() => setError('加载行程失败'))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-muted border-t-primary" />
+      </div>
+    );
   }
-}
 
-export default async function TripDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const trip = await getTrip(id);
-  if (!trip) notFound();
+  if (!trip) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24">
+        <p className="text-muted-foreground">{error || '行程不存在'}</p>
+        <Link href="/trips" className="mt-4">
+          <Button variant="outline">返回行程列表</Button>
+        </Link>
+      </div>
+    );
+  }
 
   const days = daysBetween(trip.date_range.start_date, trip.date_range.end_date);
 
