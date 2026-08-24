@@ -1,26 +1,30 @@
+'use client';
+
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/api';
 import { Trip } from '@/types';
 import { TripCard } from '@/components/trips/trip-card';
 import { Button } from '@/components/ui/button';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:8000/api/v1';
+export default function TripsPage() {
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const [loading, setLoading] = useState(true);
 
-async function getTrips(): Promise<Trip[]> {
-  try {
-    const res = await fetch(`${API_BASE}/trips`, {
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      cache: 'no-store',
-    });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
+  useEffect(() => {
+    api.trips.list()
+      .then(setTrips)
+      .catch(() => setTrips([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-muted border-t-primary" />
+      </div>
+    );
   }
-}
-
-export default async function TripsPage() {
-  const trips = await getTrips();
 
   return (
     <div>
