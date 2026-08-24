@@ -1,3 +1,4 @@
 .claude/
 .mine/
 mine/
+certs/*.pem
