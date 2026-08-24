@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { DeleteButton } from '@/components/trips/delete-button';
 import { notFound } from 'next/navigation';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:8000/api/v1';
 
 async function getTrip(id: string): Promise<Trip | null> {
   try {
