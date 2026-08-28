@@ -1,4 +1,6 @@
 .claude/
+.workbuddy/
 .mine/
 mine/
 certs/*.pem
+node_modules/
