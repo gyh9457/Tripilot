@@ -1,19 +1,24 @@
-.PHONY: dev dev-db dev-backend dev-frontend install setup test test-backend test-frontend
+.PHONY: dev dev-db dev-worker dev-backend dev-frontend install setup test test-backend test-frontend
 
-# 启动全部服务（数据库 + 后端 + 前端）
+# 启动全部服务（数据库 + Redis + 后端 + worker + 前端）
 dev: dev-db
 	(cd backend && uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000 \
 		--ssl-certfile ../certs/localhost.pem \
 		--ssl-keyfile ../certs/localhost-key.pem) & \
+	(cd backend && uv run arq src.infrastructure.jobs.worker.WorkerSettings) & \
 	(cd frontend && NODE_TLS_REJECT_UNAUTHORIZED=0 npm run dev -- \
 		--experimental-https \
 		--experimental-https-cert ../certs/localhost.pem \
 		--experimental-https-key ../certs/localhost-key.pem) & \
 	wait
 
-# 启动 PostgreSQL
+# 启动 PostgreSQL + Redis
 dev-db:
-	cd backend && docker compose up -d db
+	cd backend && docker compose up -d db redis
+
+# 启动后台任务 worker（arq）
+dev-worker:
+	cd backend && uv run arq src.infrastructure.jobs.worker.WorkerSettings
 
 # 启动后端 API（https://localhost:8000）
 dev-backend:
