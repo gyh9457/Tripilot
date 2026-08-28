@@ -11,5 +11,8 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4o-mini"
     llm_api_key: str = ""
 
+    # Redis（任务队列 + 状态发布）
+    redis_url: str = "redis://localhost:6379"
+
 
 settings = Settings()

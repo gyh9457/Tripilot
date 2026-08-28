@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 
+import redis.asyncio as aioredis
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,10 +9,15 @@ from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.user import User
 from src.domain.exceptions import InvalidCredentialsError
 from src.domain.interfaces.auth import PasswordHasher, TokenService
+from src.domain.interfaces.job_queue import JobQueue
+from src.domain.interfaces.status_publisher import StatusPublisher
 from src.domain.interfaces.trip_repository import TripRepository
 from src.domain.interfaces.user_repository import UserRepository
 from src.infrastructure.auth.jwt import JWTTokenService
 from src.infrastructure.auth.password import BcryptPasswordHasher
+from src.infrastructure.config import settings
+from src.infrastructure.jobs.publisher import RedisStatusPublisher
+from src.infrastructure.jobs.queue import ArqJobQueue
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
 from src.infrastructure.persistence.database import get_session
 from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
@@ -41,10 +47,29 @@ def get_auth_use_cases(
     return AuthUseCases(users=user_repo, password_hasher=hasher, token_service=tokens)
 
 
+def get_redis() -> aioredis.Redis:
+    return aioredis.from_url(settings.redis_url, decode_responses=True)
+
+
+def get_job_queue() -> JobQueue:
+    return ArqJobQueue()
+
+
+def get_status_publisher(redis: aioredis.Redis = Depends(get_redis)) -> StatusPublisher:
+    return RedisStatusPublisher(redis)
+
+
 def get_trip_use_cases(
     trip_repo: TripRepository = Depends(get_trip_repository),
+    queue: JobQueue = Depends(get_job_queue),
+    events: StatusPublisher = Depends(get_status_publisher),
 ) -> TripUseCases:
-    return TripUseCases(trips=trip_repo, planner=LiteLLMItineraryPlanner())
+    return TripUseCases(
+        trips=trip_repo,
+        planner=LiteLLMItineraryPlanner(),
+        queue=queue,
+        events=events,
+    )
 
 
 async def get_current_user(
