@@ -1,7 +1,11 @@
+import json
+from collections.abc import AsyncIterator
 from datetime import date, time
 from uuid import UUID
 
+import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
 
 from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.trip import Day, TripItem, TripStatus
@@ -10,7 +14,8 @@ from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
 from src.domain.value_objects.time_slot import TimeSlot
-from src.presentation.dependencies import get_current_user, get_trip_use_cases
+from src.infrastructure.jobs.publisher import RedisStatusPublisher
+from src.presentation.dependencies import get_current_user, get_redis, get_trip_use_cases
 from src.presentation.schemas.trips import (
     CreateTripRequest,
     DayOut,
@@ -101,3 +106,47 @@ async def delete_trip(
     trips: TripUseCases = Depends(get_trip_use_cases),
 ) -> None:
     await trips.delete_trip(trip_id, current_user.id)
+
+
+def _sse_event(data: dict) -> str:
+    return f"event: status\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+async def _status_stream(
+    trip_id: UUID,
+    user_id: UUID,
+    trips: TripUseCases,
+    redis: aioredis.Redis,
+) -> AsyncIterator[str]:
+    pubsub = redis.pubsub()
+    channel = RedisStatusPublisher.channel(trip_id)
+    try:
+        await pubsub.subscribe(channel)
+        trip = await trips.get_trip(trip_id, user_id)
+        yield _sse_event({"trip_id": str(trip_id), "status": trip.status.value})
+        if trip.status != TripStatus.GENERATING:
+            return
+        async for message in pubsub.listen():
+            if message["type"] != "message":
+                continue
+            payload = json.loads(message["data"])
+            yield _sse_event(payload)
+            if TripStatus(payload["status"]) != TripStatus.GENERATING:
+                return
+    finally:
+        await pubsub.aclose()
+
+
+@router.get("/{trip_id}/stream")
+async def stream_trip_status(
+    trip_id: UUID,
+    current_user: User = Depends(get_current_user),
+    trips: TripUseCases = Depends(get_trip_use_cases),
+    redis: aioredis.Redis = Depends(get_redis),
+) -> StreamingResponse:
+    await trips.get_trip(trip_id, current_user.id)  # 404 if not owner
+    return StreamingResponse(
+        _status_stream(trip_id, current_user.id, trips, redis),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache"},
+    )
