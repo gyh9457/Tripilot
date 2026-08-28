@@ -84,7 +84,7 @@ export function TripForm() {
     return (
       <div className="flex flex-col items-center justify-center py-24">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-muted border-t-primary" />
-        <p className="mt-4 text-muted-foreground">AI 正在生成行程...</p>
+        <p className="mt-4 text-muted-foreground">正在创建行程...</p>
       </div>
     );
   }
