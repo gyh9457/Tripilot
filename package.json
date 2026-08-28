@@ -1,0 +1,9 @@
+{
+  "name": "tripilot",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tripilot 项目级工具依赖。OpenSpec CLI 安装在此处以保持 spec 工作流按仓库自包含，而非污染 $HOME。",
+  "devDependencies": {
+    "@fission-ai/openspec": "^1.11.0"
+  }
+}
