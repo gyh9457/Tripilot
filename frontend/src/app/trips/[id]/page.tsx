@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, streamTripStatus } from '@/lib/api';
 import { Trip } from '@/types';
 import { StatusBadge } from '@/components/trips/status-badge';
 import { DayTimeline } from '@/components/trips/day-timeline';
@@ -18,11 +18,56 @@ export default function TripDetailPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    api.trips.get(id)
-      .then(setTrip)
-      .catch(() => setError('加载行程失败'))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    api.trips
+      .get(id)
+      .then((t) => {
+        if (!cancelled) setTrip(t);
+      })
+      .catch(() => {
+        if (!cancelled) setError('加载行程失败');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
+
+  // 生成中 → 订阅状态流(SSE)
+  useEffect(() => {
+    if (!trip || trip.status !== 'generating') return;
+
+    const controller = new AbortController();
+    streamTripStatus(
+      id,
+      (event) => {
+        setTrip((prev) => (prev ? { ...prev, status: event.status } : prev));
+      },
+      controller.signal,
+    );
+
+    return () => {
+      controller.abort();
+    };
+  }, [id, trip?.status]);
+
+  // 生成完成(终态)后拉取全量行程(若 SSE 仅推送了 status 而未携带 days)
+  useEffect(() => {
+    if (!trip || trip.status === 'generating' || (trip.days?.length ?? 0) > 0) return;
+
+    let cancelled = false;
+    api.trips
+      .get(id)
+      .then((full) => {
+        if (!cancelled) setTrip(full);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id, trip?.status, trip?.days?.length]);
 
   if (loading) {
     return (
@@ -39,6 +84,15 @@ export default function TripDetailPage() {
         <Link href="/trips" className="mt-4">
           <Button variant="outline">返回行程列表</Button>
         </Link>
+      </div>
+    );
+  }
+
+  if (trip.status === 'generating') {
+    return (
+      <div className="flex flex-col items-center justify-center py-24">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-muted border-t-primary" />
+        <p className="mt-4 text-muted-foreground">正在生成你的行程…</p>
       </div>
     );
   }
@@ -85,7 +139,7 @@ export default function TripDetailPage() {
         </div>
       </div>
 
-      {/* 日时间线 */}
+      {/* 日时间线 (生成中 days 为空, 此处为空白, 依赖 SSE 推送终态后重取渲染) */}
       <div className="space-y-8">
         {trip.days.map((day) => (
           <DayTimeline key={day.id} day={day} />

@@ -26,6 +26,63 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
+export interface TripStatusEvent {
+  trip_id: string;
+  status: string;
+}
+
+function parseSseFrame(frame: string): TripStatusEvent | null {
+  const dataLine = frame.split('\n').find((line) => line.startsWith('data:'));
+  if (!dataLine) return null;
+  try {
+    return JSON.parse(dataLine.slice(5).trim());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 通过 fetch + ReadableStream 订阅行程状态流。
+ * 原生 EventSource 跨域不携带 cookie，故用 fetch 并显式 credentials:'include'。
+ */
+export async function streamTripStatus(
+  id: string,
+  onEvent: (event: TripStatusEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch(`${API_BASE}/trips/${id}/stream`, {
+    credentials: 'include',
+    signal,
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(body.message || '请求失败', res.status, body.error || 'unknown');
+  }
+
+  const reader = res.body?.getReader();
+  if (!reader) return;
+
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop() ?? '';
+      for (const frame of frames) {
+        const event = parseSseFrame(frame);
+        if (event) onEvent(event);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export const api = {
   auth: {
     register: (data: { email: string; password: string; display_name?: string }) =>
