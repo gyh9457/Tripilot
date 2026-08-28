@@ -1,65 +1,5 @@
 from uuid import uuid4
 
-import pytest_asyncio
-from fastapi import Depends
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-
-from src.application.use_cases.auth_use_cases import AuthUseCases
-from src.application.use_cases.trip_use_cases import TripUseCases
-from src.domain.entities.trip import Day, TripItem, TripStatus
-from src.domain.services.itinerary_planner import ItineraryPlanner
-from src.infrastructure.auth.jwt import JWTTokenService
-from src.infrastructure.auth.password import BcryptPasswordHasher
-from src.infrastructure.persistence.database import get_session
-from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
-from src.infrastructure.persistence.user_repository import SQLModelUserRepository
-from src.presentation.app import create_app
-from src.presentation.dependencies import (
-    get_auth_use_cases,
-    get_trip_use_cases,
-)
-
-
-class FakePlanner(ItineraryPlanner):
-    async def generate(self, trip):
-        trip.days = [
-            Day(
-                day_number=1,
-                items=[TripItem(type="attraction", name="浅草寺", order=1)],
-            )
-        ]
-        trip.status = TripStatus.DRAFT
-        return trip
-
-
-@pytest_asyncio.fixture
-async def client(db_engine):
-    app = create_app()
-    factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
-
-    async def override_get_session():
-        async with factory() as session:
-            yield session
-
-    def override_auth_uc(session: AsyncSession = Depends(get_session)):
-        return AuthUseCases(
-            users=SQLModelUserRepository(session),
-            password_hasher=BcryptPasswordHasher(),
-            token_service=JWTTokenService(secret="test-secret"),
-        )
-
-    def override_trip_uc(session: AsyncSession = Depends(get_session)):
-        return TripUseCases(trips=SQLModelTripRepository(session), planner=FakePlanner())
-
-    app.dependency_overrides[get_session] = override_get_session
-    app.dependency_overrides[get_auth_use_cases] = override_auth_uc
-    app.dependency_overrides[get_trip_use_cases] = override_trip_uc
-
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
-        yield c
-
 
 async def test_full_user_journey(client):
     email = f"traveller-{uuid4().hex[:8]}@example.com"
@@ -73,7 +13,7 @@ async def test_full_user_journey(client):
     assert reg.status_code == 201
     cookies = {"access_token": reg.cookies["access_token"]}
 
-    # 创建行程（AI 生成）
+    # 创建行程（立即返回 generating，后台生成）
     created = await client.post(
         "/api/v1/trips",
         json={
@@ -85,13 +25,16 @@ async def test_full_user_journey(client):
     )
     assert created.status_code == 201
     trip = created.json()
-    assert trip["status"] == "draft"
-    assert trip["days"][0]["items"][0]["name"] == "浅草寺"
+    assert trip["status"] == "generating"
 
-    # 查看列表 → 详情
+    await client.queue.flush()  # 执行后台生成
+
+    # 查看列表 → 详情（生成已完成）
     listing = await client.get("/api/v1/trips", cookies=cookies)
     assert len(listing.json()) == 1
     detail = await client.get(f"/api/v1/trips/{trip['id']}", cookies=cookies)
+    assert detail.json()["status"] == "draft"
+    assert detail.json()["days"][0]["items"][0]["name"] == "浅草寺"
     assert detail.json()["destination"]["city"] == "东京"
 
     # 更新状态 → 删除
