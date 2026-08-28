@@ -1,76 +1,5 @@
-from datetime import date
+import json
 from uuid import uuid4
-
-import pytest_asyncio
-from fastapi import Depends
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-
-from src.application.use_cases.auth_use_cases import AuthUseCases
-from src.application.use_cases.trip_use_cases import TripUseCases
-from src.domain.entities.trip import Day, TripItem, TripStatus
-from src.domain.services.itinerary_planner import ItineraryPlanner
-from src.infrastructure.auth.jwt import JWTTokenService
-from src.infrastructure.auth.password import BcryptPasswordHasher
-from src.infrastructure.persistence.database import get_session
-from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
-from src.infrastructure.persistence.user_repository import SQLModelUserRepository
-from src.presentation.app import create_app
-from src.presentation.dependencies import (
-    get_auth_use_cases,
-    get_current_user,
-    get_trip_use_cases,
-)
-
-
-class FakePlanner(ItineraryPlanner):
-    async def generate(self, trip):
-        trip.days = [
-            Day(
-                day_number=1,
-                items=[
-                    TripItem(
-                        type="attraction",
-                        name="浅草寺",
-                        description="东京最古老的寺庙",
-                        order=1,
-                    )
-                ],
-            )
-        ]
-        trip.status = TripStatus.DRAFT
-        return trip
-
-
-@pytest_asyncio.fixture
-async def client(db_engine):
-    app = create_app()
-    factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
-
-    async def override_get_session():
-        async with factory() as session:
-            yield session
-
-    def override_auth_uc(session: AsyncSession = Depends(get_session)):
-        return AuthUseCases(
-            users=SQLModelUserRepository(session),
-            password_hasher=BcryptPasswordHasher(),
-            token_service=JWTTokenService(secret="test-secret"),
-        )
-
-    def override_trip_uc(session: AsyncSession = Depends(get_session)):
-        return TripUseCases(
-            trips=SQLModelTripRepository(session),
-            planner=FakePlanner(),
-        )
-
-    app.dependency_overrides[get_session] = override_get_session
-    app.dependency_overrides[get_auth_use_cases] = override_auth_uc
-    app.dependency_overrides[get_trip_use_cases] = override_trip_uc
-
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
-        yield c
 
 
 async def _register_and_cookies(client) -> dict:
@@ -94,21 +23,34 @@ def _create_payload() -> dict:
     }
 
 
-async def test_create_and_get_trip(client):
+async def _all_events(resp) -> list[dict]:
+    events = []
+    data = None
+    async for line in resp.aiter_lines():
+        if line.startswith("data:"):
+            data = json.loads(line[5:].strip())
+        elif line == "" and data is not None:
+            events.append(data)
+            data = None
+    return events
+
+
+async def test_create_returns_generating_then_completes(client):
     cookies = await _register_and_cookies(client)
 
     resp = await client.post("/api/v1/trips", json=_create_payload(), cookies=cookies)
     assert resp.status_code == 201
     body = resp.json()
-    assert body["status"] == "draft"
+    assert body["status"] == "generating"
     assert body["destination"]["city"] == "东京"
-    assert len(body["days"]) == 1
-    assert body["days"][0]["items"][0]["name"] == "浅草寺"
+    assert body["days"] == []
 
-    trip_id = body["id"]
-    resp = await client.get(f"/api/v1/trips/{trip_id}", cookies=cookies)
-    assert resp.status_code == 200
-    assert resp.json()["id"] == trip_id
+    await client.queue.flush()  # 执行后台生成
+
+    detail = await client.get(f"/api/v1/trips/{body['id']}", cookies=cookies)
+    assert detail.status_code == 200
+    assert detail.json()["status"] == "draft"
+    assert detail.json()["days"][0]["items"][0]["name"] == "浅草寺"
 
 
 async def test_list_trips(client):
@@ -177,3 +119,31 @@ async def test_patch_invalid_status_returns_422(client):
         cookies=cookies,
     )
     assert resp.status_code == 422
+
+
+async def test_stream_requires_auth(client):
+    resp = await client.get(f"/api/v1/trips/{uuid4()}/stream")
+    assert resp.status_code == 401
+
+
+async def test_stream_other_user_404(client):
+    cookies_a = await _register_and_cookies(client)
+    created = await client.post("/api/v1/trips", json=_create_payload(), cookies=cookies_a)
+    trip_id = created.json()["id"]
+
+    cookies_b = await _register_and_cookies(client)
+    resp = await client.get(f"/api/v1/trips/{trip_id}/stream", cookies=cookies_b)
+    assert resp.status_code == 404
+
+
+async def test_stream_terminal_trip_emits_and_closes(client):
+    cookies = await _register_and_cookies(client)
+    created = await client.post("/api/v1/trips", json=_create_payload(), cookies=cookies)
+    trip_id = created.json()["id"]
+    await client.queue.flush()  # 已生成完成 → draft
+
+    async with client.stream("GET", f"/api/v1/trips/{trip_id}/stream", cookies=cookies) as resp:
+        assert resp.status_code == 200
+        events = await _all_events(resp)
+
+    assert [e["status"] for e in events] == ["draft"]  # 首查补发终态后关闭，无后续事件
