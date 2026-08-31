@@ -38,7 +38,8 @@ class TripUseCases:
             preferences=preferences,
         )
         await self.trips.save(trip)  # status = generating
-        await self.queue.enqueue_trip_generation(trip.id, user_id)
+        if self.queue is not None:
+            await self.queue.enqueue_trip_generation(trip.id, user_id)
         return trip
 
     async def complete_generation(self, trip_id: UUID, user_id: UUID) -> None:
