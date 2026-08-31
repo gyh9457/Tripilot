@@ -1,0 +1,9 @@
+{
+  "typeCheckingMode": "basic",
+  "include": ["backend/src", "backend/tests"],
+  "exclude": ["**/__pycache__", "backend/.venv"],
+  "venvPath": "backend",
+  "venv": ".venv",
+  "extraPaths": ["backend"],
+  "reportImplicitRelativeImport": "none"
+}
