@@ -5,6 +5,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.use_cases.auth_use_cases import AuthUseCases
+from src.application.use_cases.requirement_use_cases import ParseRequirementUseCase
 from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.user import User
 from src.domain.exceptions import InvalidCredentialsError
@@ -19,6 +20,7 @@ from src.infrastructure.config import settings
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.jobs.queue import ArqJobQueue
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
+from src.infrastructure.llm.requirement_parser import LLMRequirementExtractor
 from src.infrastructure.persistence.database import get_session
 from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
 from src.infrastructure.persistence.user_repository import SQLModelUserRepository
@@ -70,6 +72,10 @@ def get_trip_use_cases(
         queue=queue,
         events=events,
     )
+
+
+def get_requirement_use_cases() -> ParseRequirementUseCase:
+    return ParseRequirementUseCase(extractor=LLMRequirementExtractor())
 
 
 async def get_current_user(
