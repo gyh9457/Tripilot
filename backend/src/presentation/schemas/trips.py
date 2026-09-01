@@ -6,6 +6,7 @@ from datetime import date, time
 from pydantic import BaseModel, Field, field_validator
 
 from src.domain.entities.trip import Trip, TripStatus
+from src.domain.value_objects.requirement import ParsedRequirement
 
 
 class DestinationIn(BaseModel):
@@ -30,6 +31,52 @@ class CreateTripRequest(BaseModel):
     destination: DestinationIn
     date_range: DateRangeIn
     preferences: PreferencesIn = Field(default_factory=PreferencesIn)
+
+
+class ParseRequirementRequest(BaseModel):
+    text: str
+
+
+class ParsedRequirementOut(BaseModel):
+    destination: DestinationIn | None = None
+    date_range: DateRangeIn | None = None
+    preferences: PreferencesIn = Field(default_factory=PreferencesIn)
+    travelers: list[str] = Field(default_factory=list)
+    constraints: list[str] = Field(default_factory=list)
+    must_visit: list[str] = Field(default_factory=list)
+    missing_required: list[str] = Field(default_factory=list)
+
+    @classmethod
+    def from_domain(cls, parsed: ParsedRequirement) -> "ParsedRequirementOut":
+        return cls(
+            destination=(
+                DestinationIn(
+                    city=parsed.destination.city,
+                    country=parsed.destination.country,
+                    region=parsed.destination.region,
+                )
+                if parsed.destination
+                else None
+            ),
+            date_range=(
+                DateRangeIn(
+                    start_date=parsed.date_range.start_date,
+                    end_date=parsed.date_range.end_date,
+                )
+                if parsed.date_range
+                else None
+            ),
+            preferences=PreferencesIn(
+                interests=parsed.preferences.interests,
+                budget_level=parsed.preferences.budget_level,
+                pace=parsed.preferences.pace,
+                accommodation_type=parsed.preferences.accommodation_type,
+            ),
+            travelers=parsed.travelers,
+            constraints=parsed.constraints,
+            must_visit=parsed.must_visit,
+            missing_required=parsed.missing_required,
+        )
 
 
 class TripItemOut(BaseModel):

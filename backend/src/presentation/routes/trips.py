@@ -7,6 +7,7 @@ import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
+from src.application.use_cases.requirement_use_cases import ParseRequirementUseCase
 from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.trip import Day, TripItem, TripStatus
 from src.domain.entities.user import User
@@ -15,10 +16,17 @@ from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
 from src.domain.value_objects.time_slot import TimeSlot
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
-from src.presentation.dependencies import get_current_user, get_redis, get_trip_use_cases
+from src.presentation.dependencies import (
+    get_current_user,
+    get_redis,
+    get_requirement_use_cases,
+    get_trip_use_cases,
+)
 from src.presentation.schemas.trips import (
     CreateTripRequest,
     DayOut,
+    ParseRequirementRequest,
+    ParsedRequirementOut,
     TripOut,
     UpdateTripRequest,
 )
@@ -63,6 +71,16 @@ async def create_trip(
         TravelPreferences(**body.preferences.model_dump()),
     )
     return TripOut.from_domain(trip)
+
+
+@router.post("/parse", response_model=ParsedRequirementOut, status_code=200)
+async def parse_requirement(
+    body: ParseRequirementRequest,
+    current_user: User = Depends(get_current_user),
+    parse_use_cases: ParseRequirementUseCase = Depends(get_requirement_use_cases),
+) -> ParsedRequirementOut:
+    parsed = await parse_use_cases.parse(body.text)
+    return ParsedRequirementOut.from_domain(parsed)
 
 
 @router.get("", response_model=list[TripOut])
