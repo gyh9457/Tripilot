@@ -1,5 +1,5 @@
-import { TripForm } from '@/components/trips/trip-form';
+import { ConversationInput } from '@/components/trips/conversation-input';
 
 export default function NewTripPage() {
-  return <TripForm />;
+  return <ConversationInput />;
 }
