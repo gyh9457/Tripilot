@@ -18,6 +18,16 @@ schema: spec-driven
 #       - Always include a "Non-goals" section
 #     tasks:
 #       - Break tasks into chunks of max 2 hours
+rules:
+  spec:
+    - 用中文撰写；需求正文使用「应当 / 不得」等自然中文表述，不使用英文 SHALL/MUST。
+    - 校验时出现的 "should contain SHALL or MUST" 警告是英文 lint 误报（针对中文 spec），可忽略，不影响 valid。
+    - 只写可观察的行为契约（SHALL/应当 什么行为），不写实现机制（LLM 调用、类名、库、步骤）——实现细节归 design，字段契约归 spec 自身。
+  proposal:
+    - 只承载提案内容本身（Why / What Changes / Capabilities / Impact），不写流程状态（review 进度、确认与否、范围待确认/已确认等元信息节）。
+    - 不引用尚未创建的 change 名；范围边界一律用能力描述，保证文档自包含。
+    - 不反向枚举 out-of-scope（"不含 X/Y/Z"）；靠正向列举界定范围。仅当存在真实边界歧义时才写非目标。
+    - 实现细节（具体文件结构、类名、落地步骤）不写进 proposal，留给 design.md；proposal 只写到"层"的粒度。
 
 # Per-operation guidance (optional)
 # Add advisory guidance for how apply and archive work should be conducted.
