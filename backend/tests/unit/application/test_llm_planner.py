@@ -1,27 +1,42 @@
-import pytest
+import json
 from datetime import date
 from uuid import uuid4
+
+import pytest
 
 from src.domain.entities.trip import Trip, TripStatus
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
+from src.infrastructure.llm import client
+from src.infrastructure.llm.graph import ItineraryPlanError
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
 
-SAMPLE_JSON = """{
-  "days": [
-    {
-      "day_number": 1,
-      "date": "2026-09-01",
-      "items": [
-        {"type": "attraction", "name": "浅草寺", "description": "古寺",
-         "location": {"lat": 35.7148, "lng": 139.7967},
-         "start_time": "09:00", "end_time": "11:00"}
-      ]
-    }
-  ]
-}"""
-
 VALID_JSON_NO_DAYS = """{"summary": "a great trip"}"""
+
+
+def _day(number: int, name: str) -> dict:
+    return {
+        "day_number": number,
+        "date": f"2026-09-0{number}",
+        "items": [
+            {
+                "type": "attraction",
+                "name": name,
+                "description": f"{name}简介",
+                "location": {"lat": 35.7148, "lng": 139.7967},
+                "start_time": "09:00",
+                "end_time": "11:00",
+            }
+        ],
+    }
+
+
+SAMPLE_JSON = json.dumps(
+    {"days": [_day(1, "浅草寺"), _day(2, "晴空塔"), _day(3, "上野公园")]},
+    ensure_ascii=False,
+)
+
+ONE_DAY_JSON = json.dumps({"days": [_day(1, "浅草寺")]}, ensure_ascii=False)
 
 
 def make_trip() -> Trip:
@@ -32,71 +47,55 @@ def make_trip() -> Trip:
     )
 
 
-async def test_generate_parses_llm_output(monkeypatch):
-    from src.infrastructure import llm  # noqa: F401
-    import src.infrastructure.llm.planner as planner_module
+def patch_llm(monkeypatch, *responses: str) -> list[str]:
+    """替换 llm_complete,按序返回 responses(最后一次会重复),并记录收到的 user prompt。"""
+    prompts: list[str] = []
 
     async def fake_complete(system_prompt, user_prompt, *, model=None):
-        return SAMPLE_JSON
+        prompts.append(user_prompt)
+        return responses[min(len(prompts) - 1, len(responses) - 1)]
 
-    monkeypatch.setattr(planner_module, "llm_complete", fake_complete)
+    monkeypatch.setattr(client, "llm_complete", fake_complete)
+    return prompts
+
+
+async def test_generate_parses_llm_output(monkeypatch):
+    prompts = patch_llm(monkeypatch, SAMPLE_JSON)
 
     trip = make_trip()
     result = await LiteLLMItineraryPlanner().generate(trip)
 
     assert result.status == TripStatus.DRAFT
-    assert len(result.days) == 1
+    assert len(prompts) == 1
+    assert len(result.days) == 3
     assert result.days[0].date == date(2026, 9, 1)
     item = result.days[0].items[0]
     assert item.name == "浅草寺"
-    assert item.time_slot.start.hour == 9
-    assert item.location["lat"] == 35.7148
+    assert item.time_slot is not None and item.time_slot.start.hour == 9
+    assert item.location is not None and item.location["lat"] == 35.7148
 
 
 async def test_generate_retries_on_bad_json(monkeypatch):
-    import src.infrastructure.llm.planner as planner_module
-
-    calls = {"n": 0}
-
-    async def flaky_complete(system_prompt, user_prompt, *, model=None):
-        calls["n"] += 1
-        if calls["n"] == 1:
-            return "not json at all"
-        return SAMPLE_JSON
-
-    monkeypatch.setattr(planner_module, "llm_complete", flaky_complete)
+    prompts = patch_llm(monkeypatch, "not json at all", SAMPLE_JSON)
 
     result = await LiteLLMItineraryPlanner().generate(make_trip())
-    assert len(result.days) == 1
-    assert calls["n"] == 2
+
+    assert len(result.days) == 3
+    assert len(prompts) == 2
 
 
 async def test_generate_retries_on_missing_days_key(monkeypatch):
     """Retry once when JSON is valid but missing the 'days' key."""
-    import src.infrastructure.llm.planner as planner_module
-
-    calls = {"n": 0}
-
-    async def flaky_complete(system_prompt, user_prompt, *, model=None):
-        calls["n"] += 1
-        if calls["n"] == 1:
-            return VALID_JSON_NO_DAYS
-        return SAMPLE_JSON
-
-    monkeypatch.setattr(planner_module, "llm_complete", flaky_complete)
+    prompts = patch_llm(monkeypatch, VALID_JSON_NO_DAYS, SAMPLE_JSON)
 
     result = await LiteLLMItineraryPlanner().generate(make_trip())
-    assert len(result.days) == 1
-    assert calls["n"] == 2
+
+    assert len(result.days) == 3
+    assert len(prompts) == 2
 
 
 async def test_generate_raises_when_json_always_bad(monkeypatch):
-    import src.infrastructure.llm.planner as planner_module
-
-    async def bad_complete(system_prompt, user_prompt, *, model=None):
-        return "still not json"
-
-    monkeypatch.setattr(planner_module, "llm_complete", bad_complete)
+    patch_llm(monkeypatch, "still not json")
 
     trip = make_trip()
     with pytest.raises(Exception):
@@ -106,14 +105,39 @@ async def test_generate_raises_when_json_always_bad(monkeypatch):
 
 async def test_generate_fails_on_permanent_missing_days(monkeypatch):
     """Both attempts return valid JSON without 'days' — status FAILED + re-raise."""
-    import src.infrastructure.llm.planner as planner_module
-
-    async def bad_complete(system_prompt, user_prompt, *, model=None):
-        return VALID_JSON_NO_DAYS
-
-    monkeypatch.setattr(planner_module, "llm_complete", bad_complete)
+    patch_llm(monkeypatch, VALID_JSON_NO_DAYS)
 
     trip = make_trip()
     with pytest.raises(Exception):
         await LiteLLMItineraryPlanner().generate(trip)
     assert trip.status == TripStatus.FAILED
+
+
+async def test_generate_retries_on_day_count_mismatch(monkeypatch):
+    """结构上合法但天数与日期区间不符时,也要重试而不是照单全收。"""
+    prompts = patch_llm(monkeypatch, ONE_DAY_JSON, SAMPLE_JSON)
+
+    result = await LiteLLMItineraryPlanner().generate(make_trip())
+
+    assert len(result.days) == 3
+    assert len(prompts) == 2
+
+
+async def test_retry_prompt_includes_validation_errors(monkeypatch):
+    """重试时把上一次的具体错误原因回传给模型,而不是只重复「请输出合法 JSON」。"""
+    prompts = patch_llm(monkeypatch, ONE_DAY_JSON, SAMPLE_JSON)
+
+    await LiteLLMItineraryPlanner().generate(make_trip())
+
+    assert "实际输出了 1 天" in prompts[1]
+
+
+async def test_generate_fails_when_day_count_never_matches(monkeypatch):
+    patch_llm(monkeypatch, ONE_DAY_JSON)
+
+    trip = make_trip()
+    with pytest.raises(ItineraryPlanError) as exc_info:
+        await LiteLLMItineraryPlanner().generate(trip)
+
+    assert trip.status == TripStatus.FAILED
+    assert any("1 天" in message for message in exc_info.value.errors)

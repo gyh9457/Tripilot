@@ -1,6 +1,9 @@
-from src.domain.entities.trip import Trip
+import json
 
-SYSTEM_PROMPT = """
+from src.domain.entities.trip import Trip
+from src.infrastructure.llm.schemas import TripPlan
+
+_INSTRUCTIONS = """
 你是一个专业的旅行规划师。根据用户需求生成详细的每日行程。
 
 要求：
@@ -8,27 +11,16 @@ SYSTEM_PROMPT = """
 2. 包含景点、餐厅、交通建议
 3. 只输出一个 JSON 对象，不要包含任何其他文字、注释或 markdown 代码块
 4. 时间安排合理，留出用餐和交通时间
-
-输出 JSON 格式（严格遵循）：
-{
-  "days": [
-    {
-      "day_number": 1,
-      "date": "YYYY-MM-DD",
-      "items": [
-        {
-          "type": "attraction | restaurant | hotel | transport | activity",
-          "name": "地点名称",
-          "description": "一句话简介",
-          "location": {"lat": 0.0, "lng": 0.0},
-          "start_time": "HH:MM",
-          "end_time": "HH:MM"
-        }
-      ]
-    }
-  ]
-}
+5. days 的长度必须与用户指定的行程天数完全一致，且每天至少安排 1 个地点
+6. 地点名称必须是真实的景点或商户名称，不能留空
 """
+
+# Schema 由 Pydantic 契约生成，保证 prompt 与解析代码不会漂移。
+SYSTEM_PROMPT = (
+    _INSTRUCTIONS
+    + "\n输出 JSON 需严格符合以下 JSON Schema：\n"
+    + json.dumps(TripPlan.model_json_schema(), ensure_ascii=False)
+)
 
 
 def build_user_prompt(trip: Trip) -> str:

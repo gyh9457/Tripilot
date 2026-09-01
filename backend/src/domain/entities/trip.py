@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date as date_type, datetime
 from enum import Enum
 from uuid import UUID, uuid4
 
@@ -33,7 +33,7 @@ class TripItem:
 class Day:
     id: UUID = field(default_factory=uuid4)
     day_number: int = 1
-    date: date | None = None
+    date: date_type | None = None
     items: list[TripItem] = field(default_factory=list)
 
 
