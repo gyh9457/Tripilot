@@ -41,4 +41,46 @@ describe('api client', () => {
       message: 'Not found',
     });
   });
+
+  describe('trips.parse', () => {
+    it('POSTs to /trips/parse with credentials and returns ParsedRequirement', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            destination: { city: '上海', country: '中国' },
+            date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
+            preferences: { interests: ['美食'], budget_level: 'medium', pace: 'moderate' },
+            travelers: [],
+            constraints: [],
+            must_visit: [],
+            missing_required: [],
+          }),
+      });
+
+      const { api } = await import('@/lib/api');
+      const result = await api.trips.parse({ text: '下周末去上海' });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/trips/parse'),
+        expect.objectContaining({ method: 'POST', credentials: 'include' }),
+      );
+      expect(result.missing_required).toEqual([]);
+    });
+
+    it('throws ApiError when parse request fails', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: () => Promise.resolve({ message: 'server error', error: 'internal' }),
+      });
+
+      const { api } = await import('@/lib/api');
+      await expect(api.trips.parse({ text: 'x' })).rejects.toMatchObject({
+        name: 'ApiError',
+        status: 500,
+      });
+    });
+  });
 });
