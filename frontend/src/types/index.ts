@@ -56,6 +56,20 @@ export interface CreateTripRequest {
   preferences: Preferences;
 }
 
+export interface ParsedRequirement {
+  destination: Destination | null;
+  date_range: DateRange | null;
+  preferences: Preferences;
+  travelers: string[];
+  constraints: string[];
+  must_visit: string[];
+  missing_required: string[];
+}
+
+export interface ParseRequirementRequest {
+  text: string;
+}
+
 export interface UpdateTripRequest {
   status?: string;
   days?: Day[];
