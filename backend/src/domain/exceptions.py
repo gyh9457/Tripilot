@@ -25,3 +25,7 @@ class EmailAlreadyRegisteredError(DomainError):
 class InvalidTokenError(DomainError):
     http_status = 401
     code = "invalid_token"
+
+
+class IncompleteRequirementError(DomainError):
+    code = "incomplete_requirement"
