@@ -1,12 +1,12 @@
 import uuid
-from datetime import date, datetime, time
+from datetime import date as date_type, datetime, time
 
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, Relationship, SQLModel
 
 
 class UserModel(SQLModel, table=True):
-    __tablename__ = "users"
+    __tablename__ = "users"  # type: ignore[assignment]
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     email: str = Field(index=True, unique=True)
     hashed_password: str
@@ -16,14 +16,14 @@ class UserModel(SQLModel, table=True):
 
 
 class TripModel(SQLModel, table=True):
-    __tablename__ = "trips"
+    __tablename__ = "trips"  # type: ignore[assignment]
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
     city: str
     country: str
     region: str | None = None
-    start_date: date
-    end_date: date
+    start_date: date_type
+    end_date: date_type
     interests: list = Field(default_factory=list, sa_column=Column(JSON))
     budget_level: str = "medium"
     pace: str = "moderate"
@@ -39,11 +39,11 @@ class TripModel(SQLModel, table=True):
 
 
 class DayModel(SQLModel, table=True):
-    __tablename__ = "days"
+    __tablename__ = "days"  # type: ignore[assignment]
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     trip_id: uuid.UUID = Field(foreign_key="trips.id", index=True)
     day_number: int
-    date: date | None = None
+    date: date_type | None = None
     trip: TripModel | None = Relationship(back_populates="days")
     items: list["TripItemModel"] = Relationship(
         back_populates="day",
@@ -52,7 +52,7 @@ class DayModel(SQLModel, table=True):
 
 
 class TripItemModel(SQLModel, table=True):
-    __tablename__ = "trip_items"
+    __tablename__ = "trip_items"  # type: ignore[assignment]
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     day_id: uuid.UUID = Field(foreign_key="days.id", index=True)
     type: str
