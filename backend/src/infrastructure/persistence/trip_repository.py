@@ -14,7 +14,7 @@ from src.domain.value_objects.time_slot import TimeSlot
 from src.infrastructure.persistence.models import DayModel, TripItemModel, TripModel
 
 
-def _item_to_model(item: TripItem) -> TripItemModel:
+def _item_to_model(item: TripItem, day_id: UUID) -> TripItemModel:
     ts = item.time_slot
     return TripItemModel(
         id=item.id,
@@ -25,12 +25,13 @@ def _item_to_model(item: TripItem) -> TripItemModel:
         start_time=ts.start if ts else None,
         end_time=ts.end if ts else None,
         order=item.order,
+        day_id=day_id,
     )
 
 
 def _day_to_model(day: Day, trip_id: UUID) -> DayModel:
     model = DayModel(id=day.id, trip_id=trip_id, day_number=day.day_number, date=day.date)
-    model.items = [_item_to_model(i) for i in day.items]
+    model.items = [_item_to_model(i, day.id) for i in day.items]
     return model
 
 
@@ -107,7 +108,7 @@ class SQLModelTripRepository(TripRepository):
         result = await self.session.execute(
             select(TripModel)
             .options(
-                selectinload(TripModel.days).selectinload(DayModel.items),
+                selectinload(TripModel.days).selectinload(DayModel.items),  # type: ignore[arg-type]
             )
             .where(TripModel.id == trip_id, TripModel.user_id == user_id)
         )
@@ -118,7 +119,7 @@ class SQLModelTripRepository(TripRepository):
         result = await self.session.execute(
             select(TripModel)
             .options(
-                selectinload(TripModel.days).selectinload(DayModel.items),
+                selectinload(TripModel.days).selectinload(DayModel.items),  # type: ignore[arg-type]
             )
             .where(TripModel.user_id == user_id)
         )
@@ -128,7 +129,7 @@ class SQLModelTripRepository(TripRepository):
         result = await self.session.execute(
             select(TripModel)
             .options(
-                selectinload(TripModel.days).selectinload(DayModel.items),
+                selectinload(TripModel.days).selectinload(DayModel.items),  # type: ignore[arg-type]
             )
             .where(TripModel.id == trip.id, TripModel.user_id == trip.user_id)
         )
