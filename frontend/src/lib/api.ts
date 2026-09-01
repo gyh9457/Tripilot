@@ -1,5 +1,5 @@
 // frontend/src/lib/api.ts
-import { ApiError, CreateTripRequest, Trip, UpdateTripRequest, User } from '@/types';
+import { ApiError, CreateTripRequest, ParsedRequirement, ParseRequirementRequest, Trip, UpdateTripRequest, User } from '@/types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:8000/api/v1';
 
@@ -105,6 +105,11 @@ export const api = {
     get: (id: string) => request<Trip>(`/trips/${id}`),
     create: (data: CreateTripRequest) =>
       request<Trip>('/trips', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    parse: (data: ParseRequirementRequest) =>
+      request<ParsedRequirement>('/trips/parse', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
