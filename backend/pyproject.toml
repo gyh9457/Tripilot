@@ -10,6 +10,7 @@ dependencies = [
     "asyncpg>=0.29",
     "greenlet>=3.0",
     "litellm>=1.50",
+    "langgraph>=1.0",
     "python-jose[cryptography]>=3.3",
     "passlib[bcrypt]>=1.7",
     "bcrypt>=4.0,<4.1",
