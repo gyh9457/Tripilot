@@ -32,3 +32,36 @@ class DayPlan(BaseModel):
 
 class TripPlan(BaseModel):
     days: list[DayPlan]
+
+
+class RequirementDestination(BaseModel):
+    city: str | None = None
+    country: str | None = None
+    region: str | None = None
+
+
+class RequirementDateRange(BaseModel):
+    start_date: str | None = None
+    end_date: str | None = None
+
+
+class RequirementPreferences(BaseModel):
+    interests: list[str] = Field(default_factory=list)
+    budget_level: str | None = None
+    pace: str | None = None
+    accommodation_type: str | None = None
+
+
+class RequirementParse(BaseModel):
+    """需求解析的 LLM 通信契约。
+
+    字段与现有生成契约对齐(destination / date_range / preferences),并扩展
+    travelers / constraints / must_visit。必填信息缺失时对应字段为 null,绝不臆测。
+    """
+
+    destination: RequirementDestination | None = None
+    date_range: RequirementDateRange | None = None
+    preferences: RequirementPreferences | None = None
+    travelers: list[str] = Field(default_factory=list)
+    constraints: list[str] = Field(default_factory=list)
+    must_visit: list[str] = Field(default_factory=list)
