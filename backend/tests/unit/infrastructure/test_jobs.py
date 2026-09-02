@@ -1,5 +1,8 @@
 import json
+from typing import cast
 from uuid import uuid4
+
+from redis.asyncio import Redis
 
 from src.domain.entities.trip import TripStatus
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
@@ -41,7 +44,7 @@ async def test_job_queue_enqueues(monkeypatch):
 
 async def test_status_publisher_publishes():
     fake = FakeRedis()
-    publisher = RedisStatusPublisher(fake)
+    publisher = RedisStatusPublisher(cast(Redis, fake))
     trip_id = uuid4()
 
     await publisher.publish(trip_id, TripStatus.DRAFT)

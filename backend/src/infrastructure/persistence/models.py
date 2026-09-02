@@ -1,8 +1,13 @@
 import uuid
-from datetime import date as date_type, datetime, time
+from datetime import date as date_type, datetime, time, timezone
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, Text
 from sqlmodel import Field, Relationship, SQLModel
+
+
+def _utc_now() -> datetime:
+    # datetime.utcnow() 已弃用；保持 naive（与 DB 列一致），仅替换实现
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class UserModel(SQLModel, table=True):
@@ -11,7 +16,7 @@ class UserModel(SQLModel, table=True):
     email: str = Field(index=True, unique=True)
     hashed_password: str
     display_name: str | None = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=_utc_now)
     trips: list["TripModel"] = Relationship(back_populates="user")
 
 
@@ -29,8 +34,11 @@ class TripModel(SQLModel, table=True):
     pace: str = "moderate"
     accommodation_type: str | None = None
     status: str = "generating"
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
+    conversation_id: uuid.UUID | None = Field(
+        default=None, foreign_key="conversations.id", index=True
+    )
     user: UserModel | None = Relationship(back_populates="trips")
     days: list["DayModel"] = Relationship(
         back_populates="trip",
@@ -63,3 +71,20 @@ class TripItemModel(SQLModel, table=True):
     end_time: time | None = None
     order: int = 0
     day: DayModel | None = Relationship(back_populates="items")
+
+
+class ConversationModel(SQLModel, table=True):
+    __tablename__ = "conversations"  # type: ignore[assignment]
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
+
+
+class MessageModel(SQLModel, table=True):
+    __tablename__ = "messages"  # type: ignore[assignment]
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    conversation_id: uuid.UUID = Field(foreign_key="conversations.id", index=True)
+    role: str = Field(max_length=16)
+    content: str = Field(sa_column=Column(Text))
+    created_at: datetime = Field(default_factory=_utc_now)
