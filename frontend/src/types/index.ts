@@ -65,10 +65,12 @@ export interface ParsedRequirement {
   must_visit: string[];
   missing_required: string[];
   intent: 'planning' | 'inquiry' | 'off_topic';
+  action: 'supplement' | 'revise' | 'confirm';
 }
 
 export interface ParseRequirementRequest {
   text: string;
+  history?: ParsedRequirement | null;
 }
 
 export interface UpdateTripRequest {
