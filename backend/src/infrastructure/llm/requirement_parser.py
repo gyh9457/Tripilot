@@ -30,15 +30,22 @@ class LLMRequirementExtractor(RequirementExtractor):
     `ParsedRequirement`。解析失败或字段非法时一律归入 `missing_required`,绝不臆测填充。
     """
 
-    async def parse(self, text: str) -> ParsedRequirement:
+    async def parse(
+        self, text: str, history: ParsedRequirement | None = None
+    ) -> ParsedRequirement:
         raw = await client.llm_complete(
-            REQUIREMENT_SYSTEM_PROMPT, build_requirement_user_prompt(text)
+            REQUIREMENT_SYSTEM_PROMPT, build_requirement_user_prompt(text, history)
         )
         try:
             plan = RequirementParse.model_validate_json(raw)
         except Exception:
-            # 输出不可信:不猜测,直接判为必填项缺失。意图未知,默认 planning
-            # (视为一次失败的规划尝试,交由缺失字段引导补全,而非误判为离题)。
+            # 合并失败:若已有历史累积需求,保留历史值(不丢进度),仅标记本轮未能解析;
+            # 首轮无历史时才退化为空结构。意图默认 planning(失败的规划尝试,非离题)。
+            if history is not None:
+                return replace(
+                    history,
+                    missing_required=history.missing_required + ["unrecognized"],
+                )
             return ParsedRequirement(
                 destination=None,
                 date_range=None,
@@ -89,4 +96,5 @@ class LLMRequirementExtractor(RequirementExtractor):
             must_visit=plan.must_visit,
             missing_required=missing_required,
             intent=plan.intent,
+            action=plan.action,
         )

@@ -68,3 +68,4 @@ class RequirementParse(BaseModel):
     constraints: list[str] = Field(default_factory=list)
     must_visit: list[str] = Field(default_factory=list)
     intent: Literal["planning", "inquiry", "off_topic"] = "planning"
+    action: Literal["supplement", "revise", "confirm"] = "supplement"
