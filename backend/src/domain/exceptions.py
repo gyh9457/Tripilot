@@ -12,6 +12,11 @@ class TripNotFoundError(DomainError):
     code = "trip_not_found"
 
 
+class ConversationNotFoundError(DomainError):
+    http_status = 404
+    code = "conversation_not_found"
+
+
 class InvalidCredentialsError(DomainError):
     http_status = 401
     code = "invalid_credentials"
