@@ -5,6 +5,8 @@ from src.application.use_cases.requirement_use_cases import ParseRequirementUseC
 from src.domain.exceptions import IncompleteRequirementError
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
+from src.domain.value_objects.preferences import TravelPreferences
+from src.domain.value_objects.requirement import ParsedRequirement
 from src.infrastructure.llm import client
 from src.infrastructure.llm.requirement_parser import LLMRequirementExtractor
 from src.presentation.schemas.trips import (
@@ -84,3 +86,27 @@ async def test_parsed_result_maps_to_existing_contract(monkeypatch):
     assert request.date_range.start_date == date(2026, 9, 12)
     assert request.preferences.interests == ["亲子", "美食"]
     assert request.preferences.budget_level == "low"
+
+
+async def test_use_case_forwards_history_to_extractor(monkeypatch):
+    """use case 的 history 参数应透传给 extractor,进入合并 prompt。"""
+    captured: dict[str, str] = {}
+
+    async def fake_complete(system_prompt, user_prompt, *, model=None):
+        captured["user_prompt"] = user_prompt
+        return _VALID_JSON
+
+    monkeypatch.setattr(client, "llm_complete", fake_complete)
+
+    history = ParsedRequirement(
+        destination=Destination("成都", "中国", None),
+        date_range=DateRange(date(2026, 9, 15), date(2026, 9, 19)),
+        preferences=TravelPreferences(interests=["美食"]),
+        missing_required=[],
+        intent="planning",
+    )
+    await ParseRequirementUseCase(extractor=LLMRequirementExtractor()).parse(
+        "预算改 6000", history
+    )
+
+    assert "成都" in captured["user_prompt"]

@@ -6,6 +6,9 @@ from datetime import date, time
 from pydantic import BaseModel, Field, field_validator
 
 from src.domain.entities.trip import Trip, TripStatus
+from src.domain.value_objects.date_range import DateRange
+from src.domain.value_objects.destination import Destination
+from src.domain.value_objects.preferences import TravelPreferences
 from src.domain.value_objects.requirement import ParsedRequirement
 
 
@@ -33,10 +36,6 @@ class CreateTripRequest(BaseModel):
     preferences: PreferencesIn = Field(default_factory=PreferencesIn)
 
 
-class ParseRequirementRequest(BaseModel):
-    text: str
-
-
 class ParsedRequirementOut(BaseModel):
     destination: DestinationIn | None = None
     date_range: DateRangeIn | None = None
@@ -46,6 +45,7 @@ class ParsedRequirementOut(BaseModel):
     must_visit: list[str] = Field(default_factory=list)
     missing_required: list[str] = Field(default_factory=list)
     intent: str = "planning"
+    action: str = "supplement"
 
     @classmethod
     def from_domain(cls, parsed: ParsedRequirement) -> "ParsedRequirementOut":
@@ -78,7 +78,46 @@ class ParsedRequirementOut(BaseModel):
             must_visit=parsed.must_visit,
             missing_required=parsed.missing_required,
             intent=parsed.intent,
+            action=parsed.action,
         )
+
+    def to_domain(self) -> ParsedRequirement:
+        return ParsedRequirement(
+            destination=(
+                Destination(
+                    city=self.destination.city,
+                    country=self.destination.country,
+                    region=self.destination.region,
+                )
+                if self.destination
+                else None
+            ),
+            date_range=(
+                DateRange(
+                    start_date=self.date_range.start_date,
+                    end_date=self.date_range.end_date,
+                )
+                if self.date_range
+                else None
+            ),
+            preferences=TravelPreferences(
+                interests=self.preferences.interests,
+                budget_level=self.preferences.budget_level,
+                pace=self.preferences.pace,
+                accommodation_type=self.preferences.accommodation_type,
+            ),
+            travelers=self.travelers,
+            constraints=self.constraints,
+            must_visit=self.must_visit,
+            missing_required=self.missing_required,
+            intent=self.intent,
+            action=self.action,
+        )
+
+
+class ParseRequirementRequest(BaseModel):
+    text: str
+    history: ParsedRequirementOut | None = None
 
 
 class TripItemOut(BaseModel):

@@ -79,7 +79,9 @@ async def parse_requirement(
     current_user: User = Depends(get_current_user),
     parse_use_cases: ParseRequirementUseCase = Depends(get_requirement_use_cases),
 ) -> ParsedRequirementOut:
-    parsed = await parse_use_cases.parse(body.text)
+    parsed = await parse_use_cases.parse(
+        body.text, body.history.to_domain() if body.history else None
+    )
     return ParsedRequirementOut.from_domain(parsed)
 
 

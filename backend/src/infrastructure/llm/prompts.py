@@ -1,6 +1,7 @@
 import json
 
 from src.domain.entities.trip import Trip
+from src.domain.value_objects.requirement import ParsedRequirement
 from src.infrastructure.llm.schemas import RequirementParse, TripPlan
 
 _INSTRUCTIONS = """
@@ -49,8 +50,13 @@ _REQUIREMENT_INSTRUCTIONS = """
    - "inquiry": 用户仅咨询旅行相关信息(如"上海有什么好玩的""东京几月去合适"),并未要求生成行程。
    - "off_topic": 与旅行规划无关的请求(如写代码、闲聊、"今天天气怎么样"这类与出行无关的提问)。
    优先依据用户是否希望"生成/规划行程"来区分 planning 与其余两类。
-5. 尽量抽取以下高频信号:同行构成(travelers)、约束(constraints)、必去点(must_visit)。
-6. 若某项必填信息(目的地、日期区间)用户未提供,对应字段输出 null,不得猜测填充默认值。
+5. action 字段表示用户在本轮输入中对「已累积需求」所做的操作,仅在 intent 为 planning 时有效,必须输出以下三值之一:
+   - "supplement": 在补充之前未提及的信息(如之前没说预算,本轮说"预算 6000")。
+   - "revise": 在修改之前已确认的信息(如"日期改到 9/20""不去成都了改去重庆")。
+   - "confirm": 用户确认当前需求无误、可以开始生成行程(如"没问题""就这样""开始排吧")。
+   注意:action 描述「操作类型」而非「意图」;即便用户说"没问题",intent 仍应为 planning,不要误标为 inquiry 或 off_topic。若用户只是继续补充且未明确确认,输出 supplement 而非 confirm。
+6. 尽量抽取以下高频信号:同行构成(travelers)、约束(constraints)、必去点(must_visit)。
+7. 若某项必填信息(目的地、日期区间)用户未提供,对应字段输出 null,不得猜测填充默认值。
 """
 
 REQUIREMENT_SYSTEM_PROMPT = (
@@ -60,5 +66,36 @@ REQUIREMENT_SYSTEM_PROMPT = (
 )
 
 
-def build_requirement_user_prompt(text: str) -> str:
-    return f"请从以下需求中抽取行程参数:\n{text}"
+def build_requirement_user_prompt(
+    text: str, history: ParsedRequirement | None = None
+) -> str:
+    if history is None:
+        return f"请从以下需求中抽取行程参数:\n{text}"
+
+    parts: list[str] = []
+    if history.destination:
+        parts.append(f"目的地: {history.destination.city}({history.destination.country})")
+    if history.date_range:
+        parts.append(
+            f"日期: {history.date_range.start_date} 至 {history.date_range.end_date}"
+        )
+    prefs = history.preferences
+    if prefs.interests:
+        parts.append(f"兴趣: {', '.join(prefs.interests)}")
+    if prefs.budget_level:
+        parts.append(f"预算: {prefs.budget_level}")
+    if prefs.pace:
+        parts.append(f"节奏: {prefs.pace}")
+    if history.travelers:
+        parts.append(f"同行: {', '.join(history.travelers)}")
+    if history.constraints:
+        parts.append(f"约束: {', '.join(history.constraints)}")
+    if history.must_visit:
+        parts.append(f"必去: {', '.join(history.must_visit)}")
+    hist_text = "\n".join(parts)
+
+    return (
+        "以下是之前已累积的需求(合并参考,新消息可覆盖或补充其中字段):\n"
+        f"{hist_text}\n\n"
+        f"新需求:\n{text}"
+    )
