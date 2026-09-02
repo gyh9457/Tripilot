@@ -37,12 +37,14 @@ class LLMRequirementExtractor(RequirementExtractor):
         try:
             plan = RequirementParse.model_validate_json(raw)
         except Exception:
-            # 输出不可信:不猜测,直接判为必填项缺失。
+            # 输出不可信:不猜测,直接判为必填项缺失。意图未知,默认 planning
+            # (视为一次失败的规划尝试,交由缺失字段引导补全,而非误判为离题)。
             return ParsedRequirement(
                 destination=None,
                 date_range=None,
                 preferences=TravelPreferences(),
                 missing_required=["destination", "date_range"],
+                intent="planning",
             )
 
         destination = None
@@ -86,4 +88,5 @@ class LLMRequirementExtractor(RequirementExtractor):
             constraints=plan.constraints,
             must_visit=plan.must_visit,
             missing_required=missing_required,
+            intent=plan.intent,
         )
