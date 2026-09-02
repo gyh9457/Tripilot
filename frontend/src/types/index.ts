@@ -64,6 +64,7 @@ export interface ParsedRequirement {
   constraints: string[];
   must_visit: string[];
   missing_required: string[];
+  intent: 'planning' | 'inquiry' | 'off_topic';
 }
 
 export interface ParseRequirementRequest {

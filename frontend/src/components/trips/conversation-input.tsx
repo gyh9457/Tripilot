@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AssistantRuntimeProvider,
@@ -19,6 +19,9 @@ const SCENARIO_SUGGESTIONS = [
   { text: '商务出差', prompt: '去北京出差三天，靠近国贸，高效紧凑' },
   { text: '背包穷游', prompt: '一个人背包去成都玩一周，预算经济，吃遍小吃' },
 ];
+
+const OFF_TOPIC_SOFT_GUIDE = '我专注旅行规划。如果你要出行，告诉我目的地和日期，我来帮你安排。';
+const OFF_TOPIC_BOUNDARY = '我是旅行规划助手，只处理与出行、行程相关的问题。需要我帮你规划一段行程吗？';
 
 function ConversationWelcome() {
   return (
@@ -46,19 +49,34 @@ export function ConversationInput() {
   const router = useRouter();
   const [parsed, setParsed] = useState<ParsedRequirement | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
+  const [offTopicNotice, setOffTopicNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // 连续离题轮次,用 ref 以便适配器在同一次 run 内同步读取(状态更新在该 tick 不可见)。
+  const offTopicStreakRef = useRef(0);
 
   const adapter = useMemo(
     () =>
       createRequirementAdapter({
         onParsed: (next) => {
           setParseError(null);
+          if (next.intent === 'off_topic') {
+            offTopicStreakRef.current += 1;
+            setOffTopicNotice(
+              offTopicStreakRef.current >= 2 ? OFF_TOPIC_BOUNDARY : OFF_TOPIC_SOFT_GUIDE,
+            );
+          } else {
+            offTopicStreakRef.current = 0;
+            setOffTopicNotice(null);
+          }
           setParsed(next);
         },
         onError: () => {
+          offTopicStreakRef.current = 0;
+          setOffTopicNotice(null);
           setParsed(null);
           setParseError('没能理解这段需求，换种说法试试。');
         },
+        getOffTopicStreak: () => offTopicStreakRef.current,
       }),
     [],
   );
@@ -101,7 +119,14 @@ export function ConversationInput() {
           </div>
         )}
 
-        {parsed && (
+        {offTopicNotice && (
+          <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+            <p>{offTopicNotice}</p>
+            <p className="mt-1">你可以换种方式描述你的旅行想法。</p>
+          </div>
+        )}
+
+        {parsed && parsed.intent === 'planning' && (
           <ParsedSummary
             parsed={parsed}
             onChange={setParsed}
