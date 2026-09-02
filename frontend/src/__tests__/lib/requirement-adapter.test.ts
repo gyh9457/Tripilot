@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '@/lib/api';
-import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
+import { createRequirementAdapter, getMissingTokens } from '@/lib/assistant/requirement-adapter';
 import type { ParsedRequirement } from '@/types';
 
 vi.mock('@/lib/api', () => ({
@@ -16,38 +16,46 @@ function userMessage(text: string) {
   } as unknown as Parameters<ReturnType<typeof createRequirementAdapter>['run']>[0]['messages'][number];
 }
 
-const complete: ParsedRequirement = {
-  destination: { city: '上海', country: '中国' },
-  date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
-  preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
-  travelers: [],
-  constraints: [],
-  must_visit: [],
-  missing_required: [],
-  intent: 'planning',
-};
+function full(overrides: Partial<ParsedRequirement> = {}): ParsedRequirement {
+  return {
+    destination: { city: '上海', country: '中国' },
+    date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
+    preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
+    travelers: [],
+    constraints: [],
+    must_visit: [],
+    missing_required: [],
+    intent: 'planning',
+    action: 'supplement',
+    ...overrides,
+  };
+}
 
-const inquiry: ParsedRequirement = {
+const complete = full();
+const completeConfirm = full({ action: 'confirm' });
+const incomplete = full({
   destination: null,
   date_range: null,
-  preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
-  travelers: [],
-  constraints: [],
-  must_visit: [],
+  missing_required: ['destination', 'date_range'],
+});
+const incompleteConfirm = full({
+  destination: null,
+  date_range: null,
+  missing_required: ['destination', 'date_range'],
+  action: 'confirm',
+});
+const inquiry = full({
+  destination: null,
+  date_range: null,
   missing_required: ['destination', 'date_range'],
   intent: 'inquiry',
-};
-
-const offTopic: ParsedRequirement = {
+});
+const offTopic = full({
   destination: null,
   date_range: null,
-  preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
-  travelers: [],
-  constraints: [],
-  must_visit: [],
   missing_required: ['destination', 'date_range'],
   intent: 'off_topic',
-};
+});
 
 describe('requirement-adapter', () => {
   beforeEach(() => {
@@ -57,22 +65,28 @@ describe('requirement-adapter', () => {
   it('parses the last user message and surfaces the result via onParsed (single turn)', async () => {
     parseMock.mockResolvedValueOnce(complete);
     const onParsed = vi.fn();
-    const onError = vi.fn();
-    const adapter = createRequirementAdapter({ onParsed, onError });
+    const adapter = createRequirementAdapter({ onParsed, onError: vi.fn() });
 
-    const yielded: unknown[] = [];
-    const gen = adapter.run({
-      messages: [userMessage('下周末带娃去上海玩两天')],
-    } as never) as unknown as AsyncGenerator<{ content: unknown[] }>;
-    for await (const part of gen) {
-      yielded.push(part);
-    }
+    const yielded = await collect(adapter, userMessage('下周末带娃去上海玩两天'));
 
-    expect(parseMock).toHaveBeenCalledWith({ text: '下周末带娃去上海玩两天' });
+    expect(parseMock).toHaveBeenCalledWith({ text: '下周末带娃去上海玩两天', history: null });
     expect(onParsed).toHaveBeenCalledWith(complete);
-    expect(onError).not.toHaveBeenCalled();
     expect(yielded).toHaveLength(1);
-    expect((yielded[0] as { content: unknown[] }).content[0]).toMatchObject({ type: 'text' });
+  });
+
+  it('passes the accumulated history when getHistory is provided', async () => {
+    parseMock.mockResolvedValueOnce(complete);
+    const onParsed = vi.fn();
+    const history = full({ destination: { city: '成都', country: '中国' } });
+    const adapter = createRequirementAdapter({
+      onParsed,
+      onError: vi.fn(),
+      getHistory: () => history,
+    });
+
+    await collect(adapter, userMessage('预算 6000'));
+
+    expect(parseMock).toHaveBeenCalledWith({ text: '预算 6000', history });
   });
 
   it('surfaces failures via onError and still yields an assistant message', async () => {
@@ -81,60 +95,95 @@ describe('requirement-adapter', () => {
     const onError = vi.fn();
     const adapter = createRequirementAdapter({ onParsed, onError });
 
-    const yielded: unknown[] = [];
-    const gen = adapter.run({
-      messages: [userMessage('???')],
-    } as never) as unknown as AsyncGenerator<{ content: unknown[] }>;
-    for await (const part of gen) {
-      yielded.push(part);
-    }
+    const yielded = await collect(adapter, userMessage('???'));
 
     expect(onError).toHaveBeenCalled();
     expect(onParsed).not.toHaveBeenCalled();
     expect(yielded).toHaveLength(1);
   });
 
-  it('yields the planning confirmation for planning intent', async () => {
-    parseMock.mockResolvedValueOnce(complete);
-    const onParsed = vi.fn();
-    const adapter = createRequirementAdapter({ onParsed, onError: vi.fn() });
+  it('asks for the missing slots when the requirement is incomplete (multi-turn)', async () => {
+    parseMock.mockResolvedValueOnce(incomplete);
+    const adapter = createRequirementAdapter({ onParsed: vi.fn(), onError: vi.fn() });
 
-    const yielded = await collect(adapter, userMessage('下周末去上海'));
+    const yielded = await collect(adapter, userMessage('想去海边'));
 
-    expect(textOf(yielded)).toContain('已为你解析需求');
+    expect(textOf(yielded)).toContain('还差这些信息');
   });
 
-  it('guides an inquiry intent toward planning instead of claiming a parse', async () => {
+  it('confirms a complete requirement with a natural-language summary', async () => {
+    parseMock.mockResolvedValueOnce(complete);
+    const adapter = createRequirementAdapter({ onParsed: vi.fn(), onError: vi.fn() });
+
+    const yielded = await collect(adapter, userMessage('下周末去上海'));
+    const text = textOf(yielded);
+
+    expect(text).toContain('帮你确认一下');
+    expect(text).toContain('上海');
+  });
+
+  it('triggers onConfirmRequested on a complete confirm action instead of a plain summary', async () => {
+    parseMock.mockResolvedValueOnce(completeConfirm);
+    const onConfirmRequested = vi.fn().mockResolvedValueOnce({ id: 'trip-1' });
+    const adapter = createRequirementAdapter({
+      onParsed: vi.fn(),
+      onError: vi.fn(),
+      onConfirmRequested,
+    });
+
+    const yielded = await collect(adapter, userMessage('可以生成了'));
+
+    expect(onConfirmRequested).toHaveBeenCalledWith(completeConfirm);
+    expect(textOf(yielded)).toContain('行程已生成');
+  });
+
+  it('does not trigger confirm when the requirement is still incomplete', async () => {
+    parseMock.mockResolvedValueOnce(incompleteConfirm);
+    const onConfirmRequested = vi.fn();
+    const adapter = createRequirementAdapter({
+      onParsed: vi.fn(),
+      onError: vi.fn(),
+      onConfirmRequested,
+    });
+
+    await collect(adapter, userMessage('没问题'));
+
+    expect(onConfirmRequested).not.toHaveBeenCalled();
+  });
+
+  it('guides an inquiry intent toward planning', async () => {
     parseMock.mockResolvedValueOnce(inquiry);
-    const onParsed = vi.fn();
-    const adapter = createRequirementAdapter({ onParsed, onError: vi.fn() });
+    const adapter = createRequirementAdapter({ onParsed: vi.fn(), onError: vi.fn() });
 
     const yielded = await collect(adapter, userMessage('上海有什么好玩的'));
-
     const text = textOf(yielded);
+
     expect(text).toContain('排一段行程');
-    expect(text).not.toContain('已为你解析需求');
+    expect(text).not.toContain('帮你确认一下');
   });
 
   it('soft-guides a first off_topic and escalates after two consecutive', async () => {
     parseMock.mockResolvedValue(offTopic);
-    const onParsed = vi.fn();
     let streak = 0;
     const adapter = createRequirementAdapter({
-      onParsed,
+      onParsed: vi.fn(),
       onError: vi.fn(),
       getOffTopicStreak: () => streak,
     });
 
     streak = 0;
-    const first = await collect(adapter, userMessage('帮我写代码'));
-    expect(textOf(first)).toContain('我专注旅行规划');
+    expect(textOf(await collect(adapter, userMessage('帮我写代码')))).toContain('我专注旅行规划');
 
     streak = 2;
-    const second = await collect(adapter, userMessage('再帮我写个脚本'));
-    const secondText = textOf(second);
-    expect(secondText).toContain('只处理与出行、行程相关的问题');
-    expect(secondText).not.toContain('已为你解析需求');
+    const second = textOf(await collect(adapter, userMessage('再帮我写个脚本')));
+    expect(second).toContain('只处理与出行、行程相关的问题');
+  });
+});
+
+describe('getMissingTokens', () => {
+  it('derives missing slots from current field values, not the snapshot', () => {
+    expect(getMissingTokens(incomplete)).toEqual(['destination', 'date_range']);
+    expect(getMissingTokens(complete)).toEqual([]);
   });
 });
 

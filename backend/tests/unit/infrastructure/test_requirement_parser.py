@@ -3,8 +3,10 @@ from datetime import date
 
 import pytest
 
+from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
+from src.domain.value_objects.requirement import ParsedRequirement
 from src.infrastructure.llm import client
 from src.infrastructure.llm.requirement_parser import LLMRequirementExtractor
 
@@ -169,3 +171,108 @@ async def test_absent_preferences_use_domain_defaults(monkeypatch):
     assert isinstance(parsed.preferences, TravelPreferences)
     assert parsed.preferences.budget_level == "medium"
     assert parsed.preferences.pace == "moderate"
+
+
+async def test_first_round_prompt_has_no_history_section(monkeypatch):
+    """首轮(history=None)prompt 不应含历史合并段。"""
+    captured: dict[str, str] = {}
+
+    async def fake_complete(system_prompt, user_prompt, *, model=None):
+        captured["user_prompt"] = user_prompt
+        return _VALID_JSON
+
+    monkeypatch.setattr(client, "llm_complete", fake_complete)
+
+    await LLMRequirementExtractor().parse("想去海边")
+
+    assert "之前已累积的需求" not in captured["user_prompt"]
+    assert "想去海边" in captured["user_prompt"]
+
+
+async def test_history_is_included_in_prompt(monkeypatch):
+    """多轮:历史需求应序列化进 prompt,与新消息一并交给 LLM 合并。"""
+    captured: dict[str, str] = {}
+
+    async def fake_complete(system_prompt, user_prompt, *, model=None):
+        captured["user_prompt"] = user_prompt
+        return _VALID_JSON
+
+    monkeypatch.setattr(client, "llm_complete", fake_complete)
+
+    history = ParsedRequirement(
+        destination=Destination("成都", "中国", None),
+        date_range=DateRange(date(2026, 9, 15), date(2026, 9, 19)),
+        preferences=TravelPreferences(interests=["美食"]),
+        missing_required=[],
+        intent="planning",
+    )
+    await LLMRequirementExtractor().parse("预算改 6000", history)
+
+    assert "之前已累积的需求" in captured["user_prompt"]
+    assert "成都" in captured["user_prompt"]
+    assert "预算改 6000" in captured["user_prompt"]
+
+
+async def test_action_signal_three_values(monkeypatch):
+    """action 三值(supplement/revise/confirm)应原样透传。"""
+    for action_value in ("supplement", "revise", "confirm"):
+        payload = {
+            "destination": {"city": "上海", "country": "中国", "region": None},
+            "date_range": {"start_date": "2026-09-12", "end_date": "2026-09-14"},
+            "preferences": None,
+            "travelers": [],
+            "constraints": [],
+            "must_visit": [],
+            "intent": "planning",
+            "action": action_value,
+        }
+        patch_llm(monkeypatch, json.dumps(payload, ensure_ascii=False))
+        parsed = await LLMRequirementExtractor().parse("test")
+        assert parsed.action == action_value
+
+
+async def test_action_defaults_to_supplement(monkeypatch):
+    """LLM 未输出 action 时,契约默认值 supplement 兜底。"""
+    patch_llm(monkeypatch, _AMBIGUOUS_JSON)
+
+    parsed = await LLMRequirementExtractor().parse("想去海边")
+
+    assert parsed.action == "supplement"
+
+
+async def test_failed_merge_preserves_history(monkeypatch):
+    """合并失败(LLM 抛错)时保留历史累积值,不丢进度,仅标记 unrecognized。"""
+    async def fake_complete(system_prompt, user_prompt, *, model=None):
+        return "这不是 JSON"
+
+    monkeypatch.setattr(client, "llm_complete", fake_complete)
+
+    history = ParsedRequirement(
+        destination=Destination("成都", "中国", None),
+        date_range=DateRange(date(2026, 9, 15), date(2026, 9, 19)),
+        preferences=TravelPreferences(interests=["美食"]),
+        missing_required=[],
+        intent="planning",
+        action="supplement",
+    )
+    parsed = await LLMRequirementExtractor().parse("预算改 6000", history)
+
+    assert parsed.destination == Destination("成都", "中国", None)
+    assert parsed.date_range is not None
+    assert "美食" in parsed.preferences.interests
+    assert "unrecognized" in parsed.missing_required
+
+
+async def test_failed_merge_without_history_falls_back(monkeypatch):
+    """首轮无历史且合并失败,退化为空结构(必填缺失 + planning)。"""
+    async def fake_complete(system_prompt, user_prompt, *, model=None):
+        return "这不是 JSON"
+
+    monkeypatch.setattr(client, "llm_complete", fake_complete)
+
+    parsed = await LLMRequirementExtractor().parse("随便说点什么")
+
+    assert parsed.destination is None
+    assert parsed.date_range is None
+    assert parsed.missing_required == ["destination", "date_range"]
+    assert parsed.intent == "planning"
