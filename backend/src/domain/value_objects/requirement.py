@@ -22,6 +22,7 @@ class ParsedRequirement:
     constraints: list[str] = field(default_factory=list)
     must_visit: list[str] = field(default_factory=list)
     missing_required: list[str] = field(default_factory=list)
+    intent: str = "planning"
 
     @property
     def is_complete(self) -> bool:

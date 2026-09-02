@@ -45,6 +45,7 @@ class ParsedRequirementOut(BaseModel):
     constraints: list[str] = Field(default_factory=list)
     must_visit: list[str] = Field(default_factory=list)
     missing_required: list[str] = Field(default_factory=list)
+    intent: str = "planning"
 
     @classmethod
     def from_domain(cls, parsed: ParsedRequirement) -> "ParsedRequirementOut":
@@ -76,6 +77,7 @@ class ParsedRequirementOut(BaseModel):
             constraints=parsed.constraints,
             must_visit=parsed.must_visit,
             missing_required=parsed.missing_required,
+            intent=parsed.intent,
         )
 
 

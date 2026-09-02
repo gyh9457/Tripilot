@@ -7,6 +7,8 @@
 `TripItem` 保持独立,由 planner 负责两者的映射。
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -65,3 +67,4 @@ class RequirementParse(BaseModel):
     travelers: list[str] = Field(default_factory=list)
     constraints: list[str] = Field(default_factory=list)
     must_visit: list[str] = Field(default_factory=list)
+    intent: Literal["planning", "inquiry", "off_topic"] = "planning"
