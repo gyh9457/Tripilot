@@ -1,7 +1,8 @@
 from uuid import UUID
 
 from src.domain.entities.trip import Trip, TripStatus
-from src.domain.exceptions import TripNotFoundError
+from src.domain.exceptions import ConversationNotFoundError, TripNotFoundError
+from src.domain.interfaces.conversation_repository import ConversationRepository
 from src.domain.interfaces.job_queue import JobQueue
 from src.domain.interfaces.status_publisher import StatusPublisher
 from src.domain.interfaces.trip_repository import TripRepository
@@ -18,11 +19,13 @@ class TripUseCases:
         planner: ItineraryPlanner,
         queue: JobQueue | None = None,
         events: StatusPublisher | None = None,
+        conversations: ConversationRepository | None = None,
     ) -> None:
         self.trips = trips
         self.planner = planner
         self.queue = queue
         self.events = events
+        self.conversations = conversations
 
     async def create_trip(
         self,
@@ -30,13 +33,19 @@ class TripUseCases:
         destination: Destination,
         date_range: DateRange,
         preferences: TravelPreferences,
+        conversation_id: UUID | None = None,
     ) -> Trip:
         trip = Trip(
             user_id=user_id,
             destination=destination,
             date_range=date_range,
             preferences=preferences,
+            conversation_id=conversation_id,
         )
+        if conversation_id is not None and self.conversations is not None:
+            owned = await self.conversations.get_with_messages(conversation_id, user_id)
+            if owned is None:
+                raise ConversationNotFoundError("conversation not found or not owned")
         await self.trips.save(trip)  # status = generating
         if self.queue is not None:
             await self.queue.enqueue_trip_generation(trip.id, user_id)

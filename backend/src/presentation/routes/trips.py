@@ -69,6 +69,7 @@ async def create_trip(
             end_date=body.date_range.end_date,
         ),
         TravelPreferences(**body.preferences.model_dump()),
+        conversation_id=body.conversation_id,
     )
     return TripOut.from_domain(trip)
 
