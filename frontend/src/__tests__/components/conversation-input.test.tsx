@@ -34,6 +34,7 @@ function fullParsed(): ParsedRequirement {
     constraints: [],
     must_visit: [],
     missing_required: [],
+    intent: 'planning',
   };
 }
 
@@ -46,6 +47,20 @@ function incompleteParsed(): ParsedRequirement {
     constraints: [],
     must_visit: [],
     missing_required: ['destination', 'date_range'],
+    intent: 'planning',
+  };
+}
+
+function offTopicParsed(): ParsedRequirement {
+  return {
+    destination: null,
+    date_range: null,
+    preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
+    travelers: [],
+    constraints: [],
+    must_visit: [],
+    missing_required: ['destination', 'date_range'],
+    intent: 'off_topic',
   };
 }
 
@@ -165,5 +180,48 @@ describe('ConversationInput', () => {
     render(<ConversationInput />);
     await submit('???');
     expect(await screen.findByText(/修改上方的描述重新发送/)).toBeInTheDocument();
+  });
+
+  it('shows the soft guide on first off_topic and escalates the boundary after two', async () => {
+    parseMock.mockResolvedValue(offTopicParsed());
+    render(<ConversationInput />);
+
+    await submit('帮我写代码');
+    // 首轮离题:软引导横幅出现,且未声明边界、未展示空白摘要
+    expect(await screen.findByText(/换种方式描述你的旅行想法/)).toBeInTheDocument();
+    expect(screen.queryByText(/只处理与出行、行程相关的问题/)).toBeNull();
+    expect(screen.queryByText('需求摘要')).toBeNull();
+
+    await submit('再帮我写个脚本');
+    // 连续两轮离题:升级为边界声明
+    expect((await screen.findAllByText(/只处理与出行、行程相关的问题/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText('需求摘要')).toBeNull();
+  });
+
+  it('resets the off-topic streak and clears the notice once a planning intent returns', async () => {
+    render(<ConversationInput />);
+
+    parseMock.mockResolvedValueOnce(offTopicParsed());
+    await submit('帮我写代码');
+    expect(await screen.findByText(/换种方式描述你的旅行想法/)).toBeInTheDocument();
+
+    parseMock.mockResolvedValueOnce(fullParsed());
+    await submit('下周末去上海');
+    // 转回规划意图:离题横幅清除,展示可编辑摘要
+    expect(screen.queryByText(/换种方式描述你的旅行想法/)).toBeNull();
+    expect(await screen.findByText('需求摘要')).toBeInTheDocument();
+  });
+
+  it('keeps offTopicNotice separate from parseError (no cross-talk)', async () => {
+    parseMock.mockResolvedValueOnce(offTopicParsed());
+    render(<ConversationInput />);
+    await submit('帮我写代码');
+    expect(await screen.findByText(/换种方式描述你的旅行想法/)).toBeInTheDocument();
+
+    parseMock.mockRejectedValueOnce(new Error('boom'));
+    await submit('???');
+    // 解析失败走 parseError 横幅,离题横幅应被清除(两状态互不串扰)
+    expect(await screen.findByText(/修改上方的描述重新发送/)).toBeInTheDocument();
+    expect(screen.queryByText(/换种方式描述你的旅行想法/)).toBeNull();
   });
 });
