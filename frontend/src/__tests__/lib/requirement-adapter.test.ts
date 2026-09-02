@@ -24,6 +24,29 @@ const complete: ParsedRequirement = {
   constraints: [],
   must_visit: [],
   missing_required: [],
+  intent: 'planning',
+};
+
+const inquiry: ParsedRequirement = {
+  destination: null,
+  date_range: null,
+  preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
+  travelers: [],
+  constraints: [],
+  must_visit: [],
+  missing_required: ['destination', 'date_range'],
+  intent: 'inquiry',
+};
+
+const offTopic: ParsedRequirement = {
+  destination: null,
+  date_range: null,
+  preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
+  travelers: [],
+  constraints: [],
+  must_visit: [],
+  missing_required: ['destination', 'date_range'],
+  intent: 'off_topic',
 };
 
 describe('requirement-adapter', () => {
@@ -70,4 +93,65 @@ describe('requirement-adapter', () => {
     expect(onParsed).not.toHaveBeenCalled();
     expect(yielded).toHaveLength(1);
   });
+
+  it('yields the planning confirmation for planning intent', async () => {
+    parseMock.mockResolvedValueOnce(complete);
+    const onParsed = vi.fn();
+    const adapter = createRequirementAdapter({ onParsed, onError: vi.fn() });
+
+    const yielded = await collect(adapter, userMessage('下周末去上海'));
+
+    expect(textOf(yielded)).toContain('已为你解析需求');
+  });
+
+  it('guides an inquiry intent toward planning instead of claiming a parse', async () => {
+    parseMock.mockResolvedValueOnce(inquiry);
+    const onParsed = vi.fn();
+    const adapter = createRequirementAdapter({ onParsed, onError: vi.fn() });
+
+    const yielded = await collect(adapter, userMessage('上海有什么好玩的'));
+
+    const text = textOf(yielded);
+    expect(text).toContain('排一段行程');
+    expect(text).not.toContain('已为你解析需求');
+  });
+
+  it('soft-guides a first off_topic and escalates after two consecutive', async () => {
+    parseMock.mockResolvedValue(offTopic);
+    const onParsed = vi.fn();
+    let streak = 0;
+    const adapter = createRequirementAdapter({
+      onParsed,
+      onError: vi.fn(),
+      getOffTopicStreak: () => streak,
+    });
+
+    streak = 0;
+    const first = await collect(adapter, userMessage('帮我写代码'));
+    expect(textOf(first)).toContain('我专注旅行规划');
+
+    streak = 2;
+    const second = await collect(adapter, userMessage('再帮我写个脚本'));
+    const secondText = textOf(second);
+    expect(secondText).toContain('只处理与出行、行程相关的问题');
+    expect(secondText).not.toContain('已为你解析需求');
+  });
 });
+
+function textOf(yielded: unknown[]): string {
+  return ((yielded[0] as { content: unknown[] }).content[0] as { text: string }).text;
+}
+
+async function collect(
+  adapter: ReturnType<typeof createRequirementAdapter>,
+  message: ReturnType<typeof userMessage>,
+): Promise<unknown[]> {
+  const yielded: unknown[] = [];
+  const gen = adapter.run({
+    messages: [message],
+  } as never) as unknown as AsyncGenerator<{ content: unknown[] }>;
+  for await (const part of gen) {
+    yielded.push(part);
+  }
+  return yielded;
+}
