@@ -62,7 +62,9 @@ async def test_save_and_get_roundtrip(db_engine):
         assert got.status == TripStatus.DRAFT
         assert len(got.days) == 1
         assert got.days[0].items[0].name == "浅草寺"
-        assert got.days[0].items[0].time_slot.start == time(9, 0)
+        time_slot = got.days[0].items[0].time_slot
+        assert time_slot is not None
+        assert time_slot.start == time(9, 0)
 
 
 async def test_get_returns_none_for_other_users_trip(db_engine):

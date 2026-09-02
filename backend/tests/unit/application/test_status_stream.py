@@ -1,9 +1,11 @@
 import json
+from typing import cast
 from uuid import uuid4
 
 import fakeredis.aioredis
 import pytest
 
+from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.trip import TripStatus
 from src.presentation.routes.trips import _status_stream
 
@@ -24,7 +26,7 @@ class StubTrips:
 async def test_status_stream_forwards_transition():
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
     trip_id = uuid4()
-    stream = _status_stream(trip_id, uuid4(), StubTrips(TripStatus.GENERATING), redis)
+    stream = _status_stream(trip_id, uuid4(), cast("TripUseCases", StubTrips(TripStatus.GENERATING)), redis)
 
     first = await anext(stream)
     assert '"status": "generating"' in first
@@ -43,7 +45,7 @@ async def test_status_stream_forwards_transition():
 
 async def test_status_stream_terminal_closes_immediately():
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
-    stream = _status_stream(uuid4(), uuid4(), StubTrips(TripStatus.DRAFT), redis)
+    stream = _status_stream(uuid4(), uuid4(), cast("TripUseCases", StubTrips(TripStatus.DRAFT)), redis)
 
     first = await anext(stream)
     assert '"status": "draft"' in first
