@@ -19,7 +19,7 @@ def test_destination_requires_city_and_country():
 def test_destination_is_immutable():
     d = Destination("东京", "日本")
     with pytest.raises(Exception):
-        d.city = "大阪"
+        setattr(d, "city", "大阪")
 
 
 def test_date_range_valid():
