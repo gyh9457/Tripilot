@@ -121,6 +121,7 @@ async def test_complete_generation_success():
     await uc.complete_generation(trip.id, user_id)
 
     updated = await repo.get_by_id(trip.id, user_id)
+    assert updated is not None
     assert updated.status == TripStatus.DRAFT
     assert len(updated.days) == 1
     assert events.events == [(trip.id, TripStatus.DRAFT)]
@@ -137,6 +138,7 @@ async def test_complete_generation_failure():
     await uc.complete_generation(trip.id, user_id)
 
     updated = await repo.get_by_id(trip.id, user_id)
+    assert updated is not None
     assert updated.status == TripStatus.FAILED
     assert events.events == [(trip.id, TripStatus.FAILED)]
 

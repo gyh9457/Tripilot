@@ -1,0 +1,99 @@
+from datetime import date
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from src.application.use_cases.conversation_use_cases import ConversationUseCases
+from src.domain.entities.conversation import Message, MessageRole
+from src.domain.entities.trip import Trip, TripStatus
+from src.domain.exceptions import ConversationNotFoundError
+from src.domain.value_objects.date_range import DateRange
+from src.domain.value_objects.destination import Destination
+from src.infrastructure.persistence.conversation_repository import (
+    SQLModelConversationRepository,
+)
+from src.infrastructure.persistence.models import UserModel
+from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
+
+
+async def _make_user(session: AsyncSession) -> UUID:
+    user_id = uuid4()
+    session.add(
+        UserModel(id=user_id, email=f"{user_id.hex[:8]}@test.com", hashed_password="h")
+    )
+    await session.commit()
+    return user_id
+
+
+def _uc(session: AsyncSession) -> ConversationUseCases:
+    return ConversationUseCases(
+        conversations=SQLModelConversationRepository(session),
+        trips=SQLModelTripRepository(session),
+    )
+
+
+async def test_create_and_list(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        uc = _uc(session)
+        conv = await uc.create_conversation(user_id)
+        convs = await uc.list_conversations(user_id)
+        assert len(convs) == 1
+        assert convs[0].id == conv.id
+
+
+async def test_get_conversation_raises_for_unknown(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        uc = _uc(session)
+        with pytest.raises(ConversationNotFoundError):
+            await uc.get_conversation(uuid4(), user_id)
+
+
+async def test_append_message_roundtrip_and_404(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        uc = _uc(session)
+        conv = await uc.create_conversation(user_id)
+
+        msg = await uc.append_message(conv.id, user_id, MessageRole.USER, "hi")
+        assert msg.content == "hi"
+        assert msg.role == MessageRole.USER
+
+        _c, msgs = await uc.get_conversation(conv.id, user_id)
+        assert [m.content for m in msgs] == ["hi"]
+
+        with pytest.raises(ConversationNotFoundError):
+            await uc.append_message(uuid4(), user_id, MessageRole.USER, "x")
+
+
+async def test_create_conversation_links_owned_trip_1to1(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        uc = _uc(session)
+        trip_repo = SQLModelTripRepository(session)
+
+        trip = Trip(
+            user_id=user_id,
+            destination=Destination("东京", "日本"),
+            date_range=DateRange(date(2026, 9, 1), date(2026, 9, 3)),
+            status=TripStatus.DRAFT,
+        )
+        await trip_repo.save(trip)
+
+        conv = await uc.create_conversation(user_id, trip_id=trip.id)
+
+        got = await trip_repo.get_by_id(trip.id, user_id)
+        assert got is not None
+        assert got.conversation_id == conv.id
+
+
+async def test_create_conversation_with_unknown_trip_raises(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        uc = _uc(session)
+        with pytest.raises(ConversationNotFoundError):
+            await uc.create_conversation(user_id, trip_id=uuid4())
+        # 校验失败不应留下孤儿会话（原子性：未建会话）
+        assert await uc.list_conversations(user_id) == []

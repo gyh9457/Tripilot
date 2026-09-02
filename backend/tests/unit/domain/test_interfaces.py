@@ -27,4 +27,4 @@ def test_subclass_requires_implementation():
 
     import pytest
     with pytest.raises(TypeError):
-        Partial()
+        Partial()  # type: ignore[abstract]

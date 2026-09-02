@@ -1,4 +1,7 @@
 import json
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from typing import Any
+from uuid import UUID, uuid4
 
 import fakeredis.aioredis
 import pytest_asyncio
@@ -16,6 +19,7 @@ from src.infrastructure.auth.jwt import JWTTokenService
 from src.infrastructure.auth.password import BcryptPasswordHasher
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.persistence.database import get_session
+from src.infrastructure.persistence.conversation_repository import SQLModelConversationRepository
 from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
 from src.infrastructure.persistence.user_repository import SQLModelUserRepository
 from src.presentation.app import create_app
@@ -24,6 +28,21 @@ from src.presentation.dependencies import (
     get_redis,
     get_trip_use_cases,
 )
+
+
+class TestClient(AsyncClient):
+    """AsyncClient 扩展：在测试夹具中携带 queue/redis 句柄。
+
+    仅测试代码使用。通过子类化并改写 __aenter__ 的返回类型，
+    让 httpx 客户端在类型层拥有 queue/redis 属性，避免动态赋值被类型检查拒绝。
+    """
+
+    queue: "FakeJobQueue"
+    redis: Any
+
+    async def __aenter__(self) -> "TestClient":
+        await super().__aenter__()
+        return self
 
 
 class FakePlanner(ItineraryPlanner):
@@ -40,13 +59,14 @@ class FakePlanner(ItineraryPlanner):
 
 class FakeJobQueue(JobQueue):
     def __init__(self):
-        self.jobs = []
-        self.completer = None
+        self.jobs: list = []
+        self.completer: Callable[[UUID, UUID], Awaitable[None]] | None = None
 
     async def enqueue_trip_generation(self, trip_id, user_id):
         self.jobs.append((trip_id, user_id))
 
-    async def flush(self):
+    async def flush(self) -> None:
+        assert self.completer is not None
         for trip_id, user_id in self.jobs:
             await self.completer(trip_id, user_id)
 
@@ -63,7 +83,7 @@ class FakeStatusPublisher(StatusPublisher):
 
 
 @pytest_asyncio.fixture
-async def client(db_engine):
+async def client(db_engine) -> AsyncGenerator["TestClient", None]:
     app = create_app()
     factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
@@ -98,6 +118,7 @@ async def client(db_engine):
             planner=FakePlanner(),
             queue=queue,
             events=publisher,
+            conversations=SQLModelConversationRepository(session),
         )
 
     def override_redis():
@@ -109,7 +130,7 @@ async def client(db_engine):
     app.dependency_overrides[get_redis] = override_redis
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
+    async with TestClient(transport=transport, base_url="http://test") as c:
         c.queue = queue
         c.redis = redis
         yield c

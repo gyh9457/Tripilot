@@ -49,6 +49,7 @@ def _trip_to_model(trip: Trip) -> TripModel:
         pace=trip.preferences.pace,
         accommodation_type=trip.preferences.accommodation_type,
         status=trip.status.value,
+        conversation_id=trip.conversation_id,
     )
     model.days = [_day_to_model(d, trip.id) for d in trip.days]
     return model
@@ -91,6 +92,7 @@ def _model_to_trip(model: TripModel) -> Trip:
         days=days,
         created_at=model.created_at,
         updated_at=model.updated_at,
+        conversation_id=model.conversation_id,
     )
 
 
@@ -151,6 +153,7 @@ class SQLModelTripRepository(TripRepository):
         model.accommodation_type = trip.preferences.accommodation_type
         model.status = trip.status.value
         model.updated_at = trip.updated_at
+        model.conversation_id = trip.conversation_id
         model.days = [_day_to_model(d, trip.id) for d in trip.days]
         await self.session.commit()
         await self.session.refresh(model)
