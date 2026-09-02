@@ -11,7 +11,6 @@ import { Thread } from '@/components/assistant-ui/elements/thread.aui';
 import { api } from '@/lib/api';
 import { ApiError, CreateTripRequest, ParsedRequirement } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
-import { ParsedSummary, getMissingTokens } from './parsed-summary';
 
 const SCENARIO_SUGGESTIONS = [
   { text: '亲子出游', prompt: '带娃去上海玩两天，轻松一点，多去儿童友好景点' },
@@ -45,14 +44,22 @@ function ConversationWelcome() {
   );
 }
 
+interface CreatedTrip {
+  id: string;
+  summary: string;
+}
+
 export function ConversationInput() {
   const router = useRouter();
   const [parsed, setParsed] = useState<ParsedRequirement | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [offTopicNotice, setOffTopicNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  // 连续离题轮次,用 ref 以便适配器在同一次 run 内同步读取(状态更新在该 tick 不可见)。
+  const [createdTrip, setCreatedTrip] = useState<CreatedTrip | null>(null);
+  // 连续离题轮次,用 ref 以便适配器在同一次 run 内同步读取(状态更新在该 tick 不可见)
   const offTopicStreakRef = useRef(0);
+  // 累积需求的最新值,用 ref 供适配器透传历史(异步生成器闭包捕获的是旧 state)
+  const parsedRef = useRef<ParsedRequirement | null>(null);
 
   const adapter = useMemo(
     () =>
@@ -68,42 +75,47 @@ export function ConversationInput() {
             offTopicStreakRef.current = 0;
             setOffTopicNotice(null);
           }
+          parsedRef.current = next;
           setParsed(next);
         },
         onError: () => {
           offTopicStreakRef.current = 0;
           setOffTopicNotice(null);
           setParsed(null);
+          parsedRef.current = null;
           setParseError('没能理解这段需求，换种说法试试。');
         },
         getOffTopicStreak: () => offTopicStreakRef.current,
+        getHistory: () => parsedRef.current,
+        onConfirmRequested: async (next) => {
+          const destination = next.destination;
+          const dateRange = next.date_range;
+          if (!destination || !dateRange) return null;
+          const payload: CreateTripRequest = {
+            destination,
+            date_range: dateRange,
+            preferences: next.preferences,
+          };
+          setSubmitting(true);
+          try {
+            const trip = await api.trips.create(payload);
+            setCreatedTrip({
+              id: trip.id,
+              summary: `${destination.city} · ${dateRange.start_date} 至 ${dateRange.end_date}`,
+            });
+            return { id: trip.id };
+          } catch (err) {
+            setParseError(err instanceof ApiError ? err.message : '生成失败，请重试');
+            return null;
+          } finally {
+            setSubmitting(false);
+          }
+        },
       }),
     [],
   );
 
   const runtime = useLocalRuntime(adapter);
-
-  async function handleConfirm() {
-    if (!parsed || getMissingTokens(parsed).length > 0) return;
-    const destination = parsed.destination;
-    const dateRange = parsed.date_range;
-    if (!destination || !dateRange) return;
-
-    const payload: CreateTripRequest = {
-      destination,
-      date_range: dateRange,
-      preferences: parsed.preferences,
-    };
-
-    setSubmitting(true);
-    try {
-      const trip = await api.trips.create(payload);
-      router.push(`/trips/${trip.id}`);
-    } catch (err) {
-      setParseError(err instanceof ApiError ? err.message : '生成失败，请重试');
-      setSubmitting(false);
-    }
-  }
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -126,13 +138,18 @@ export function ConversationInput() {
           </div>
         )}
 
-        {parsed && parsed.intent === 'planning' && (
-          <ParsedSummary
-            parsed={parsed}
-            onChange={setParsed}
-            onConfirm={handleConfirm}
-            submitting={submitting}
-          />
+        {createdTrip && (
+          <div className="flex flex-col gap-2 rounded-lg border p-4">
+            <h3 className="font-medium">行程已生成</h3>
+            <p className="text-sm text-muted-foreground">{createdTrip.summary}</p>
+            <button
+              type="button"
+              onClick={() => router.push(`/trips/${createdTrip.id}`)}
+              className="w-full rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground"
+            >
+              查看完整行程
+            </button>
+          </div>
         )}
       </div>
     </AssistantRuntimeProvider>

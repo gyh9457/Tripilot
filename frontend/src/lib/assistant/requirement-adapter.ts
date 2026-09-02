@@ -7,6 +7,10 @@ export interface RequirementAdapterHandlers {
   onError: (error: unknown) => void;
   /** 读取当前连续离题轮次(用于 off_topic 文案的渐进式升级),可选。 */
   getOffTopicStreak?: () => number;
+  /** 读取当前累积需求(多轮透传给后端合并),可选。 */
+  getHistory?: () => ParsedRequirement | null;
+  /** confirm 时由组件层执行创建,返回创建结果或 null。 */
+  onConfirmRequested?: (parsed: ParsedRequirement) => Promise<{ id: string } | null>;
 }
 
 function lastUserText(messages: readonly ThreadMessage[]): string {
@@ -23,33 +27,80 @@ function lastUserText(messages: readonly ThreadMessage[]): string {
 }
 
 /**
- * 依意图信号选择助手回复文本(替换原先硬编码的"已为你解析需求"):
- * - planning: 正常解析确认,引导补全摘要
- * - inquiry: 旅行相关咨询,引导转向排行程
- * - off_topic: 与旅行无关,依连续离题轮次渐进式回应(首轮软引导,连续两轮起才声明边界)
+ * 缺失项由当前字段值推导,而非复用 `/parse` 返回的 `missing_required` 快照:
+ * 后者是解析时刻的快照,用户补全后不会更新,会导致"补全了但仍禁用"。
  */
-function buildAssistantMessage(
-  parsed: ParsedRequirement,
-  offTopicStreak: number,
-): string {
+export function getMissingTokens(parsed: ParsedRequirement): string[] {
+  const missing: string[] = [];
+  if (!parsed.destination?.city?.trim()) missing.push('destination');
+  if (!parsed.date_range?.start_date || !parsed.date_range?.end_date) {
+    missing.push('date_range');
+  }
+  return missing;
+}
+
+function missingLabel(token: string): string {
+  if (token === 'destination') return '目的地';
+  if (token === 'date_range') return '日期';
+  return token;
+}
+
+const BUDGET_LABELS: Record<string, string> = {
+  budget: '经济',
+  medium: '中等',
+  luxury: '高端',
+};
+
+function summarizeRequirement(parsed: ParsedRequirement): string {
+  const parts: string[] = [];
+  if (parsed.destination?.city) {
+    parts.push(`目的地 ${parsed.destination.city}`);
+  }
+  if (parsed.date_range?.start_date && parsed.date_range?.end_date) {
+    const start = new Date(parsed.date_range.start_date);
+    const end = new Date(parsed.date_range.end_date);
+    const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+    parts.push(`${parsed.date_range.start_date} 至 ${parsed.date_range.end_date}（${days} 天）`);
+  }
+  if (parsed.preferences.interests.length) {
+    parts.push(`偏好 ${parsed.preferences.interests.join('、')}`);
+  }
+  if (parsed.preferences.budget_level) {
+    parts.push(
+      `预算 ${BUDGET_LABELS[parsed.preferences.budget_level] ?? parsed.preferences.budget_level}`,
+    );
+  }
+  if (parsed.travelers.length) {
+    parts.push(`同行 ${parsed.travelers.join('、')}`);
+  }
+  return parts.join('，');
+}
+
+function buildAssistantMessage(parsed: ParsedRequirement, offTopicStreak: number): string {
   switch (parsed.intent) {
     case 'inquiry':
-      return '我专注旅行规划。如果你想去,告诉我目的地和日期,我可以帮你排一段行程。';
+      return '我专注旅行规划。如果你想去，告诉我目的地和日期，我可以帮你排一段行程。';
     case 'off_topic':
       if (offTopicStreak >= 2) {
-        return '我是旅行规划助手,只处理与出行、行程相关的问题。需要我帮你规划一段行程吗?';
+        return '我是旅行规划助手，只处理与出行、行程相关的问题。需要我帮你规划一段行程吗？';
       }
-      return '我专注旅行规划。如果你要出行,告诉我目的地和日期,我来帮你安排。';
+      return '我专注旅行规划。如果你要出行，告诉我目的地和日期，我来帮你安排。';
     case 'planning':
-    default:
-      return '已为你解析需求,请确认下方摘要后生成行程。';
+    default: {
+      const missing = getMissingTokens(parsed);
+      if (missing.length > 0) {
+        const labels = missing.map(missingLabel).join('、');
+        return `还差这些信息：${labels}。你可以继续补充，比如「9月中旬出发」「玩5天」「2大1小」。`;
+      }
+      return `帮你确认一下：${summarizeRequirement(parsed)}。没问题就回我「可以」或「生成」，要改也直接说。`;
+    }
   }
 }
 
 /**
- * 单轮解析适配器:将用户消息桥接到既有解析接口,把返回的 ParsedRequirement
- * 经回调交给 UI 渲染为可编辑摘要。每条用户消息触发一次 request/response,
- * 不维护多轮会话状态;后续 multi-turn-refinement 接入真实对话运行时时可原地替换。
+ * 多轮对话式适配器:将用户消息桥接到解析接口(携带历史累积需求),
+ * 把返回的合并后 ParsedRequirement 经回调交给 UI;confirm 且信息完整时
+ * 经 onConfirmRequested 通知组件层生成行程。每条消息触发一次 request/response。
  */
 export function createRequirementAdapter(
   handlers: RequirementAdapterHandlers,
@@ -57,10 +108,30 @@ export function createRequirementAdapter(
   return {
     async *run({ messages }) {
       const text = lastUserText(messages);
+      const history = handlers.getHistory ? handlers.getHistory() : null;
       try {
-        const parsed = await api.trips.parse({ text });
+        const parsed = await api.trips.parse({ text, history });
         handlers.onParsed(parsed);
         const streak = handlers.getOffTopicStreak ? handlers.getOffTopicStreak() : 0;
+
+        const complete = getMissingTokens(parsed).length === 0;
+        if (
+          parsed.intent === 'planning' &&
+          parsed.action === 'confirm' &&
+          complete &&
+          handlers.onConfirmRequested
+        ) {
+          const trip = await handlers.onConfirmRequested(parsed);
+          if (trip) {
+            yield {
+              content: [
+                { type: 'text', text: '行程已生成，摘要在下方，点开可查看完整行程。' },
+              ],
+            };
+            return;
+          }
+        }
+
         yield {
           content: [
             { type: 'text', text: buildAssistantMessage(parsed, streak) },
@@ -70,7 +141,7 @@ export function createRequirementAdapter(
         handlers.onError(error);
         yield {
           content: [
-            { type: 'text', text: '没能理解这段需求,换种说法试试。' },
+            { type: 'text', text: '没能理解这段需求，换种说法试试。' },
           ],
         };
       }
