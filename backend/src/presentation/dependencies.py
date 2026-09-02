@@ -5,6 +5,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.use_cases.auth_use_cases import AuthUseCases
+from src.application.use_cases.conversation_use_cases import ConversationUseCases
 from src.application.use_cases.requirement_use_cases import ParseRequirementUseCase
 from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.user import User
@@ -12,6 +13,7 @@ from src.domain.exceptions import InvalidCredentialsError
 from src.domain.interfaces.auth import PasswordHasher, TokenService
 from src.domain.interfaces.job_queue import JobQueue
 from src.domain.interfaces.status_publisher import StatusPublisher
+from src.domain.interfaces.conversation_repository import ConversationRepository
 from src.domain.interfaces.trip_repository import TripRepository
 from src.domain.interfaces.user_repository import UserRepository
 from src.infrastructure.auth.jwt import JWTTokenService
@@ -22,11 +24,18 @@ from src.infrastructure.jobs.queue import ArqJobQueue
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
 from src.infrastructure.llm.requirement_parser import LLMRequirementExtractor
 from src.infrastructure.persistence.database import get_session
+from src.infrastructure.persistence.conversation_repository import SQLModelConversationRepository
 from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
 from src.infrastructure.persistence.user_repository import SQLModelUserRepository
 
 def get_trip_repository(session: AsyncSession = Depends(get_session)) -> TripRepository:
     return SQLModelTripRepository(session)
+
+
+def get_conversation_repository(
+    session: AsyncSession = Depends(get_session),
+) -> ConversationRepository:
+    return SQLModelConversationRepository(session)
 
 
 def get_user_repository(session: AsyncSession = Depends(get_session)) -> UserRepository:
@@ -63,6 +72,7 @@ def get_status_publisher(redis: aioredis.Redis = Depends(get_redis)) -> StatusPu
 
 def get_trip_use_cases(
     trip_repo: TripRepository = Depends(get_trip_repository),
+    conversations: ConversationRepository = Depends(get_conversation_repository),
     queue: JobQueue = Depends(get_job_queue),
     events: StatusPublisher = Depends(get_status_publisher),
 ) -> TripUseCases:
@@ -71,7 +81,15 @@ def get_trip_use_cases(
         planner=LiteLLMItineraryPlanner(),
         queue=queue,
         events=events,
+        conversations=conversations,
     )
+
+
+def get_conversation_use_cases(
+    conversations: ConversationRepository = Depends(get_conversation_repository),
+    trips: TripRepository = Depends(get_trip_repository),
+) -> ConversationUseCases:
+    return ConversationUseCases(conversations=conversations, trips=trips)
 
 
 def get_requirement_use_cases() -> ParseRequirementUseCase:
