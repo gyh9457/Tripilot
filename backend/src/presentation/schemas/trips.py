@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 from datetime import date, time
+from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -34,6 +35,7 @@ class CreateTripRequest(BaseModel):
     destination: DestinationIn
     date_range: DateRangeIn
     preferences: PreferencesIn = Field(default_factory=PreferencesIn)
+    conversation_id: UUID | None = None  # 可选：归属会话（1:1，不携带向后兼容）
 
 
 class ParsedRequirementOut(BaseModel):
@@ -145,6 +147,7 @@ class TripOut(BaseModel):
     preferences: PreferencesIn = Field(default_factory=PreferencesIn)
     status: str
     days: list[DayOut] = Field(default_factory=list)
+    conversation_id: UUID | None = None
 
     @classmethod
     def from_domain(cls, trip: Trip) -> "TripOut":
@@ -186,6 +189,7 @@ class TripOut(BaseModel):
             ),
             status=trip.status.value,
             days=days,
+            conversation_id=trip.conversation_id,
         )
 
 
