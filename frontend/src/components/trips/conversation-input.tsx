@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AssistantRuntimeProvider,
@@ -11,6 +11,7 @@ import { Thread } from '@/components/assistant-ui/elements/thread.aui';
 import { api } from '@/lib/api';
 import { ApiError, CreateTripRequest, ParsedRequirement } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
+import { useConversations } from '@/lib/conversations-context';
 
 const SCENARIO_SUGGESTIONS = [
   { text: '亲子出游', prompt: '带娃去上海玩两天，轻松一点，多去儿童友好景点' },
@@ -21,6 +22,10 @@ const SCENARIO_SUGGESTIONS = [
 
 const OFF_TOPIC_SOFT_GUIDE = '我专注旅行规划。如果你要出行，告诉我目的地和日期，我来帮你安排。';
 const OFF_TOPIC_BOUNDARY = '我是旅行规划助手，只处理与出行、行程相关的问题。需要我帮你规划一段行程吗？';
+
+// 会话级存储中记录的"尚未发言"空会话 id(D2):刷新同一标签页仍有效,
+// 创建行程后清除(该会话不再是空的)。换标签页/设备仍会新建,残留量可接受。
+const PENDING_CONVERSATION_KEY = 'pending_conversation_id';
 
 function ConversationWelcome() {
   return (
@@ -51,6 +56,7 @@ interface CreatedTrip {
 
 export function ConversationInput() {
   const router = useRouter();
+  const { refresh } = useConversations();
   const [parsed, setParsed] = useState<ParsedRequirement | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [offTopicNotice, setOffTopicNotice] = useState<string | null>(null);
@@ -60,6 +66,30 @@ export function ConversationInput() {
   const offTopicStreakRef = useRef(0);
   // 累积需求的最新值,用 ref 供适配器透传历史(异步生成器闭包捕获的是旧 state)
   const parsedRef = useRef<ParsedRequirement | null>(null);
+  // 当前会话 id:挂载时复用或创建,后续消息写入与创建行程都引用它(D2/D7)
+  const conversationIdRef = useRef<string | null>(null);
+  // 防止 React 18 StrictMode 下 effect 双调用导致重复建会话
+  const didInitRef = useRef(false);
+
+  // 挂载时复用空会话,不存在则创建并记入会话级存储(D2),随后刷新侧边栏
+  useEffect(() => {
+    if (didInitRef.current) return;
+    didInitRef.current = true;
+    (async () => {
+      let id = sessionStorage.getItem(PENDING_CONVERSATION_KEY);
+      if (!id) {
+        try {
+          const conv = await api.conversations.create();
+          id = conv.id;
+          sessionStorage.setItem(PENDING_CONVERSATION_KEY, id);
+        } catch {
+          id = null;
+        }
+      }
+      conversationIdRef.current = id;
+      refresh();
+    })();
+  }, [refresh]);
 
   const adapter = useMemo(
     () =>
@@ -87,6 +117,7 @@ export function ConversationInput() {
         },
         getOffTopicStreak: () => offTopicStreakRef.current,
         getHistory: () => parsedRef.current,
+        getConversationId: () => conversationIdRef.current,
         onConfirmRequested: async (next) => {
           const destination = next.destination;
           const dateRange = next.date_range;
@@ -95,6 +126,7 @@ export function ConversationInput() {
             destination,
             date_range: dateRange,
             preferences: next.preferences,
+            conversation_id: conversationIdRef.current ?? undefined,
           };
           setSubmitting(true);
           try {
@@ -103,6 +135,9 @@ export function ConversationInput() {
               id: trip.id,
               summary: `${destination.city} · ${dateRange.start_date} 至 ${dateRange.end_date}`,
             });
+            // 行程已建,该会话不再是空会话,清除标记(D2);并刷新侧边栏
+            sessionStorage.removeItem(PENDING_CONVERSATION_KEY);
+            refresh();
             return { id: trip.id };
           } catch (err) {
             setParseError(err instanceof ApiError ? err.message : '生成失败，请重试');
@@ -112,7 +147,7 @@ export function ConversationInput() {
           }
         },
       }),
-    [],
+    [refresh],
   );
 
   const runtime = useLocalRuntime(adapter);

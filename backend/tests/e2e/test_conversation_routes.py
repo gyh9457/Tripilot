@@ -39,6 +39,8 @@ async def test_conversation_lifecycle(client):
     listed = await client.get("/api/v1/conversations", cookies=cookies)
     assert listed.status_code == 200
     assert [c["id"] for c in listed.json()] == [conv_id]
+    # 空会话的摘要标题回退为「新会话」（design D6）
+    assert listed.json()[0]["title"] == "新会话"
 
     m1 = await client.post(
         f"/api/v1/conversations/{conv_id}/messages",
@@ -67,6 +69,29 @@ async def test_get_unknown_conversation_returns_404(client):
     cookies = await _register_and_cookies(client)
     resp = await client.get(f"/api/v1/conversations/{uuid4()}", cookies=cookies)
     assert resp.status_code == 404
+
+
+async def test_conversation_detail_includes_trip_id(client):
+    cookies = await _register_and_cookies(client)
+    conv = await client.post("/api/v1/conversations", json={}, cookies=cookies)
+    conv_id = conv.json()["id"]
+
+    # 未关联行程 → trip_id 为 None
+    detail = await client.get(f"/api/v1/conversations/{conv_id}", cookies=cookies)
+    assert detail.status_code == 200
+    assert detail.json()["trip_id"] is None
+
+    # 创建并关联行程 → 详情返回该行程 id
+    trip_resp = await client.post(
+        "/api/v1/trips",
+        json={**_create_trip_payload(), "conversation_id": conv_id},
+        cookies=cookies,
+    )
+    assert trip_resp.status_code == 201
+    trip_id = trip_resp.json()["id"]
+
+    detail = await client.get(f"/api/v1/conversations/{conv_id}", cookies=cookies)
+    assert detail.json()["trip_id"] == trip_id
 
 
 async def test_append_message_other_user_returns_404(client):
