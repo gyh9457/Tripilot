@@ -18,16 +18,16 @@ class ConversationSummary(BaseModel):
     user_id: UUID
     created_at: datetime
     updated_at: datetime
-    # 注意：按 design D1，外键仅挂在 Trip.conversation_id 单侧，会话侧不存 trip_id，
-    # 故摘要不含所属行程标识（spec 中「可含」为可选，v1 不查）。
+    title: str  # 由应用层派生（首条用户消息截断，无消息回退「新会话」）
 
     @classmethod
-    def from_domain(cls, conv: Conversation) -> "ConversationSummary":
+    def from_domain(cls, conv: Conversation, title: str) -> "ConversationSummary":
         return cls(
             id=conv.id,
             user_id=conv.user_id,
             created_at=conv.created_at,
             updated_at=conv.updated_at,
+            title=title,
         )
 
 
@@ -58,13 +58,15 @@ class ConversationDetail(BaseModel):
     created_at: datetime
     updated_at: datetime
     messages: list[MessageOut] = Field(default_factory=list)
+    trip_id: UUID | None = None  # design D1：关联行程标识，未关联为 None
 
     @classmethod
-    def from_domain(cls, conv, messages) -> "ConversationDetail":
+    def from_domain(cls, conv, messages, trip_id: UUID | None = None) -> "ConversationDetail":
         return cls(
             id=conv.id,
             user_id=conv.user_id,
             created_at=conv.created_at,
             updated_at=conv.updated_at,
             messages=[MessageOut.from_domain(m) for m in messages],
+            trip_id=trip_id,
         )
