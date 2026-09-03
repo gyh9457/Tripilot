@@ -2,7 +2,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from src.application.use_cases.conversation_use_cases import ConversationUseCases
+from src.application.use_cases.conversation_use_cases import (
+    ConversationUseCases,
+    _derive_title,
+)
 from src.domain.entities.conversation import MessageRole
 from src.domain.entities.user import User
 from src.presentation.dependencies import (
@@ -27,7 +30,7 @@ async def create_conversation(
     conversations: ConversationUseCases = Depends(get_conversation_use_cases),
 ) -> ConversationSummary:
     conv = await conversations.create_conversation(current_user.id, trip_id=body.trip_id)
-    return ConversationSummary.from_domain(conv)
+    return ConversationSummary.from_domain(conv, _derive_title(None))
 
 
 @router.get("", response_model=list[ConversationSummary])
@@ -36,7 +39,7 @@ async def list_conversations(
     conversations: ConversationUseCases = Depends(get_conversation_use_cases),
 ) -> list[ConversationSummary]:
     convs = await conversations.list_conversations(current_user.id)
-    return [ConversationSummary.from_domain(c) for c in convs]
+    return [ConversationSummary.from_domain(c, title) for c, title in convs]
 
 
 @router.get("/{conversation_id}", response_model=ConversationDetail)
@@ -45,8 +48,10 @@ async def get_conversation(
     current_user: User = Depends(get_current_user),
     conversations: ConversationUseCases = Depends(get_conversation_use_cases),
 ) -> ConversationDetail:
-    conv, messages = await conversations.get_conversation(conversation_id, current_user.id)
-    return ConversationDetail.from_domain(conv, messages)
+    conv, messages, trip_id = await conversations.get_conversation(
+        conversation_id, current_user.id
+    )
+    return ConversationDetail.from_domain(conv, messages, trip_id)
 
 
 @router.post("/{conversation_id}/messages", response_model=MessageOut, status_code=201)
