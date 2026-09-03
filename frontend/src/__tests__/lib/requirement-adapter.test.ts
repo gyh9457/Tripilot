@@ -4,10 +4,11 @@ import { createRequirementAdapter, getMissingTokens } from '@/lib/assistant/requ
 import type { ParsedRequirement } from '@/types';
 
 vi.mock('@/lib/api', () => ({
-  api: { trips: { parse: vi.fn() } },
+  api: { trips: { parse: vi.fn() }, conversations: { append: vi.fn() } },
 }));
 
 const parseMock = api.trips.parse as ReturnType<typeof vi.fn>;
+const appendMock = api.conversations.append as ReturnType<typeof vi.fn>;
 
 function userMessage(text: string) {
   return {
@@ -60,6 +61,8 @@ const offTopic = full({
 describe('requirement-adapter', () => {
   beforeEach(() => {
     parseMock.mockReset();
+    appendMock.mockReset();
+    appendMock.mockResolvedValue({ id: 'm', role: 'user', content: '', created_at: '' });
   });
 
   it('parses the last user message and surfaces the result via onParsed (single turn)', async () => {
@@ -177,6 +180,71 @@ describe('requirement-adapter', () => {
     streak = 2;
     const second = textOf(await collect(adapter, userMessage('再帮我写个脚本')));
     expect(second).toContain('只处理与出行、行程相关的问题');
+  });
+});
+
+describe('requirement-adapter (design D7: 对话消息持久化)', () => {
+  beforeEach(() => {
+    parseMock.mockReset();
+    appendMock.mockReset();
+    appendMock.mockResolvedValue({ id: 'm', role: 'user', content: '', created_at: '' });
+  });
+
+  function handlers(overrides: Record<string, unknown> = {}) {
+    return {
+      onParsed: vi.fn(),
+      onError: vi.fn(),
+      getOffTopicStreak: () => 0,
+      getHistory: () => null,
+      getConversationId: () => 'c-1',
+      onConfirmRequested: vi.fn(),
+      ...overrides,
+    };
+  }
+
+  it('appends user then assistant message to the conversation each turn', async () => {
+    parseMock.mockResolvedValueOnce(incomplete); // planning + 缺失 -> 助手回问
+    const adapter = createRequirementAdapter(handlers());
+    const yielded = await collect(adapter, userMessage('去上海'));
+    expect(appendMock).toHaveBeenCalledTimes(2);
+    expect(appendMock).toHaveBeenNthCalledWith(1, 'c-1', 'user', '去上海');
+    expect(appendMock).toHaveBeenNthCalledWith(2, 'c-1', 'assistant', textOf(yielded));
+  });
+
+  it('does not append when there is no conversation', async () => {
+    parseMock.mockResolvedValueOnce(complete);
+    const adapter = createRequirementAdapter(handlers({ getConversationId: () => null }));
+    await collect(adapter, userMessage('去上海'));
+    expect(appendMock).not.toHaveBeenCalled();
+  });
+
+  it('still yields the reply when append fails (silent degradation)', async () => {
+    parseMock.mockResolvedValueOnce(incomplete);
+    appendMock.mockRejectedValue(new Error('boom'));
+    const adapter = createRequirementAdapter(handlers());
+    const yielded = await collect(adapter, userMessage('去上海'));
+    expect(yielded).toHaveLength(1);
+    // 两轮写入均失败,但被静默吞掉,主流程不受影响
+    expect(appendMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('on confirm: creates the trip and persists the receipt as the assistant message', async () => {
+    parseMock.mockResolvedValueOnce(completeConfirm);
+    const onConfirmRequested = vi.fn().mockResolvedValueOnce({ id: 't-1' });
+    const adapter = createRequirementAdapter(handlers({ onConfirmRequested }));
+    const yielded = await collect(adapter, userMessage('可以生成了'));
+    expect(onConfirmRequested).toHaveBeenCalledWith(completeConfirm);
+    expect(textOf(yielded)).toContain('行程已生成');
+    expect(appendMock).toHaveBeenNthCalledWith(1, 'c-1', 'user', '可以生成了');
+    expect(appendMock).toHaveBeenNthCalledWith(2, 'c-1', 'assistant', textOf(yielded));
+  });
+
+  it('on confirm failure: falls back to the normal planning reply', async () => {
+    parseMock.mockResolvedValueOnce(completeConfirm);
+    const onConfirmRequested = vi.fn().mockResolvedValueOnce(null);
+    const adapter = createRequirementAdapter(handlers({ onConfirmRequested }));
+    await collect(adapter, userMessage('可以生成了'));
+    expect(appendMock).toHaveBeenCalledTimes(2);
   });
 });
 

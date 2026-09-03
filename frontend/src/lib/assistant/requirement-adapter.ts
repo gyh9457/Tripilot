@@ -11,6 +11,8 @@ export interface RequirementAdapterHandlers {
   getHistory?: () => ParsedRequirement | null;
   /** confirm 时由组件层执行创建,返回创建结果或 null。 */
   onConfirmRequested?: (parsed: ParsedRequirement) => Promise<{ id: string } | null>;
+  /** 返回当前会话 id(用于把对话消息持久化到会话);无会话时返回 null,可选。 */
+  getConversationId?: () => string | null;
 }
 
 function lastUserText(messages: readonly ThreadMessage[]): string {
@@ -98,9 +100,28 @@ function buildAssistantMessage(parsed: ParsedRequirement, offTopicStreak: number
 }
 
 /**
+ * 静默追加一条会话消息。写入失败仅记录、不阻断对话主流程(D7):
+ * 极端情况下回放可能缺某轮,但记录优先于阻塞主流程。
+ */
+async function appendMessage(
+  conversationId: string,
+  role: 'user' | 'assistant',
+  content: string,
+): Promise<void> {
+  try {
+    await api.conversations.append(conversationId, role, content);
+  } catch (err) {
+    console.error('[requirement-adapter] 会话消息写入失败', err);
+  }
+}
+
+/**
  * 多轮对话式适配器:将用户消息桥接到解析接口(携带历史累积需求),
  * 把返回的合并后 ParsedRequirement 经回调交给 UI;confirm 且信息完整时
  * 经 onConfirmRequested 通知组件层生成行程。每条消息触发一次 request/response。
+ *
+ * 对话消息持久化(D7):解析成功后先追加用户原始输入,确定 AI 回复文本后再追加
+ * 助手回复;无 conversationId 时整体跳过写入,写入失败静默降级。
  */
 export function createRequirementAdapter(
   handlers: RequirementAdapterHandlers,
@@ -108,11 +129,17 @@ export function createRequirementAdapter(
   return {
     async *run({ messages }) {
       const text = lastUserText(messages);
+      const conversationId = handlers.getConversationId?.() ?? null;
       const history = handlers.getHistory ? handlers.getHistory() : null;
       try {
         const parsed = await api.trips.parse({ text, history });
         handlers.onParsed(parsed);
         const streak = handlers.getOffTopicStreak ? handlers.getOffTopicStreak() : 0;
+
+        // 解析成功后,先持久化用户本轮原始输入(D7)
+        if (conversationId) {
+          await appendMessage(conversationId, 'user', text);
+        }
 
         const complete = getMissingTokens(parsed).length === 0;
         if (
@@ -123,20 +150,20 @@ export function createRequirementAdapter(
         ) {
           const trip = await handlers.onConfirmRequested(parsed);
           if (trip) {
-            yield {
-              content: [
-                { type: 'text', text: '行程已生成，摘要在下方，点开可查看完整行程。' },
-              ],
-            };
+            const reply = '行程已生成，摘要在下方，点开可查看完整行程。';
+            yield { content: [{ type: 'text', text: reply }] };
+            if (conversationId) {
+              await appendMessage(conversationId, 'assistant', reply);
+            }
             return;
           }
         }
 
-        yield {
-          content: [
-            { type: 'text', text: buildAssistantMessage(parsed, streak) },
-          ],
-        };
+        const reply = buildAssistantMessage(parsed, streak);
+        yield { content: [{ type: 'text', text: reply }] };
+        if (conversationId) {
+          await appendMessage(conversationId, 'assistant', reply);
+        }
       } catch (error) {
         handlers.onError(error);
         yield {

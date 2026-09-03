@@ -6,6 +6,15 @@ from src.domain.interfaces.conversation_repository import ConversationRepository
 from src.domain.interfaces.trip_repository import TripRepository
 
 
+def _derive_title(content: str | None) -> str:
+    """design D6：首条用户消息内容派生为侧边栏标题（截断在应用层，便于单测）。"""
+    if not content:
+        return "新会话"
+    if len(content) > 30:
+        return content[:30] + "…"
+    return content
+
+
 class ConversationUseCases:
     def __init__(
         self,
@@ -33,12 +42,15 @@ class ConversationUseCases:
             await self.trips.update(trip)
         return conv
 
-    async def list_conversations(self, user_id: UUID) -> list[Conversation]:
-        return await self.conversations.list_by_user(user_id)
+    async def list_conversations(
+        self, user_id: UUID
+    ) -> list[tuple[Conversation, str]]:
+        raw = await self.conversations.list_by_user(user_id)
+        return [(conv, _derive_title(content)) for conv, content in raw]
 
     async def get_conversation(
         self, conversation_id: UUID, user_id: UUID
-    ) -> tuple[Conversation, list[Message]]:
+    ) -> tuple[Conversation, list[Message], UUID | None]:
         result = await self.conversations.get_with_messages(conversation_id, user_id)
         if result is None:
             raise ConversationNotFoundError("conversation not found or not owned")

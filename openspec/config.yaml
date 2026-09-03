@@ -19,7 +19,7 @@ schema: spec-driven
 #     tasks:
 #       - Break tasks into chunks of max 2 hours
 rules:
-  spec:
+  specs:
     - 用中文撰写；需求正文使用「应当 / 不得」等自然中文表述，不使用英文 SHALL/MUST。
     - 校验时出现的 "should contain SHALL or MUST" 警告是英文 lint 误报（针对中文 spec），可忽略，不影响 valid。
     - 只写可观察的行为契约（SHALL/应当 什么行为），不写实现机制（LLM 调用、类名、库、步骤）——实现细节归 design，字段契约归 spec 自身。

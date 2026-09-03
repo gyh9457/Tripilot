@@ -54,6 +54,7 @@ export interface CreateTripRequest {
   destination: Destination;
   date_range: DateRange;
   preferences: Preferences;
+  conversation_id?: string;
 }
 
 export interface ParsedRequirement {
@@ -76,6 +77,30 @@ export interface ParseRequirementRequest {
 export interface UpdateTripRequest {
   status?: string;
   days?: Day[];
+}
+
+export interface ConversationSummary {
+  id: string;
+  user_id: string;
+  created_at: string;
+  updated_at: string;
+  title: string;
+}
+
+export interface ConversationMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
+}
+
+export interface ConversationDetail {
+  id: string;
+  user_id: string;
+  created_at: string;
+  updated_at: string;
+  messages: ConversationMessage[];
+  trip_id: string | null;
 }
 
 export class ApiError extends Error {
