@@ -1,5 +1,16 @@
 // frontend/src/lib/api.ts
-import { ApiError, CreateTripRequest, ParsedRequirement, ParseRequirementRequest, Trip, UpdateTripRequest, User } from '@/types';
+import {
+  ApiError,
+  ConversationDetail,
+  ConversationMessage,
+  ConversationSummary,
+  CreateTripRequest,
+  ParsedRequirement,
+  ParseRequirementRequest,
+  Trip,
+  UpdateTripRequest,
+  User,
+} from '@/types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:8000/api/v1';
 
@@ -120,5 +131,19 @@ export const api = {
       }),
     delete: (id: string) =>
       request<void>(`/trips/${id}`, { method: 'DELETE' }),
+  },
+  conversations: {
+    create: () =>
+      request<ConversationSummary>('/conversations', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }),
+    list: () => request<ConversationSummary[]>('/conversations'),
+    get: (id: string) => request<ConversationDetail>(`/conversations/${id}`),
+    append: (id: string, role: 'user' | 'assistant', content: string) =>
+      request<ConversationMessage>(`/conversations/${id}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ role, content }),
+      }),
   },
 };
