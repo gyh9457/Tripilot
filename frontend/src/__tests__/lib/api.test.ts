@@ -83,4 +83,96 @@ describe('api client', () => {
       });
     });
   });
+
+  describe('trips.create carries conversation_id', () => {
+    it('serializes conversation_id into the request body', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: () =>
+          Promise.resolve({
+            id: 't-1',
+            destination: { city: '上海', country: '中国' },
+            date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
+            preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
+            status: 'generating',
+            days: [],
+          }),
+      });
+
+      const { api } = await import('@/lib/api');
+      await api.trips.create({
+        destination: { city: '上海', country: '中国' },
+        date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
+        preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
+        conversation_id: 'c-1',
+      });
+
+      const [, init] = mockFetch.mock.calls[0];
+      expect(init.credentials).toBe('include');
+      expect(JSON.parse(init.body)).toMatchObject({ conversation_id: 'c-1' });
+    });
+  });
+
+  describe('conversations', () => {
+    it('create POSTs to /conversations', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: () =>
+          Promise.resolve({ id: 'c-1', user_id: 'u-1', title: '新会话', created_at: '', updated_at: '' }),
+      });
+      const { api } = await import('@/lib/api');
+      await api.conversations.create();
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/conversations'),
+        expect.objectContaining({ method: 'POST', credentials: 'include' }),
+      );
+    });
+
+    it('list GETs /conversations', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve([]),
+      });
+      const { api } = await import('@/lib/api');
+      await api.conversations.list();
+      const [, init] = mockFetch.mock.calls[0];
+      expect(init.credentials).toBe('include');
+      expect(init.method ?? 'GET').toBe('GET');
+    });
+
+    it('get GETs /conversations/:id', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({ id: 'c-1', messages: [], trip_id: null }),
+      });
+      const { api } = await import('@/lib/api');
+      await api.conversations.get('c-1');
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/conversations/c-1'),
+        expect.objectContaining({ credentials: 'include' }),
+      );
+    });
+
+    it('append POSTs to /conversations/:id/messages', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: () =>
+          Promise.resolve({ id: 'm-1', role: 'user', content: 'hi', created_at: '' }),
+      });
+      const { api } = await import('@/lib/api');
+      await api.conversations.append('c-1', 'user', 'hi');
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/conversations/c-1/messages'),
+        expect.objectContaining({ method: 'POST', credentials: 'include' }),
+      );
+      const [, init] = mockFetch.mock.calls[0];
+      expect(JSON.parse(init.body)).toMatchObject({ role: 'user', content: 'hi' });
+    });
+  });
 });

@@ -13,6 +13,7 @@ from src.infrastructure.persistence.conversation_repository import (
 )
 from src.infrastructure.persistence.models import UserModel
 from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
+from tests.integration.sql_count import count_selects
 
 
 async def _make_user(session: AsyncSession) -> UUID:
@@ -35,7 +36,7 @@ async def test_create_and_list_ordered_by_recent_activity(db_engine):
             c1.id, user_id, Message(conversation_id=c1.id, role=MessageRole.USER, content="hi")
         )
         convs = await repo.list_by_user(user_id)
-        assert [c.id for c in convs] == [c1.id, c2.id]
+        assert [c.id for c, _ in convs] == [c1.id, c2.id]
 
 
 async def test_get_with_messages_ownership_and_order(db_engine):
@@ -54,7 +55,7 @@ async def test_get_with_messages_ownership_and_order(db_engine):
 
         result = await repo.get_with_messages(conv.id, user_id)
         assert result is not None
-        c, msgs = result
+        c, msgs, _trip_id = result
         assert c.id == conv.id
         assert [m.content for m in msgs] == ["q1", "a1"]
         assert msgs[0].role == MessageRole.USER
@@ -94,3 +95,108 @@ async def test_trip_conversation_id_roundtrip(db_engine):
         got = await trip_repo.get_by_id(trip.id, user_id)
         assert got is not None
         assert got.conversation_id == conv.id
+
+
+async def test_list_by_user_returns_first_user_message(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        repo = SQLModelConversationRepository(session)
+        user_id = await _make_user(session)
+        expected = []
+        for i in range(3):
+            conv = await repo.create(Conversation(user_id=user_id))
+            # 首条是用户消息，后跟助手消息；应取最早的用户消息
+            await repo.append_message(
+                conv.id,
+                user_id,
+                Message(conversation_id=conv.id, role=MessageRole.ASSISTANT, content="bot"),
+            )
+            await repo.append_message(
+                conv.id,
+                user_id,
+                Message(conversation_id=conv.id, role=MessageRole.USER, content=f"首个问题 {i}"),
+            )
+            expected.append(f"首个问题 {i}")
+
+        rows = await repo.list_by_user(user_id)
+        assert len(rows) == 3
+        titles = [content for _, content in rows]
+        assert set(titles) == set(expected)
+
+
+async def test_list_by_user_single_query_no_n_plus_one(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as seed:
+        repo = SQLModelConversationRepository(seed)
+        user_id = await _make_user(seed)
+        for i in range(3):
+            conv = await repo.create(Conversation(user_id=user_id))
+            await repo.append_message(
+                conv.id, user_id, Message(conversation_id=conv.id, role=MessageRole.USER, content=f"q{i}")
+            )
+
+    # 3 个会话：仅 1 条 SELECT（design D6 单次往返）
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as s3:
+        with count_selects(db_engine) as c3:
+            await SQLModelConversationRepository(s3).list_by_user(user_id)
+    assert c3["count"] == 1
+
+    # 增到 6 个会话：SELECT 数仍为 1（证明无 N+1）
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as grow:
+        repo = SQLModelConversationRepository(grow)
+        for i in range(3, 6):
+            conv = await repo.create(Conversation(user_id=user_id))
+            await repo.append_message(
+                conv.id, user_id, Message(conversation_id=conv.id, role=MessageRole.USER, content=f"q{i}")
+            )
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as s6:
+        with count_selects(db_engine) as c6:
+            await SQLModelConversationRepository(s6).list_by_user(user_id)
+    assert c6["count"] == 1
+
+
+async def test_get_with_messages_includes_trip_id(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        trip_repo = SQLModelTripRepository(session)
+        conv_repo = SQLModelConversationRepository(session)
+        user_id = await _make_user(session)
+        other = await _make_user(session)
+
+        conv = await conv_repo.create(Conversation(user_id=user_id))
+        await conv_repo.append_message(
+            conv.id, user_id, Message(conversation_id=conv.id, role=MessageRole.USER, content="hi")
+        )
+
+        # 未关联行程 → trip_id 为 None
+        r_none = await conv_repo.get_with_messages(conv.id, user_id)
+        assert r_none is not None
+        assert r_none[2] is None
+
+        # 关联行程 → 返回该 trip id
+        trip = Trip(
+            user_id=user_id,
+            destination=Destination("东京", "日本"),
+            date_range=DateRange(date(2026, 9, 1), date(2026, 9, 3)),
+            status=TripStatus.DRAFT,
+        )
+        await trip_repo.save(trip)
+        trip.conversation_id = conv.id
+        await trip_repo.update(trip)
+
+        r_linked = await conv_repo.get_with_messages(conv.id, user_id)
+        assert r_linked is not None
+        assert r_linked[2] == trip.id
+
+        # 他人行程不被匹配：构造一个属于 other 但 conversation_id 指向 conv 的脏数据
+        dirty = Trip(
+            user_id=other,
+            destination=Destination("大阪", "日本"),
+            date_range=DateRange(date(2026, 10, 1), date(2026, 10, 3)),
+            status=TripStatus.DRAFT,
+        )
+        await trip_repo.save(dirty)
+        dirty.conversation_id = conv.id
+        await trip_repo.update(dirty)
+
+        r_after = await conv_repo.get_with_messages(conv.id, user_id)
+        assert r_after is not None
+        # 因 user 条件约束，只返回本用户的 trip，不返回 other 的脏数据
+        assert r_after[2] == trip.id
