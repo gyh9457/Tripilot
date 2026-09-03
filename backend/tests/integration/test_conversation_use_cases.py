@@ -40,7 +40,7 @@ async def test_create_and_list(db_engine):
         conv = await uc.create_conversation(user_id)
         convs = await uc.list_conversations(user_id)
         assert len(convs) == 1
-        assert convs[0].id == conv.id
+        assert convs[0][0].id == conv.id
 
 
 async def test_get_conversation_raises_for_unknown(db_engine):
@@ -61,7 +61,7 @@ async def test_append_message_roundtrip_and_404(db_engine):
         assert msg.content == "hi"
         assert msg.role == MessageRole.USER
 
-        _c, msgs = await uc.get_conversation(conv.id, user_id)
+        _c, msgs, _trip_id = await uc.get_conversation(conv.id, user_id)
         assert [m.content for m in msgs] == ["hi"]
 
         with pytest.raises(ConversationNotFoundError):
@@ -97,3 +97,47 @@ async def test_create_conversation_with_unknown_trip_raises(db_engine):
             await uc.create_conversation(user_id, trip_id=uuid4())
         # 校验失败不应留下孤儿会话（原子性：未建会话）
         assert await uc.list_conversations(user_id) == []
+
+
+async def test_list_conversations_derives_title(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        uc = _uc(session)
+
+        # 空会话 → 回退「新会话」
+        empty = await uc.create_conversation(user_id)
+        # 超长首条用户消息 → 截断到 30 字符 + 「…」
+        long_conv = await uc.create_conversation(user_id)
+        await uc.append_message(long_conv.id, user_id, MessageRole.USER, "学" * 50)
+        # 短首条用户消息 → 不截断
+        short_conv = await uc.create_conversation(user_id)
+        await uc.append_message(short_conv.id, user_id, MessageRole.USER, "北京三日游")
+
+        convs = {c.id: title for c, title in await uc.list_conversations(user_id)}
+        assert convs[empty.id] == "新会话"
+        assert convs[long_conv.id] == "学" * 30 + "…"
+        assert convs[short_conv.id] == "北京三日游"
+
+
+async def test_get_conversation_returns_trip_id(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        uc = _uc(session)
+        trip_repo = SQLModelTripRepository(session)
+
+        conv = await uc.create_conversation(user_id)
+        _c, _msgs, trip_id = await uc.get_conversation(conv.id, user_id)
+        assert trip_id is None
+
+        trip = Trip(
+            user_id=user_id,
+            destination=Destination("东京", "日本"),
+            date_range=DateRange(date(2026, 9, 1), date(2026, 9, 3)),
+            status=TripStatus.DRAFT,
+        )
+        await trip_repo.save(trip)
+        trip.conversation_id = conv.id
+        await trip_repo.update(trip)
+
+        _c, _msgs, trip_id = await uc.get_conversation(conv.id, user_id)
+        assert trip_id == trip.id
