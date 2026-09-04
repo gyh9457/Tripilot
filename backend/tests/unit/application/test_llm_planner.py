@@ -65,7 +65,8 @@ async def test_generate_parses_llm_output(monkeypatch):
     trip = make_trip()
     result = await LiteLLMItineraryPlanner().generate(trip)
 
-    assert result.status == TripStatus.DRAFT
+    # planner 不再设 status（由 use case 控制）；planner 默认入参态 = PLANNING。
+    assert result.status == TripStatus.PLANNING
     assert len(prompts) == 1
     assert len(result.days) == 3
     assert result.days[0].date == date(2026, 9, 1)
@@ -100,17 +101,18 @@ async def test_generate_raises_when_json_always_bad(monkeypatch):
     trip = make_trip()
     with pytest.raises(Exception):
         await LiteLLMItineraryPlanner().generate(trip)
-    assert trip.status == TripStatus.FAILED
+    # planner 失败不翻 status（已废弃 FAILED）；失败回流交给 use case 写消息。
+    assert trip.status == TripStatus.PLANNING
 
 
 async def test_generate_fails_on_permanent_missing_days(monkeypatch):
-    """Both attempts return valid JSON without 'days' — status FAILED + re-raise."""
+    """Both attempts return valid JSON without 'days' — re-raise, status 保持不变。"""
     patch_llm(monkeypatch, VALID_JSON_NO_DAYS)
 
     trip = make_trip()
     with pytest.raises(Exception):
         await LiteLLMItineraryPlanner().generate(trip)
-    assert trip.status == TripStatus.FAILED
+    assert trip.status == TripStatus.PLANNING
 
 
 async def test_generate_retries_on_day_count_mismatch(monkeypatch):
@@ -139,5 +141,5 @@ async def test_generate_fails_when_day_count_never_matches(monkeypatch):
     with pytest.raises(ItineraryPlanError) as exc_info:
         await LiteLLMItineraryPlanner().generate(trip)
 
-    assert trip.status == TripStatus.FAILED
+    assert trip.status == TripStatus.PLANNING
     assert any("1 天" in message for message in exc_info.value.errors)
