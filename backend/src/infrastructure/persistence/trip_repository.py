@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +13,11 @@ from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
 from src.domain.value_objects.time_slot import TimeSlot
 from src.infrastructure.persistence.models import DayModel, TripItemModel, TripModel
+
+
+def _utc_now() -> datetime:
+    # 与 trip.py 的 _utc_now 保持一致：naive UTC，避免时区序列化坑。
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _item_to_model(item: TripItem, day_id: UUID) -> TripItemModel:
@@ -50,6 +56,7 @@ def _trip_to_model(trip: Trip) -> TripModel:
         accommodation_type=trip.preferences.accommodation_type,
         status=trip.status.value,
         conversation_id=trip.conversation_id,
+        deleted_at=trip.deleted_at,
     )
     model.days = [_day_to_model(d, trip.id) for d in trip.days]
     return model
@@ -93,6 +100,7 @@ def _model_to_trip(model: TripModel) -> Trip:
         created_at=model.created_at,
         updated_at=model.updated_at,
         conversation_id=model.conversation_id,
+        deleted_at=model.deleted_at,
     )
 
 
@@ -112,7 +120,11 @@ class SQLModelTripRepository(TripRepository):
             .options(
                 selectinload(TripModel.days).selectinload(DayModel.items),  # type: ignore[arg-type]
             )
-            .where(TripModel.id == trip_id, TripModel.user_id == user_id)
+            .where(
+                TripModel.id == trip_id,
+                TripModel.user_id == user_id,
+                TripModel.deleted_at.is_(None),  # type: ignore[arg-type]
+            )
         )
         model = result.scalar_one_or_none()
         return _model_to_trip(model) if model else None
@@ -123,7 +135,10 @@ class SQLModelTripRepository(TripRepository):
             .options(
                 selectinload(TripModel.days).selectinload(DayModel.items),  # type: ignore[arg-type]
             )
-            .where(TripModel.user_id == user_id)
+            .where(
+                TripModel.user_id == user_id,
+                TripModel.deleted_at.is_(None),  # type: ignore[arg-type]
+            )
         )
         return [_model_to_trip(m) for m in result.scalars().all()]
 
@@ -133,7 +148,11 @@ class SQLModelTripRepository(TripRepository):
             .options(
                 selectinload(TripModel.days).selectinload(DayModel.items),  # type: ignore[arg-type]
             )
-            .where(TripModel.id == trip.id, TripModel.user_id == trip.user_id)
+            .where(
+                TripModel.id == trip.id,
+                TripModel.user_id == trip.user_id,
+                TripModel.deleted_at.is_(None),  # type: ignore[arg-type]
+            )
         )
         model = result.scalar_one_or_none()
         if model is None:
@@ -160,11 +179,18 @@ class SQLModelTripRepository(TripRepository):
         return trip
 
     async def delete(self, trip_id: UUID, user_id: UUID) -> None:
+        # 软删：设 deleted_at 不物理删除（trip-generation spec）。
+        # 读取层 WHERE deleted_at IS NULL 自动对软删行返回 None，
+        # 唯一索引 uq_trips_conversation_id 允许同会话历史软删后再创建新行程。
         result = await self.session.execute(
-            select(TripModel).where(TripModel.id == trip_id, TripModel.user_id == user_id)
+            select(TripModel).where(
+                TripModel.id == trip_id,
+                TripModel.user_id == user_id,
+                TripModel.deleted_at.is_(None),  # type: ignore[arg-type]
+            )
         )
         model = result.scalar_one_or_none()
         if model is None:
             raise TripNotFoundError("trip not found")
-        await self.session.delete(model)
+        model.deleted_at = _utc_now()
         await self.session.commit()
