@@ -35,7 +35,9 @@ class CreateTripRequest(BaseModel):
     destination: DestinationIn
     date_range: DateRangeIn
     preferences: PreferencesIn = Field(default_factory=PreferencesIn)
-    conversation_id: UUID | None = None  # 可选：归属会话（1:1，不携带向后兼容）
+    # 行程不能脱离会话独立存在（trip-generation spec）。
+    # 必填：缺失时由 Pydantic 422 拦截；不可被客户端绕过。
+    conversation_id: UUID
 
 
 class ParsedRequirementOut(BaseModel):
@@ -148,6 +150,9 @@ class TripOut(BaseModel):
     status: str
     days: list[DayOut] = Field(default_factory=list)
     conversation_id: UUID | None = None
+    # 软删时间戳（trip-generation spec）。非空表示已被软删，
+    # 但因仓储已加 deleted_at IS NULL 过滤，正常列表/详情不应见此字段为非空。
+    deleted_at: datetime.datetime | None = None
 
     @classmethod
     def from_domain(cls, trip: Trip) -> "TripOut":
@@ -190,6 +195,7 @@ class TripOut(BaseModel):
             status=trip.status.value,
             days=days,
             conversation_id=trip.conversation_id,
+            deleted_at=trip.deleted_at,
         )
 
 
