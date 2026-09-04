@@ -47,11 +47,11 @@ async def test_status_publisher_publishes():
     publisher = RedisStatusPublisher(cast(Redis, fake))
     trip_id = uuid4()
 
-    await publisher.publish(trip_id, TripStatus.DRAFT)
+    await publisher.publish(trip_id, TripStatus.GENERATED)
 
     assert fake.published == [
         (
             f"trip:{trip_id}:status",
-            json.dumps({"trip_id": str(trip_id), "status": "draft"}),
+            json.dumps({"trip_id": str(trip_id), "status": "generated"}),
         )
     ]

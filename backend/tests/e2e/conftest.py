@@ -46,6 +46,7 @@ class TestClient(AsyncClient):
 
 
 class FakePlanner(ItineraryPlanner):
+    # 不再设 status（由 use case.complete_generation 翻转）；仅填 days。
     async def generate(self, trip):
         trip.days = [
             Day(
@@ -53,7 +54,6 @@ class FakePlanner(ItineraryPlanner):
                 items=[TripItem(type="attraction", name="浅草寺", description="东京最古老的寺庙", order=1)],
             )
         ]
-        trip.status = TripStatus.DRAFT
         return trip
 
 

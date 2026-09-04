@@ -82,7 +82,7 @@ async def test_trip_conversation_id_roundtrip(db_engine):
             user_id=user_id,
             destination=Destination("东京", "日本"),
             date_range=DateRange(date(2026, 9, 1), date(2026, 9, 3)),
-            status=TripStatus.DRAFT,
+            status=TripStatus.GENERATED,
         )
         await trip_repo.save(trip)
 
@@ -175,7 +175,7 @@ async def test_get_with_messages_includes_trip_id(db_engine):
             user_id=user_id,
             destination=Destination("东京", "日本"),
             date_range=DateRange(date(2026, 9, 1), date(2026, 9, 3)),
-            status=TripStatus.DRAFT,
+            status=TripStatus.GENERATED,
         )
         await trip_repo.save(trip)
         trip.conversation_id = conv.id
@@ -190,7 +190,7 @@ async def test_get_with_messages_includes_trip_id(db_engine):
             user_id=other,
             destination=Destination("大阪", "日本"),
             date_range=DateRange(date(2026, 10, 1), date(2026, 10, 3)),
-            status=TripStatus.DRAFT,
+            status=TripStatus.GENERATED,
         )
         await trip_repo.save(dirty)
         dirty.conversation_id = conv.id
