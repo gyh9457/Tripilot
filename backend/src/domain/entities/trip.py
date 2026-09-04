@@ -15,12 +15,13 @@ def _utc_now() -> datetime:
 
 
 class TripStatus(Enum):
-    GENERATING = "generating"
-    DRAFT = "draft"
-    CONFIRMED = "confirmed"
-    ARCHIVED = "archived"
-    DELETED = "deleted"
-    FAILED = "failed"
+    # 行程状态收敛为两态，见 openspec/specs/trip-generation。
+    # PLANNING：方案未就绪（含后台生成中、生成失败回退态）；
+    # GENERATED：方案已落地，可编辑、可基于此重新规划。
+    # 删除走 deleted_at 软删列；失败信息走 conversation 消息流（type=GENERATION_FAILED）；
+    # 不存在已废弃的 draft/confirmed/archived/deleted/failed 终态。
+    PLANNING = "planning"
+    GENERATED = "generated"
 
 
 @dataclass
@@ -48,9 +49,14 @@ class Trip:
     destination: Destination
     date_range: DateRange
     preferences: TravelPreferences = field(default_factory=TravelPreferences)
-    status: TripStatus = TripStatus.GENERATING
+    # 见 openspec/trip-generation：行程创建即 PLANNING，生成成功翻 GENERATED，失败不翻终态。
+    status: TripStatus = TripStatus.PLANNING
     days: list[Day] = field(default_factory=list)
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=_utc_now)
     updated_at: datetime = field(default_factory=_utc_now)
-    conversation_id: UUID | None = None
+    # 1:1 绑定唯一会话，行程不能脱离会话独立存在（见 trip-generation "行程必须归属会话"）。
+    conversation_id: UUID | None = None  # 基线兼容：history 历史行程允许为空，新建路径由 use case 必填拦截
+    # 软删时间戳。读取层 WHERE deleted_at IS NULL 过滤。
+    # 删除走显式软删而非 TripStatus.DELETED，废弃枚举已砍。
+    deleted_at: datetime | None = None
