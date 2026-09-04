@@ -37,7 +37,7 @@ class TripModel(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
     conversation_id: uuid.UUID | None = Field(
-        default=None, foreign_key="conversations.id", index=True
+        default=None, foreign_key="conversations.id", unique=True
     )
     user: UserModel | None = Relationship(back_populates="trips")
     days: list["DayModel"] = Relationship(
