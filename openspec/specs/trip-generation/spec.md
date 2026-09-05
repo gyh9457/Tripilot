@@ -5,70 +5,46 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 ## Requirements
 
-### Requirement: 行程创建立即返回
-
-系统 SHALL 在收到有效的行程创建请求后立即返回 `status=generating` 的行程,不在请求内执行生成。创建请求**可选**携带所属会话标识(`conversation_id`);携带时,新行程归属该会话(1:1,且会话须归属同一用户);不携带时行程不关联会话,向后兼容既有创建路径。
-
-#### Scenario: 创建成功返回 generating
-
-- **WHEN** 已登录用户提交有效的行程创建请求
-- **THEN** 系统返回 201,行程 `status` 为 `generating`,且请求不等待 LLM 生成完成
-
-#### Scenario: 携带会话创建行程
-
-- **WHEN** 已登录用户在创建行程时指定一个其有权访问的会话
-- **THEN** 系统创建行程并将其 `conversation_id` 设为该会话
-
-#### Scenario: 不携带会话亦合法
-
-- **WHEN** 已登录用户创建行程但未指定 `conversation_id`
-- **THEN** 系统正常创建行程,`conversation_id` 为空,行为与既有路径一致
-
-#### Scenario: 会话归属校验
-
-- **WHEN** 用户指定的会话不属于该用户
-- **THEN** 系统拒绝创建行程
-
 ### Requirement: 后台异步生成行程
 
-系统 SHALL 在后台任务中执行行程生成;成功后 SHALL 将行程 `status` 置为 `draft` 并持久化生成内容,失败时 SHALL 置为 `failed` 并持久化。
+系统 SHALL 在后台任务中执行行程生成;成功后 SHALL 将行程 `status` 置为 `GENERATED` 并持久化生成内容,失败时 SHALL 保持 `status` 为 `PLANNING` 并在所属会话写入一条 `type=GENERATION_FAILED` 的消息(详见「生成失败写入会话消息」需求),**不将失败持久化为终态**。
 
 #### Scenario: 生成成功
 
 - **WHEN** 后台生成任务成功
-- **THEN** 系统将行程 `status` 更新为 `draft` 并保存生成的天与条目
+- **THEN** 系统将行程 `status` 更新为 `GENERATED` 并保存生成的天与条目
 
 #### Scenario: 生成失败
 
 - **WHEN** 后台生成任务抛出异常
-- **THEN** 系统将行程 `status` 更新为 `failed` 并持久化
+- **THEN** 系统将行程 `status` 保持为 `PLANNING`,并在所属会话写入一条 `type=GENERATION_FAILED` 的消息;不将失败翻为终态
 
 ### Requirement: 状态事件发布
 
-系统 SHALL 在行程生成状态发生变化时发布可订阅的状态事件,供实时推送使用。
+系统 SHALL 在行程生成状态发生变化时发布可订阅的状态事件,供实时推送使用。生成失败不再触发状态跃迁事件(行程保持 `PLANNING`)。
 
 #### Scenario: 状态跃迁发布事件
 
-- **WHEN** 行程状态从 `generating` 变为 `draft` 或 `failed`
+- **WHEN** 行程状态从 `PLANNING` 变为 `GENERATED`
 - **THEN** 系统发布一条包含该行程标识与新状态的事件
 
 ### Requirement: 实时状态流
 
-系统 SHALL 提供行程状态流端点,向已认证且拥有该行程的客户端推送状态,直到到达终态(`draft`/`failed`)。
+系统 SHALL 提供行程状态流端点,向已认证且拥有该行程的客户端推送状态,直到到达终态(`GENERATED`)。`PLANNING` 为非终态,状态流在 `PLANNING` 期间保持连接,不因失败而关闭(失败信息由会话消息承载,见「生成失败写入会话消息」)。
 
 #### Scenario: 订阅生成中的行程
 
-- **WHEN** 客户端连接一个 `status=generating` 的行程的状态流
+- **WHEN** 客户端连接一个 `status=PLANNING` 的行程的状态流
 - **THEN** 客户端立即收到当前状态,并持续收到后续状态事件
 
 #### Scenario: 到达终态后关闭
 
-- **WHEN** 行程状态变为 `draft` 或 `failed`
+- **WHEN** 行程状态变为 `GENERATED`
 - **THEN** 系统推送终态事件后关闭连接
 
 #### Scenario: 已终态的行程
 
-- **WHEN** 客户端连接一个已处于 `draft`/`failed` 的行程的状态流
+- **WHEN** 客户端连接一个已处于 `GENERATED` 的行程的状态流
 - **THEN** 系统立即推送当前终态事件并关闭连接
 
 ### Requirement: 状态流访问控制
@@ -87,22 +63,22 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 ### Requirement: 详情页实时状态呈现
 
-系统 SHALL 在行程详情页订阅状态流,对 `generating` 状态的行程显示明确的生成中加载指示(而非空白或仅静态徽章),并在状态到达终态(`draft`/`failed`)后自动更新页面,无需用户手动刷新。
+系统 SHALL 在行程详情页订阅状态流,对 `PLANNING` 状态的行程显示明确的生成中加载指示(而非空白或仅静态徽章),并在状态到达终态(`GENERATED`)后自动更新页面,无需用户手动刷新。生成失败**不通过 `status` 终态表达**,而由会话中的 `GENERATION_FAILED` 消息驱动失败呈现(前端变更承接)。
 
 #### Scenario: 生成中打开详情页显示加载态
 
-- **WHEN** 客户端打开 `status=generating` 的行程详情页
+- **WHEN** 客户端打开 `status=PLANNING` 的行程详情页
 - **THEN** 系统显示生成中加载指示(如骨架屏或 spinner),而非空白或仅静态徽章
 
 #### Scenario: 收到终态后自动渲染行程
 
-- **WHEN** 状态流推送 `draft` 或 `failed`
-- **THEN** 系统自动将状态更新为对应终态,且 `draft` 时自动渲染 days,不要求用户刷新
+- **WHEN** 状态流推送 `GENERATED`
+- **THEN** 系统自动将状态更新为对应终态,且 `GENERATED` 时自动渲染 days,不要求用户刷新
 
 #### Scenario: 生成失败呈现失败态
 
-- **WHEN** 状态流推送 `failed`
-- **THEN** 系统显示生成失败状态,且 days 为空
+- **WHEN** 行程处于 `PLANNING` 且其所属会话末条消息 `type` 为 `GENERATION_FAILED`
+- **THEN** 系统不将失败翻为 `status` 终态,失败信息由该消息承载;详情页据消息呈现失败态且 days 为空(前端变更承接)
 
 ### Requirement: 生成结果的结构化校验
 
@@ -134,7 +110,7 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 ### Requirement: 校验失败后带错误原因自我修正
 
-系统 SHALL 在生成结果未通过校验时重新生成,且重新生成时 SHALL 把上一次的具体校验错误一并提供给模型;重试次数 SHALL 有上限(最多 2 次尝试)。
+系统 SHALL 在生成结果未通过校验时重新生成,且重新生成时 SHALL 把上一次的具体校验错误一并提供给模型;重试次数 SHALL 有上限(最多 2 次尝试)。重试成功后行程 `status` 置为 `GENERATED`;重试用尽仍不通过时,系统 SHALL 抛错、行程 `status` 保持 `PLANNING`,并在所属会话写入 `GENERATION_FAILED` 消息(不翻为终态)。
 
 #### Scenario: 重试时携带错误原因
 
@@ -144,12 +120,12 @@ Trip generation runs in the background so users are not blocked waiting for the 
 #### Scenario: 重试后通过
 
 - **WHEN** 重新生成的结果通过全部校验
-- **THEN** 系统采用该结果生成行程,行程 `status` 置为 `draft`
+- **THEN** 系统采用该结果生成行程,行程 `status` 置为 `GENERATED`
 
 #### Scenario: 重试次数用尽仍不通过
 
 - **WHEN** 生成结果在达到重试上限后仍未通过校验
-- **THEN** 系统抛错并使行程 `status` 置为 `failed`,且抛出的错误携带累计的校验错误
+- **THEN** 系统抛错并使行程 `status` 保持 `PLANNING`,在所属会话写入 `type=GENERATION_FAILED` 的消息并附累计校验错误;不将失败翻为终态
 
 ### Requirement: 生成重试不增加额外调用轮次
 
@@ -178,3 +154,59 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 - **WHEN** 请求一个未关联会话的行程详情
 - **THEN** 响应中 `conversation_id` 为空或省略
+
+### Requirement: 行程创建不阻塞生成
+
+系统 SHALL 在收到有效的行程创建请求后立即返回 `status=PLANNING` 的行程,不在请求内执行生成;生成由后台任务承担(见「后台异步生成行程」需求)。
+
+#### Scenario: 创建成功立即返回规划中
+
+- **WHEN** 已登录用户提交有效的行程创建请求
+- **THEN** 系统返回 201,行程 `status` 为 `PLANNING`,且请求不等待 LLM 生成完成
+
+### Requirement: 行程必须归属会话
+
+系统 SHALL 要求行程创建请求携带所属会话标识(`conversation_id`);行程与会话为 1:1 关系,行程不能脱离会话独立存在。未携带 `conversation_id` 的创建请求 SHALL 被拒绝;所指定的会话不归属该用户的创建请求 SHALL 被拒绝。
+
+#### Scenario: 创建时归属会话
+
+- **WHEN** 已登录用户在创建行程时指定一个其有权访问的会话
+- **THEN** 系统创建行程并将其 `conversation_id` 设为该会话
+
+#### Scenario: 未携带会话标识被拒
+
+- **WHEN** 已登录用户创建行程但未指定 `conversation_id`
+- **THEN** 系统拒绝创建行程
+
+#### Scenario: 会话不属于该用户被拒
+
+- **WHEN** 用户指定的会话不属于该用户
+- **THEN** 系统拒绝创建行程
+
+### Requirement: 生成失败写入会话消息
+
+系统 SHALL 在后台生成任务失败时(含 LLM 异常、校验重试用尽等),于行程所属会话写入一条 `type=GENERATION_FAILED` 的会话消息,使失败原因与补救路径可通过对话流呈现;行程 `status` 保持 `PLANNING`。消息的 `type=GENERATION_FAILED` 中 `GENERATION_FAILED` 枚举值由本变更在 `conversation-session` 能力 ADDED 的「会话消息类型字段」需求定义,本需求引用之。行程必归属会话(见「行程必须归属会话」需求),故生成失败时总有目标会话可写入消息。
+
+#### Scenario: 生成异常写入失败消息
+
+- **WHEN** 后台生成因 LLM 异常失败
+- **THEN** 系统在会话写入 `type=GENERATION_FAILED` 的消息,行程 `status` 保持 `PLANNING`
+
+#### Scenario: 校验重试用尽写入失败消息
+
+- **WHEN** 校验重试用尽仍不通过
+- **THEN** 系统写入附累计校验错误的 `GENERATION_FAILED` 消息,行程 `status` 保持 `PLANNING`
+
+### Requirement: 行程读取过滤软删除
+
+系统 SHALL 在读取行程时过滤已软删除的行程——列表查询(`list_by_user`)仅返回 `deleted_at` 为空的行程,详情查询(`get_by_id`)对 `deleted_at` 非空的行程返回 404(如同不存在)。该读取过滤契约归属 `trip-generation` 能力的行程读取范畴,随本变更一并落地。
+
+#### Scenario: 列表排除已软删行程
+
+- **WHEN** 查询某用户的行程列表
+- **THEN** 结果不含 `deleted_at` 非空的行程
+
+#### Scenario: 软删行程详情返回 404
+
+- **WHEN** 按 id 查询一个已软删(`deleted_at` 非空)的行程
+- **THEN** 系统返回 404
