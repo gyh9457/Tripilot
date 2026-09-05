@@ -145,14 +145,14 @@ async def _status_stream(
         await pubsub.subscribe(channel)
         trip = await trips.get_trip(trip_id, user_id)
         yield _sse_event({"trip_id": str(trip_id), "status": trip.status.value})
-        if trip.status != TripStatus.GENERATING:
+        if trip.status != TripStatus.PLANNING:
             return
         async for message in pubsub.listen():
             if message["type"] != "message":
                 continue
             payload = json.loads(message["data"])
             yield _sse_event(payload)
-            if TripStatus(payload["status"]) != TripStatus.GENERATING:
+            if TripStatus(payload["status"]) != TripStatus.PLANNING:
                 return
     finally:
         await pubsub.aclose()

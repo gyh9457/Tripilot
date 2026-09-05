@@ -13,16 +13,17 @@ def test_user_has_generated_uuid():
     assert isinstance(u.id, UUID)
 
 
-def test_trip_defaults_to_generating():
+def test_trip_defaults_to_planning():
     trip = make_trip()
-    assert trip.status == TripStatus.GENERATING
+    assert trip.status == TripStatus.PLANNING
     assert trip.days == []
     assert trip.preferences.interests == []
 
 
-def test_trip_status_has_string_values():
-    assert TripStatus.DRAFT.value == "draft"
-    assert TripStatus.GENERATING.value == "generating"
+def test_trip_status_has_two_values():
+    # 行程状态收敛为 PLANNING/GENERATED，见 trip-generation spec。
+    assert TripStatus.PLANNING.value == "planning"
+    assert TripStatus.GENERATED.value == "generated"
 
 
 def test_day_holds_items_in_order():

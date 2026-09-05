@@ -26,18 +26,18 @@ class StubTrips:
 async def test_status_stream_forwards_transition():
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
     trip_id = uuid4()
-    stream = _status_stream(trip_id, uuid4(), cast("TripUseCases", StubTrips(TripStatus.GENERATING)), redis)
+    stream = _status_stream(trip_id, uuid4(), cast("TripUseCases", StubTrips(TripStatus.PLANNING)), redis)
 
     first = await anext(stream)
-    assert '"status": "generating"' in first
+    assert '"status": "planning"' in first
 
     await redis.publish(
         f"trip:{trip_id}:status",
-        json.dumps({"trip_id": str(trip_id), "status": "draft"}),
+        json.dumps({"trip_id": str(trip_id), "status": "generated"}),
     )
 
     second = await anext(stream)
-    assert '"status": "draft"' in second
+    assert '"status": "generated"' in second
 
     with pytest.raises(StopAsyncIteration):
         await anext(stream)  # 终态后流关闭
@@ -45,10 +45,10 @@ async def test_status_stream_forwards_transition():
 
 async def test_status_stream_terminal_closes_immediately():
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
-    stream = _status_stream(uuid4(), uuid4(), cast("TripUseCases", StubTrips(TripStatus.DRAFT)), redis)
+    stream = _status_stream(uuid4(), uuid4(), cast("TripUseCases", StubTrips(TripStatus.GENERATED)), redis)
 
     first = await anext(stream)
-    assert '"status": "draft"' in first
+    assert '"status": "generated"' in first
 
     with pytest.raises(StopAsyncIteration):
         await anext(stream)
