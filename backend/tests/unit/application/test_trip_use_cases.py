@@ -1,10 +1,21 @@
 import pytest
 from datetime import date
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from src.application.use_cases.trip_use_cases import TripUseCases
+from src.domain.entities.conversation import (
+    Conversation,
+    Message,
+    MessageRole,
+    MessageType,
+)
 from src.domain.entities.trip import Day, Trip, TripItem, TripStatus
-from src.domain.exceptions import TripNotFoundError
+from src.domain.exceptions import (
+    ConversationNotFoundError,
+    ConversationRequiredError,
+    TripNotFoundError,
+)
+from src.domain.interfaces.conversation_repository import ConversationRepository
 from src.domain.interfaces.job_queue import JobQueue
 from src.domain.interfaces.status_publisher import StatusPublisher
 from src.domain.interfaces.trip_repository import TripRepository
@@ -15,6 +26,8 @@ from src.domain.value_objects.preferences import TravelPreferences
 
 
 class FakeTripRepository(TripRepository):
+    """内存仓储，与 SQLModelTripRepository 同语义：list/get 默认过滤软删。"""
+
     def __init__(self):
         self._trips: dict = {}
 
@@ -23,24 +36,73 @@ class FakeTripRepository(TripRepository):
         return trip
 
     async def get_by_id(self, trip_id, user_id):
-        return self._trips.get((trip_id, user_id))
+        t = self._trips.get((trip_id, user_id))
+        if t is None or t.deleted_at is not None:
+            return None
+        return t
 
     async def list_by_user(self, user_id):
-        return [t for (tid, uid), t in self._trips.items() if uid == user_id]
+        return [
+            t
+            for (tid, uid), t in self._trips.items()
+            if uid == user_id and t.deleted_at is None
+        ]
 
     async def update(self, trip: Trip) -> Trip:
-        if (trip.id, trip.user_id) not in self._trips:
+        t = self._trips.get((trip.id, trip.user_id))
+        if t is None or t.deleted_at is not None:
             raise TripNotFoundError("trip not found")
         self._trips[(trip.id, trip.user_id)] = trip
         return trip
 
     async def delete(self, trip_id, user_id):
-        if (trip_id, user_id) not in self._trips:
+        from datetime import datetime, timezone
+
+        t = self._trips.get((trip_id, user_id))
+        if t is None or t.deleted_at is not None:
             raise TripNotFoundError("trip not found")
-        del self._trips[(trip_id, user_id)]
+        t.deleted_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+class FakeConversationRepository(ConversationRepository):
+    def __init__(self):
+        self._convs: dict = {}
+        self._msgs: list[Message] = []
+
+    async def create(self, conversation: Conversation) -> Conversation:
+        self._convs[(conversation.id, conversation.user_id)] = conversation
+        return conversation
+
+    async def list_by_user(self, user_id):
+        return [
+            (c, None)
+            for (cid, uid), c in self._convs.items()
+            if uid == user_id
+        ]
+
+    async def get_with_messages(self, conversation_id, user_id):
+        c = self._convs.get((conversation_id, user_id))
+        if c is None:
+            return None
+        msgs = [m for m in self._msgs if m.conversation_id == conversation_id]
+        return c, msgs, None
+
+    async def append_message(self, conversation_id, user_id, message: Message):
+        c = self._convs.get((conversation_id, user_id))
+        if c is None:
+            return None
+        message.conversation_id = conversation_id
+        self._msgs.append(message)
+        return message
+
+    @property
+    def messages(self) -> list[Message]:
+        return list(self._msgs)
 
 
 class FakePlanner(ItineraryPlanner):
+    """FakePlanner 不再设 status（status 由 use case 控制）；仅填 days 或抛异常。"""
+
     def __init__(self, fail: bool = False):
         self.fail = fail
         self.calls = 0
@@ -52,7 +114,6 @@ class FakePlanner(ItineraryPlanner):
         trip.days = [
             Day(day_number=1, items=[TripItem(type="attraction", name="浅草寺", order=1)])
         ]
-        trip.status = TripStatus.DRAFT
         return trip
 
 
@@ -84,25 +145,42 @@ def make_prefs() -> TravelPreferences:
     return TravelPreferences(interests=["美食"])
 
 
-def make_uc(repo, planner, queue=None, events=None) -> TripUseCases:
+def make_uc(
+    repo,
+    planner,
+    conv_repo=None,
+    queue=None,
+    events=None,
+) -> TripUseCases:
     return TripUseCases(
         trips=repo,
         planner=planner,
         queue=queue if queue is not None else FakeJobQueue(),
         events=events if events is not None else FakeStatusPublisher(),
+        conversations=conv_repo if conv_repo is not None else FakeConversationRepository(),
     )
 
 
-async def test_create_trip_enqueues_and_returns_generating():
+async def _seed_conversation(conv_repo: FakeConversationRepository, user_id: UUID) -> UUID:
+    conv = Conversation(user_id=user_id)
+    await conv_repo.create(conv)
+    return conv.id
+
+
+async def test_create_trip_enqueues_and_returns_planning():
     repo = FakeTripRepository()
     planner = FakePlanner()
     queue = FakeJobQueue()
+    conv_repo = FakeConversationRepository()
     user_id = uuid4()
-    uc = make_uc(repo, planner, queue=queue)
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    uc = make_uc(repo, planner, conv_repo=conv_repo, queue=queue)
 
-    trip = await uc.create_trip(user_id, make_dest(), make_range(), make_prefs())
+    trip = await uc.create_trip(
+        user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
+    )
 
-    assert trip.status == TripStatus.GENERATING
+    assert trip.status == TripStatus.PLANNING
     assert trip.days == []
     assert planner.calls == 0  # 不再在请求内调用 LLM
     assert queue.jobs == [(trip.id, user_id)]
@@ -110,47 +188,116 @@ async def test_create_trip_enqueues_and_returns_generating():
     assert saved is not None
 
 
-async def test_complete_generation_success():
+async def test_create_trip_requires_conversation_id():
     repo = FakeTripRepository()
-    queue = FakeJobQueue()
-    events = FakeStatusPublisher()
-    uc = make_uc(repo, FakePlanner(), queue=queue, events=events)
+    uc = make_uc(repo, FakePlanner())
     user_id = uuid4()
-    trip = await uc.create_trip(user_id, make_dest(), make_range(), make_prefs())
+
+    with pytest.raises(ConversationRequiredError):
+        await uc.create_trip(
+            user_id,
+            make_dest(),
+            make_range(),
+            make_prefs(),
+            conversation_id=None,  # type: ignore[arg-type]
+        )
+
+
+async def test_create_trip_with_unknown_conversation_raises():
+    repo = FakeTripRepository()
+    conv_repo = FakeConversationRepository()  # 空，未 seed
+    uc = make_uc(repo, FakePlanner(), conv_repo=conv_repo)
+    user_id = uuid4()
+
+    with pytest.raises(ConversationNotFoundError):
+        await uc.create_trip(
+            user_id,
+            make_dest(),
+            make_range(),
+            make_prefs(),
+            conversation_id=uuid4(),
+        )
+
+
+async def test_create_trip_with_other_users_conversation_raises():
+    repo = FakeTripRepository()
+    conv_repo = FakeConversationRepository()
+    other_id = uuid4()
+    foreign_conv = await _seed_conversation(conv_repo, other_id)
+    uc = make_uc(repo, FakePlanner(), conv_repo=conv_repo)
+    user_id = uuid4()
+
+    with pytest.raises(ConversationNotFoundError):
+        await uc.create_trip(
+            user_id,
+            make_dest(),
+            make_range(),
+            make_prefs(),
+            conversation_id=foreign_conv,
+        )
+
+
+async def test_complete_generation_success_flips_to_generated():
+    repo = FakeTripRepository()
+    conv_repo = FakeConversationRepository()
+    events = FakeStatusPublisher()
+    uc = make_uc(repo, FakePlanner(), conv_repo=conv_repo, events=events)
+    user_id = uuid4()
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    trip = await uc.create_trip(
+        user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
+    )
 
     await uc.complete_generation(trip.id, user_id)
 
     updated = await repo.get_by_id(trip.id, user_id)
     assert updated is not None
-    assert updated.status == TripStatus.DRAFT
+    assert updated.status == TripStatus.GENERATED
     assert len(updated.days) == 1
-    assert events.events == [(trip.id, TripStatus.DRAFT)]
+    assert events.events == [(trip.id, TripStatus.GENERATED)]
+    assert conv_repo.messages == []  # 成功不写失败消息
 
 
-async def test_complete_generation_failure():
+async def test_complete_generation_failure_writes_message_keeps_planning():
     repo = FakeTripRepository()
+    conv_repo = FakeConversationRepository()
     events = FakeStatusPublisher()
-    uc = make_uc(repo, FakePlanner(fail=True), events=events)
+    uc = make_uc(repo, FakePlanner(fail=True), conv_repo=conv_repo, events=events)
     user_id = uuid4()
-    trip = await uc.create_trip(user_id, make_dest(), make_range(), make_prefs())
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    trip = await uc.create_trip(
+        user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
+    )
 
     # 不应向外抛异常
     await uc.complete_generation(trip.id, user_id)
 
     updated = await repo.get_by_id(trip.id, user_id)
     assert updated is not None
-    assert updated.status == TripStatus.FAILED
-    assert events.events == [(trip.id, TripStatus.FAILED)]
+    assert updated.status == TripStatus.PLANNING  # 失败不回翻为终态
+    assert events.events == [(trip.id, TripStatus.PLANNING)]
+
+    msgs = conv_repo.messages
+    assert len(msgs) == 1
+    msg = msgs[0]
+    assert msg.role == MessageRole.ASSISTANT
+    assert msg.type == MessageType.GENERATION_FAILED
+    assert msg.conversation_id == conv_id
+    assert "llm down" in msg.content
 
 
-async def test_complete_generation_skips_non_generating():
+async def test_complete_generation_skips_non_planning():
     repo = FakeTripRepository()
+    conv_repo = FakeConversationRepository()
     planner = FakePlanner()
     events = FakeStatusPublisher()
-    uc = make_uc(repo, planner, events=events)
+    uc = make_uc(repo, planner, conv_repo=conv_repo, events=events)
     user_id = uuid4()
-    trip = await uc.create_trip(user_id, make_dest(), make_range(), make_prefs())
-    await uc.complete_generation(trip.id, user_id)  # 已完成 → draft
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    trip = await uc.create_trip(
+        user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
+    )
+    await uc.complete_generation(trip.id, user_id)  # 已完成 → generated
     planner.calls = 0
     events.events.clear()
 
@@ -172,11 +319,41 @@ async def test_complete_generation_missing_trip_is_noop():
     assert events.events == []
 
 
+async def test_complete_generation_failure_without_conversations_repo_raises():
+    # worker 注入错（无 conversations 仓储）→ 失败消息无落点应立即报错。
+    repo = FakeTripRepository()
+    planner = FakePlanner(fail=True)
+    events = FakeStatusPublisher()
+    uc = TripUseCases(
+        trips=repo,
+        planner=planner,
+        events=events,
+        conversations=None,  # 故意漏注
+    )
+    user_id = uuid4()
+    conv_id = uuid4()  # 任意占位
+    trip = Trip(
+        user_id=user_id,
+        destination=make_dest(),
+        date_range=make_range(),
+        preferences=make_prefs(),
+        conversation_id=conv_id,
+    )
+    await repo.save(trip)
+
+    with pytest.raises(RuntimeError, match="conversations is required"):
+        await uc.complete_generation(trip.id, user_id)
+
+
 async def test_list_and_get_trip():
     repo = FakeTripRepository()
-    uc = make_uc(repo, FakePlanner())
+    conv_repo = FakeConversationRepository()
+    uc = make_uc(repo, FakePlanner(), conv_repo=conv_repo)
     user_id = uuid4()
-    created = await uc.create_trip(user_id, make_dest(), make_range(), make_prefs())
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    created = await uc.create_trip(
+        user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
+    )
 
     assert len(await uc.list_trips(user_id)) == 1
     got = await uc.get_trip(created.id, user_id)
@@ -191,22 +368,35 @@ async def test_get_missing_trip_raises():
 
 async def test_update_trip():
     repo = FakeTripRepository()
-    uc = make_uc(repo, FakePlanner())
+    conv_repo = FakeConversationRepository()
+    uc = make_uc(repo, FakePlanner(), conv_repo=conv_repo)
     user_id = uuid4()
-    created = await uc.create_trip(user_id, make_dest(), make_range(), make_prefs())
-    created.status = TripStatus.CONFIRMED
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    created = await uc.create_trip(
+        user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
+    )
+    created.status = TripStatus.GENERATED
 
     updated = await uc.update_trip(created)
 
-    assert updated.status == TripStatus.CONFIRMED
+    assert updated.status == TripStatus.GENERATED
 
 
-async def test_delete_trip():
+async def test_delete_trip_soft_delete_hides_from_list():
     repo = FakeTripRepository()
-    uc = make_uc(repo, FakePlanner())
+    conv_repo = FakeConversationRepository()
+    uc = make_uc(repo, FakePlanner(), conv_repo=conv_repo)
     user_id = uuid4()
-    created = await uc.create_trip(user_id, make_dest(), make_range(), make_prefs())
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    created = await uc.create_trip(
+        user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
+    )
 
     await uc.delete_trip(created.id, user_id)
+    assert await uc.get_trip(created.id, user_id) is None
+    # 列表不含软删行
+    assert await uc.list_trips(user_id) == []
+
+    # 再删一次：已软删，not found
     with pytest.raises(TripNotFoundError):
-        await uc.get_trip(created.id, user_id)
+        await uc.delete_trip(created.id, user_id)

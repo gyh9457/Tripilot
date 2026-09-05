@@ -28,7 +28,7 @@ def make_trip(user_id: UUID | None = None) -> Trip:
         destination=Destination("东京", "日本"),
         date_range=DateRange(date(2026, 9, 1), date(2026, 9, 3)),
         preferences=TravelPreferences(interests=["美食"], budget_level="high"),
-        status=TripStatus.DRAFT,
+        status=TripStatus.GENERATED,
         days=[
             Day(
                 day_number=1,
@@ -59,7 +59,7 @@ async def test_save_and_get_roundtrip(db_engine):
         assert got.destination.city == "东京"
         assert got.date_range.num_days == 3
         assert got.preferences.interests == ["美食"]
-        assert got.status == TripStatus.DRAFT
+        assert got.status == TripStatus.GENERATED
         assert len(got.days) == 1
         assert got.days[0].items[0].name == "浅草寺"
         time_slot = got.days[0].items[0].time_slot
@@ -101,10 +101,10 @@ async def test_update_replaces_days(db_engine):
         trip.days = [
             Day(day_number=1, date=date(2026, 9, 1), items=[TripItem(type="restaurant", name="筑地寿司", order=1)])
         ]
-        trip.status = TripStatus.CONFIRMED
+        trip.status = TripStatus.GENERATED
         updated = await repo.update(trip)
 
-        assert updated.status == TripStatus.CONFIRMED
+        assert updated.status == TripStatus.GENERATED
         assert len(updated.days) == 1
         assert updated.days[0].items[0].name == "筑地寿司"
         assert updated.days[0].items[0].type == "restaurant"
@@ -122,7 +122,7 @@ async def test_update_raises_when_not_found(db_engine):
             raise AssertionError("expected TripNotFoundError")
 
 
-async def test_delete_removes_trip_and_children(db_engine):
+async def test_delete_soft_deletes_trip_hides_from_get(db_engine):
     async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
         repo = SQLModelTripRepository(session)
         user_id = await _make_user(session)
@@ -130,4 +130,21 @@ async def test_delete_removes_trip_and_children(db_engine):
         await repo.save(trip)
 
         await repo.delete(trip.id, trip.user_id)
+        # 软删后 get 返 None（被 deleted_at IS NULL 过滤）。
         assert await repo.get_by_id(trip.id, trip.user_id) is None
+
+
+async def test_list_by_user_excludes_soft_deleted(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        repo = SQLModelTripRepository(session)
+        user_id = await _make_user(session)
+        live = make_trip(user_id)
+        gone = make_trip(user_id)
+        await repo.save(live)
+        await repo.save(gone)
+        await repo.delete(gone.id, gone.user_id)
+
+        listed = await repo.list_by_user(user_id)
+        ids = [t.id for t in listed]
+        assert live.id in ids
+        assert gone.id not in ids

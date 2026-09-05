@@ -5,7 +5,12 @@ from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from src.domain.entities.conversation import Conversation, Message, MessageRole
+from src.domain.entities.conversation import (
+    Conversation,
+    Message,
+    MessageRole,
+    MessageType,
+)
 from src.domain.interfaces.conversation_repository import ConversationRepository
 from src.infrastructure.persistence.models import (
     ConversationModel,
@@ -38,6 +43,9 @@ def _message_to_model(message: Message) -> MessageModel:
         conversation_id=message.conversation_id,
         role=message.role.value,
         content=message.content,
+        # 语义类型列：枚举值或 None；首次持久化失败消息时写 GENERATION_FAILED。
+        # 无 DB CHECK 约束；值合法性由应用层 MessageType 枚举保证（设计决策 5）。
+        type=message.type.value if message.type is not None else None,
         created_at=message.created_at,
     )
 
@@ -48,6 +56,7 @@ def _model_to_message(model: MessageModel) -> Message:
         conversation_id=model.conversation_id,
         role=MessageRole(model.role),
         content=model.content,
+        type=MessageType(model.type) if model.type is not None else None,
         created_at=model.created_at,
     )
 

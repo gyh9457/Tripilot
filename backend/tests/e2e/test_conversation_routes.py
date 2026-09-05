@@ -127,13 +127,14 @@ async def test_trip_carries_conversation_id(client):
     assert detail.json()["conversation_id"] == conv_id
 
 
-async def test_trip_without_conversation_id_is_backward_compatible(client):
+async def test_create_trip_without_conversation_id_returns_422(client):
+    # 行程不能脱离会话独立存在（trip-generation spec）。
+    # Pydantic 必填校验先于 use case 拦截：缺失 conversation_id → 422。
     cookies = await _register_and_cookies(client)
     trip_resp = await client.post(
         "/api/v1/trips", json=_create_trip_payload(), cookies=cookies
     )
-    assert trip_resp.status_code == 201
-    assert trip_resp.json()["conversation_id"] is None
+    assert trip_resp.status_code == 422
 
 
 async def test_create_trip_with_unknown_conversation_returns_404(client):

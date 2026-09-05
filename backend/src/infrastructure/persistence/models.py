@@ -33,12 +33,18 @@ class TripModel(SQLModel, table=True):
     budget_level: str = "medium"
     pace: str = "moderate"
     accommodation_type: str | None = None
-    status: str = "generating"
+    # 行程状态收敛为 planning/generated，见 trip-generation spec；
+    # 应用层保证不出现其它值。无 DB CHECK 约束（设计决策 7）。
+    status: str = "planning"
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
+    # 1:1 绑定会话，行程不能脱离会话独立存在。基线兼容历史 NULL。
     conversation_id: uuid.UUID | None = Field(
-        default=None, foreign_key="conversations.id", index=True
+        default=None, foreign_key="conversations.id", unique=True
     )
+    # 软删时间戳。读取层 WHERE deleted_at IS NULL 过滤；
+    # 删除不再用 TripStatus.DELETED 枚举，枚举已砍（设计决策 6）。
+    deleted_at: datetime | None = Field(default=None, index=True)
     user: UserModel | None = Relationship(back_populates="trips")
     days: list["DayModel"] = Relationship(
         back_populates="trip",
@@ -87,4 +93,7 @@ class MessageModel(SQLModel, table=True):
     conversation_id: uuid.UUID = Field(foreign_key="conversations.id", index=True)
     role: str = Field(max_length=16)
     content: str = Field(sa_column=Column(Text))
+    # 语义类型（普通对话消息为 NULL；系统消息须显式标注，如 GENERATION_FAILED）。
+    # 与 alembic 迁移 c3d4e5f6a7b8 列宽对齐。无 DB CHECK（设计决策 5）。
+    type: str | None = Field(default=None, max_length=32)
     created_at: datetime = Field(default_factory=_utc_now)

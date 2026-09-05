@@ -78,7 +78,7 @@ async def test_create_conversation_links_owned_trip_1to1(db_engine):
             user_id=user_id,
             destination=Destination("东京", "日本"),
             date_range=DateRange(date(2026, 9, 1), date(2026, 9, 3)),
-            status=TripStatus.DRAFT,
+            status=TripStatus.GENERATED,
         )
         await trip_repo.save(trip)
 
@@ -133,7 +133,7 @@ async def test_get_conversation_returns_trip_id(db_engine):
             user_id=user_id,
             destination=Destination("东京", "日本"),
             date_range=DateRange(date(2026, 9, 1), date(2026, 9, 3)),
-            status=TripStatus.DRAFT,
+            status=TripStatus.GENERATED,
         )
         await trip_repo.save(trip)
         trip.conversation_id = conv.id

@@ -1,7 +1,12 @@
 from uuid import UUID
 
+from src.domain.entities.conversation import Message, MessageRole, MessageType
 from src.domain.entities.trip import Trip, TripStatus
-from src.domain.exceptions import ConversationNotFoundError, TripNotFoundError
+from src.domain.exceptions import (
+    ConversationNotFoundError,
+    ConversationRequiredError,
+    TripNotFoundError,
+)
 from src.domain.interfaces.conversation_repository import ConversationRepository
 from src.domain.interfaces.job_queue import JobQueue
 from src.domain.interfaces.status_publisher import StatusPublisher
@@ -33,8 +38,16 @@ class TripUseCases:
         destination: Destination,
         date_range: DateRange,
         preferences: TravelPreferences,
-        conversation_id: UUID | None = None,
+        conversation_id: UUID,
     ) -> Trip:
+        # 行程不能脱离会话独立存在（trip-generation spec）。
+        # 应用层防御性拦截：通常 presentation 层 Pydantic 已拦截 None，
+        # 此处应对内部调用/worker 路径的 type drift。
+        if conversation_id is None:
+            raise ConversationRequiredError(
+                "conversation_id is required: trip must belong to a conversation"
+            )
+
         trip = Trip(
             user_id=user_id,
             destination=destination,
@@ -42,25 +55,36 @@ class TripUseCases:
             preferences=preferences,
             conversation_id=conversation_id,
         )
-        if conversation_id is not None and self.conversations is not None:
-            owned = await self.conversations.get_with_messages(conversation_id, user_id)
-            if owned is None:
-                raise ConversationNotFoundError("conversation not found or not owned")
-        await self.trips.save(trip)  # status = generating
+
+        # 会话归属校验：会话须存在且归属同一用户。
+        if self.conversations is None:
+            raise ConversationRequiredError(
+                "conversations repository is not configured; cannot verify ownership"
+            )
+        owned = await self.conversations.get_with_messages(conversation_id, user_id)
+        if owned is None:
+            raise ConversationNotFoundError("conversation not found or not owned")
+
+        await self.trips.save(trip)  # 状态默认 TripStatus.PLANNING
         if self.queue is not None:
             await self.queue.enqueue_trip_generation(trip.id, user_id)
         return trip
 
     async def complete_generation(self, trip_id: UUID, user_id: UUID) -> None:
         trip = await self.trips.get_by_id(trip_id, user_id)
-        if trip is None or trip.status != TripStatus.GENERATING:
+        if trip is None or trip.status != TripStatus.PLANNING:
+            # 已生成或已被软删则直接放弃幂等重入；
+            # 不在 PLANNING 状态调用本函数视为调用方 bug，直接吞掉 + 出版。
             return
         try:
             trip = await self.planner.generate(trip)
-            trip.status = TripStatus.DRAFT
-        except Exception:
-            trip.status = TripStatus.FAILED
-            await self.trips.save(trip)
+            trip.status = TripStatus.GENERATED
+        except Exception as exc:
+            # 失败不回翻为终态（TripStatus.FAILED 已废弃）。
+            # 写 GENERATION_FAILED 消息到所属会话，行程保持 PLANNING。
+            await self._write_failure_message(
+                trip, reason=_summarize_exception(exc)
+            )
             await self._publish(trip.id, trip.status)
             return
         await self.trips.save(trip)
@@ -84,3 +108,41 @@ class TripUseCases:
     async def _publish(self, trip_id: UUID, status: TripStatus) -> None:
         if self.events is not None:
             await self.events.publish(trip_id, status)
+
+    async def _write_failure_message(self, trip: Trip, reason: str) -> None:
+        # 集中构造并写入失败消息（设计决策 4 / trip-generation 失败回流契约）。
+        # 行程必属会话（必填校验已落地），此处不再有"无会话"分支。
+        if self.conversations is None:
+            # worker 进程未注入 conversations 仓储——属部署/接线 bug，
+            # 不应静默吞掉，避免失败消息无落点。
+            raise RuntimeError(
+                "TripUseCases.conversations is required for failure message writing; "
+                "worker must inject SQLModelConversationRepository"
+            )
+        if trip.conversation_id is None:
+            # 基线兼容：历史行程允许 conversation_id 为空，这些行若有失败需求
+            # 走 422/500 是合理的——本 change 后的新行程不再有此情况。
+            return
+
+        message = Message(
+            conversation_id=trip.conversation_id,
+            role=MessageRole.ASSISTANT,
+            type=MessageType.GENERATION_FAILED,
+            content=reason,
+        )
+        result = await self.conversations.append_message(
+            conversation_id=trip.conversation_id,
+            user_id=trip.user_id,
+            message=message,
+        )
+        if result is None:
+            # 会话在 generation 期间被删除——罕见的竞态；
+            # 静默放过即可，生成失败本身已在线呈现
+            # （Trip 仍 PLANNING，未来重生成会再走这一路径）。
+            return
+
+
+def _summarize_exception(exc: BaseException) -> str:
+    # 截短错误消息防止对话流被超长堆栈污染。
+    msg = str(exc) or exc.__class__.__name__
+    return msg[:500]

@@ -1,6 +1,6 @@
 from datetime import date, time
 
-from src.domain.entities.trip import Day, Trip, TripItem, TripStatus
+from src.domain.entities.trip import Day, Trip, TripItem
 from src.domain.services.itinerary_planner import ItineraryPlanner
 from src.domain.value_objects.time_slot import TimeSlot
 from src.infrastructure.llm.graph import plan_itinerary
@@ -47,12 +47,13 @@ def _to_day(raw: DayPlan, day_number: int) -> Day:
 
 class LiteLLMItineraryPlanner(ItineraryPlanner):
     async def generate(self, trip: Trip) -> Trip:
+        # planner 仅负责按 LLM 输出填充 days；status 翻转由 use case 控制
+        # （trip-generation spec，失败不回翻为终态，由 complete_generation 负责）。
         try:
             plan = await plan_itinerary(trip)
         except Exception:
-            trip.status = TripStatus.FAILED
+            # 不再本地设 FAILED（已废弃枚举）；失败翻转移交给 use case 写消息。
             raise
 
         trip.days = [_to_day(day, idx) for idx, day in enumerate(plan.days, 1)]
-        trip.status = TripStatus.DRAFT
         return trip

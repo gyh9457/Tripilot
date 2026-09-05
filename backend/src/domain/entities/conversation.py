@@ -14,6 +14,13 @@ class MessageRole(str, Enum):
     ASSISTANT = "assistant"
 
 
+class MessageType(str, Enum):
+    # 会话消息上的语义类型。空类型 = 普通对话消息。
+    # 当前已登记：GENERATION_FAILED（行程生成失败的对话式呈现）。
+    # 新增语义类型须在 openspec/conversation-session 中 ADDED，本枚举禁止凭空扩展。
+    GENERATION_FAILED = "generation_failed"
+
+
 @dataclass
 class Message:
     conversation_id: UUID
@@ -21,6 +28,8 @@ class Message:
     role: MessageRole = MessageRole.USER
     content: str = ""
     created_at: datetime = field(default_factory=_utc_now)
+    # 语义类型；普通对话消息为 None。生成失败等系统消息须显式标注（trip-generation 失败回流契约）。
+    type: MessageType | None = None
 
 
 @dataclass
