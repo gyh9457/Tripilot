@@ -1,88 +1,71 @@
 // frontend/src/__tests__/components/app-shell.test.tsx
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { AppShell } from '@/components/layout/app-shell';
-import { ConversationSidebar } from '@/components/layout/conversation-sidebar';
 
-const mockList = vi.fn();
+// app-sidebar-ui 5.1：旧断言全部围绕已删除的会话列表（「+ 新会话」「还没有会话」、
+// 会话标题链接、骨架屏），重写为覆盖外壳行为：未登录不呈现侧边栏 / 已登录呈现
+// 主导航侧边栏 / 全站只呈现一个侧边栏。
+let authState: { user: { id: string; display_name?: string; email?: string } | null; isLoading: boolean };
 
-vi.mock('@/lib/api', () => ({
-  api: { conversations: { list: (...args: unknown[]) => mockList(...args) } },
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/trips',
+  useSearchParams: () => new URLSearchParams(''),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
 vi.mock('@/lib/auth-context', () => ({
-  useAuth: () => mockAuth,
+  useAuth: () => authState,
 }));
 
-vi.mock('@/lib/conversations-context', () => ({
-  useConversations: () => mockConversations,
-}));
+describe('AppShell', () => {
+  beforeEach(() => {
+    authState = { user: null, isLoading: false };
+  });
 
-let mockAuth: { user: { id: string } | null; isLoading: boolean };
-let mockConversations: {
-  conversations: { id: string; title: string }[];
-  isLoading: boolean;
-  refresh: () => void;
-};
-
-describe('AppShell + ConversationSidebar', () => {
   it('renders only content when not logged in (no sidebar)', () => {
-    mockAuth = { user: null, isLoading: false };
-    mockConversations = { conversations: [], isLoading: false, refresh: () => {} };
+    authState = { user: null, isLoading: false };
     render(
       <AppShell>
         <div>main content</div>
       </AppShell>,
     );
     expect(screen.getByText('main content')).toBeInTheDocument();
-    expect(screen.queryByText('新会话')).not.toBeInTheDocument();
+    // 未登录：侧边栏（品牌区）不渲染
+    expect(screen.queryByText('Tripilot')).not.toBeInTheDocument();
   });
 
-  it('renders sidebar when logged in, with nav entries and titles', () => {
-    mockAuth = { user: { id: 'u-1' }, isLoading: false };
-    mockConversations = {
-      conversations: [
-        { id: 'c1', title: '东京三日游' },
-        { id: 'c2', title: '北海道滑雪' },
-      ],
-      isLoading: false,
-      refresh: () => {},
-    };
+  it('renders the primary nav sidebar when logged in', () => {
+    authState = { user: { id: 'u-1', display_name: '郭彦昊', email: 'u@x.com' }, isLoading: false };
     render(
       <AppShell>
         <div>main content</div>
       </AppShell>,
     );
-    expect(screen.getByText('+ 新会话')).toBeInTheDocument();
+    expect(screen.getByText('main content')).toBeInTheDocument();
+    // 已登录：品牌 + 主导航两项均呈现
+    expect(screen.getByText('Tripilot')).toBeInTheDocument();
     expect(screen.getByText('我的行程')).toBeInTheDocument();
-    expect(screen.getByText('东京三日游')).toBeInTheDocument();
-    expect(screen.getByText('北海道滑雪')).toBeInTheDocument();
-    // 列表项链接到对应会话详情
-    expect(screen.getByText('东京三日游').closest('a')).toHaveAttribute(
-      'href',
-      '/conversations/c1',
-    );
-    // 新会话入口指向根路径（design D4：根路径即新对话输入区）
-    expect(screen.getByText('+ 新会话').closest('a')).toHaveAttribute('href', '/');
-    expect(screen.getByText('我的行程').closest('a')).toHaveAttribute('href', '/trips');
+    expect(screen.getByText('规划中')).toBeInTheDocument();
   });
 
-  it('shows empty state when logged in but no conversations', () => {
-    mockAuth = { user: { id: 'u-1' }, isLoading: false };
-    mockConversations = { conversations: [], isLoading: false, refresh: () => {} };
+  it('renders exactly one sidebar (no nested conversation sidebar)', () => {
+    authState = { user: { id: 'u-1', display_name: 'User', email: 'u@x.com' }, isLoading: false };
     render(
       <AppShell>
         <div>main content</div>
       </AppShell>,
     );
-    expect(screen.getByText('还没有会话')).toBeInTheDocument();
-  });
-
-  it('ConversationSidebar shows skeleton while loading', () => {
-    mockAuth = { user: { id: 'u-1' }, isLoading: false };
-    mockConversations = { conversations: [], isLoading: true, refresh: () => {} };
-    render(<ConversationSidebar />);
-    // 标题区出现（加载态不应有具体会话标题）
-    expect(screen.queryByText('东京三日游')).not.toBeInTheDocument();
+    // 主导航侧边栏只出现一次：品牌区唯一
+    expect(screen.getAllByText('Tripilot')).toHaveLength(1);
+    // 会话列表已被移除，旧「+ 新会话」入口不应出现
+    expect(screen.queryByText('＋ 新会话')).not.toBeInTheDocument();
   });
 });
