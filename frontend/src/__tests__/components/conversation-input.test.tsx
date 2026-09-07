@@ -94,7 +94,12 @@ describe('ConversationInput', () => {
       updated_at: '',
     });
     mockApi.append.mockResolvedValue({ id: 'm-1', role: 'user', content: '', created_at: '' });
-    mockApi.createTrip.mockResolvedValue({ id: 'trip-xyz', status: 'generating' });
+    mockApi.createTrip.mockResolvedValue({
+      id: 'trip-xyz',
+      status: 'PLANNING',
+      conversation_id: 'c-1',
+      deleted_at: null,
+    });
     sessionStorage.clear();
   });
 

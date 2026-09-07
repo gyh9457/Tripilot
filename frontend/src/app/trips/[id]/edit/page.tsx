@@ -4,20 +4,21 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { Trip, ApiError } from '@/types';
+import { Trip, TripStatus, ApiError } from '@/types';
 import { StatusBadge } from '@/components/trips/status-badge';
 import { DayTimeline } from '@/components/trips/day-timeline';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
-const STATUS_OPTIONS = ['draft', 'confirmed', 'archived'];
+// conversation-native-ui D3：状态收敛为两态，选择器不再提供旧枚举值。
+const STATUS_OPTIONS: TripStatus[] = ['PLANNING', 'GENERATED'];
 
 export default function EditTripPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [trip, setTrip] = useState<Trip | null>(null);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState<TripStatus>('PLANNING');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);

@@ -1,15 +1,13 @@
 import { Badge } from '@/components/ui/badge';
+import { TripStatus } from '@/types';
 
-const statusConfig: Record<string, { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
-  generating: { label: '生成中', variant: 'secondary' },
-  draft: { label: '草稿', variant: 'outline' },
-  confirmed: { label: '已确认', variant: 'default' },
-  archived: { label: '已归档', variant: 'secondary' },
-  deleted: { label: '已删除', variant: 'destructive' },
-  failed: { label: '生成失败', variant: 'destructive' },
+// conversation-native-ui D3：行程状态收敛为两态 PLANNING/GENERATED。
+const statusConfig: Record<TripStatus, { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
+  PLANNING: { label: '规划中', variant: 'secondary' },
+  GENERATED: { label: '已生成', variant: 'default' },
 };
 
-export function StatusBadge({ status }: { status: string }) {
-  const config = statusConfig[status] || { label: status, variant: 'outline' as const };
+export function StatusBadge({ status }: { status: TripStatus }) {
+  const config = statusConfig[status] ?? { label: status, variant: 'outline' as const };
   return <Badge variant={config.variant}>{config.label}</Badge>;
 }

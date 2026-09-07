@@ -122,11 +122,18 @@ export function ConversationInput() {
           const destination = next.destination;
           const dateRange = next.date_range;
           if (!destination || !dateRange) return null;
+          const currentConversationId = conversationIdRef.current;
+          // conversation-native-ui D3：conversation_id 必填。会话尚未就绪时直接拦截，
+          // 不发出请求（后端已改必填，缺字段会 400）。
+          if (!currentConversationId) {
+            setParseError('会话尚未就绪，请稍后重试。');
+            return null;
+          }
           const payload: CreateTripRequest = {
             destination,
             date_range: dateRange,
             preferences: next.preferences,
-            conversation_id: conversationIdRef.current ?? undefined,
+            conversation_id: currentConversationId,
           };
           setSubmitting(true);
           try {
