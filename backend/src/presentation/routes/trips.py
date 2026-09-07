@@ -4,7 +4,7 @@ from datetime import date, time
 from uuid import UUID
 
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
 
 from src.application.use_cases.requirement_use_cases import ParseRequirementUseCase
@@ -54,10 +54,12 @@ def _day_from_out(d: DayOut) -> Day:
 @router.post("", response_model=TripOut, status_code=201)
 async def create_trip(
     body: CreateTripRequest,
+    response: Response,
     current_user: User = Depends(get_current_user),
     trips: TripUseCases = Depends(get_trip_use_cases),
 ) -> TripOut:
-    trip = await trips.create_trip(
+    # conversation-native-ui D1：创建 upsert —— 同会话已存在行程返回 200，新建返回 201。
+    trip, created = await trips.create_trip(
         current_user.id,
         Destination(
             city=body.destination.city,
@@ -71,6 +73,7 @@ async def create_trip(
         TravelPreferences(**body.preferences.model_dump()),
         conversation_id=body.conversation_id,
     )
+    response.status_code = 201 if created else 200
     return TripOut.from_domain(trip)
 
 

@@ -35,9 +35,9 @@ export default function TripDetailPage() {
     };
   }, [id]);
 
-  // 生成中 → 订阅状态流(SSE)
+  // 生成中(PLANNING) → 订阅状态流(SSE)
   useEffect(() => {
-    if (!trip || trip.status !== 'generating') return;
+    if (!trip || trip.status !== 'PLANNING') return;
 
     const controller = new AbortController();
     streamTripStatus(
@@ -55,7 +55,7 @@ export default function TripDetailPage() {
 
   // 生成完成(终态)后拉取全量行程(若 SSE 仅推送了 status 而未携带 days)
   useEffect(() => {
-    if (!trip || trip.status === 'generating' || (trip.days?.length ?? 0) > 0) return;
+    if (!trip || trip.status === 'PLANNING' || (trip.days?.length ?? 0) > 0) return;
 
     let cancelled = false;
     api.trips
@@ -88,7 +88,7 @@ export default function TripDetailPage() {
     );
   }
 
-  if (trip.status === 'generating') {
+  if (trip.status === 'PLANNING') {
     return (
       <div className="flex flex-col items-center justify-center py-24">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-muted border-t-primary" />

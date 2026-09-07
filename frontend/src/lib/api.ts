@@ -8,6 +8,7 @@ import {
   ParsedRequirement,
   ParseRequirementRequest,
   Trip,
+  TripStatus,
   UpdateTripRequest,
   User,
 } from '@/types';
@@ -39,7 +40,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
 export interface TripStatusEvent {
   trip_id: string;
-  status: string;
+  status: TripStatus;
 }
 
 function parseSseFrame(frame: string): TripStatusEvent | null {
@@ -114,11 +115,18 @@ export const api = {
   trips: {
     list: () => request<Trip[]>('/trips'),
     get: (id: string) => request<Trip>(`/trips/${id}`),
-    create: (data: CreateTripRequest) =>
-      request<Trip>('/trips', {
+    create: (data: CreateTripRequest) => {
+      // conversation-native-ui D3：缺失 conversation_id 时发出前拦截，不调后端（避免 400）。
+      if (!data.conversation_id) {
+        return Promise.reject(
+          new ApiError('conversation_id is required to create a trip', 400, 'conversation_required'),
+        );
+      }
+      return request<Trip>('/trips', {
         method: 'POST',
         body: JSON.stringify(data),
-      }),
+      });
+    },
     parse: (data: ParseRequirementRequest) =>
       request<ParsedRequirement>('/trips/parse', {
         method: 'POST',

@@ -129,6 +129,24 @@ class SQLModelTripRepository(TripRepository):
         model = result.scalar_one_or_none()
         return _model_to_trip(model) if model else None
 
+    async def get_by_conversation_id(
+        self, conversation_id: UUID, user_id: UUID
+    ) -> Trip | None:
+        # conversation-native-ui D1：创建 upsert 按会话反查非软删行程。
+        result = await self.session.execute(
+            select(TripModel)
+            .options(
+                selectinload(TripModel.days).selectinload(DayModel.items),  # type: ignore[arg-type]
+            )
+            .where(
+                TripModel.conversation_id == conversation_id,
+                TripModel.user_id == user_id,
+                TripModel.deleted_at.is_(None),  # type: ignore[arg-type]
+            )
+        )
+        model = result.scalar_one_or_none()
+        return _model_to_trip(model) if model else None
+
     async def list_by_user(self, user_id: UUID) -> list[Trip]:
         result = await self.session.execute(
             select(TripModel)

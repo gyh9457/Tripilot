@@ -3,24 +3,15 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { StatusBadge } from '@/components/trips/status-badge';
 
+// conversation-native-ui D3：状态收敛为 PLANNING / GENERATED 两态。
 describe('StatusBadge', () => {
-  it('renders draft status in Chinese', () => {
-    render(<StatusBadge status="draft" />);
-    expect(screen.getByText('草稿')).toBeDefined();
+  it('renders PLANNING status in Chinese', () => {
+    render(<StatusBadge status="PLANNING" />);
+    expect(screen.getByText('规划中')).toBeDefined();
   });
 
-  it('renders confirmed status in Chinese', () => {
-    render(<StatusBadge status="confirmed" />);
-    expect(screen.getByText('已确认')).toBeDefined();
-  });
-
-  it('renders generating status in Chinese', () => {
-    render(<StatusBadge status="generating" />);
-    expect(screen.getByText('生成中')).toBeDefined();
-  });
-
-  it('renders unknown status as-is', () => {
-    render(<StatusBadge status="unknown" />);
-    expect(screen.getByText('unknown')).toBeDefined();
+  it('renders GENERATED status in Chinese', () => {
+    render(<StatusBadge status="GENERATED" />);
+    expect(screen.getByText('已生成')).toBeDefined();
   });
 });

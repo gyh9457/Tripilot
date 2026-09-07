@@ -43,13 +43,15 @@ const base: Trip = {
   destination: { city: '东京', country: '日本' },
   date_range: { start_date: '2026-09-01', end_date: '2026-09-03' },
   preferences: { interests: ['美食'], budget_level: 'medium', pace: 'moderate' },
-  status: 'generating',
+  status: 'PLANNING',
   days: [],
+  conversation_id: 'conv-1',
+  deleted_at: null,
 };
 
-const draft: Trip = {
+const generated: Trip = {
   ...base,
-  status: 'draft',
+  status: 'GENERATED',
   days: [
     {
       id: 'd1',
@@ -83,14 +85,14 @@ describe('TripDetailPage', () => {
       .mockImplementationOnce(() => Promise.resolve(base))
       .mockImplementationOnce(() => new Promise<Trip>((res) => { resolveSecond = res; }));
     streamMock.mockImplementation((_id: string, onEvent: (e: unknown) => void) => {
-      onEvent({ trip_id: '1', status: 'draft' });
+      onEvent({ trip_id: '1', status: 'GENERATED' });
     });
 
     render(<TripDetailPage />);
 
     await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
 
-    resolveSecond(draft);
+    resolveSecond(generated);
 
     await waitFor(() => {
       expect(screen.getByText('浅草寺')).toBeDefined();
@@ -99,7 +101,7 @@ describe('TripDetailPage', () => {
 
   it('shows a loading indicator while the trip is generating', async () => {
     getMock.mockResolvedValue(base);
-    // 状态流不推送任何事件，保持 generating
+    // 状态流不推送任何事件，保持 PLANNING
     streamMock.mockImplementation(() => {});
 
     render(<TripDetailPage />);

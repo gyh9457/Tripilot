@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from uuid import UUID
 
 from src.domain.entities.conversation import Message, MessageRole, MessageType
@@ -7,6 +8,10 @@ from src.domain.exceptions import (
     ConversationRequiredError,
     TripNotFoundError,
 )
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 from src.domain.interfaces.conversation_repository import ConversationRepository
 from src.domain.interfaces.job_queue import JobQueue
 from src.domain.interfaces.status_publisher import StatusPublisher
@@ -39,7 +44,7 @@ class TripUseCases:
         date_range: DateRange,
         preferences: TravelPreferences,
         conversation_id: UUID,
-    ) -> Trip:
+    ) -> tuple[Trip, bool]:
         # 行程不能脱离会话独立存在（trip-generation spec）。
         # 应用层防御性拦截：通常 presentation 层 Pydantic 已拦截 None，
         # 此处应对内部调用/worker 路径的 type drift。
@@ -47,14 +52,6 @@ class TripUseCases:
             raise ConversationRequiredError(
                 "conversation_id is required: trip must belong to a conversation"
             )
-
-        trip = Trip(
-            user_id=user_id,
-            destination=destination,
-            date_range=date_range,
-            preferences=preferences,
-            conversation_id=conversation_id,
-        )
 
         # 会话归属校验：会话须存在且归属同一用户。
         if self.conversations is None:
@@ -65,10 +62,33 @@ class TripUseCases:
         if owned is None:
             raise ConversationNotFoundError("conversation not found or not owned")
 
+        # conversation-native-ui D1：创建语义升级为 upsert（ensure-trip-for-conversation）。
+        # 同会话已存在非软删行程 → 原地保留 id、重置 PLANNING、覆盖需求、清旧失败消息、重入队。
+        existing = await self.trips.get_by_conversation_id(conversation_id, user_id)
+        if existing is not None:
+            existing.destination = destination
+            existing.date_range = date_range
+            existing.preferences = preferences
+            existing.status = TripStatus.PLANNING
+            existing.updated_at = _utc_now()
+            await self._clear_failure_messages(conversation_id)
+            await self.trips.save(existing)  # merge 按 PK 更新；days 由 worker 重填
+            if self.queue is not None:
+                await self.queue.enqueue_trip_generation(existing.id, user_id)
+            return existing, False
+
+        trip = Trip(
+            user_id=user_id,
+            destination=destination,
+            date_range=date_range,
+            preferences=preferences,
+            conversation_id=conversation_id,
+        )
+
         await self.trips.save(trip)  # 状态默认 TripStatus.PLANNING
         if self.queue is not None:
             await self.queue.enqueue_trip_generation(trip.id, user_id)
-        return trip
+        return trip, True
 
     async def complete_generation(self, trip_id: UUID, user_id: UUID) -> None:
         trip = await self.trips.get_by_id(trip_id, user_id)
@@ -109,8 +129,16 @@ class TripUseCases:
         if self.events is not None:
             await self.events.publish(trip_id, status)
 
+    async def _clear_failure_messages(self, conversation_id: UUID) -> None:
+        # conversation-native-ui D1：重跑前清除该会话旧 GENERATION_FAILED 消息，
+        # 避免成功后气泡残留。conversations 未注入时静默跳过（写失败消息本就会重建）。
+        if self.conversations is None:
+            return
+        await self.conversations.delete_messages_by_type(
+            conversation_id, MessageType.GENERATION_FAILED
+        )
+
     async def _write_failure_message(self, trip: Trip, reason: str) -> None:
-        # 集中构造并写入失败消息（设计决策 4 / trip-generation 失败回流契约）。
         # 行程必属会话（必填校验已落地），此处不再有"无会话"分支。
         if self.conversations is None:
             # worker 进程未注入 conversations 仓储——属部署/接线 bug，
