@@ -6,9 +6,15 @@ import { Card, CardContent } from '@/components/ui/card';
 
 export function TripCard({ trip }: { trip: Trip }) {
   const days = daysBetween(trip.date_range.start_date, trip.date_range.end_date);
+  // 按状态分发跳转（spec：未完成→续聊会话；已完成→会话只读）。
+  // 调整需确保 trip.conversation_id 已存在（后端必填，D3）。
+  const conversationHref =
+    trip.status === 'GENERATED'
+      ? `/conversations/${trip.conversation_id}?readonly=1`
+      : `/conversations/${trip.conversation_id}`;
 
   return (
-    <Link href={`/trips/${trip.id}`}>
+    <Link href={conversationHref}>
       <Card className="transition-shadow hover:shadow-md">
         <CardContent className="p-4">
           <div className="flex items-start justify-between">
