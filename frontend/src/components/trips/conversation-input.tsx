@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
@@ -10,12 +10,15 @@ import {
 } from '@assistant-ui/react';
 import { Thread } from '@/components/assistant-ui/elements/thread.aui';
 import { ConversationDetail } from '@/components/conversations/conversation-detail';
-import { api } from '@/lib/api';
+import { DayTimeline } from '@/components/trips/day-timeline';
+import { FailureAwareAssistantMessage } from '@/components/trips/failure-aware-assistant-message';
+import { api, streamTripStatus } from '@/lib/api';
 import {
   ApiError,
   ConversationMessage,
   CreateTripRequest,
   ParsedRequirement,
+  Trip,
 } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
 import { useConversations } from '@/lib/conversations-context';
@@ -94,9 +97,10 @@ function toThreadMessages(messages: ConversationMessage[]): ThreadMessageLike[] 
   }));
 }
 
-interface CreatedTrip {
-  id: string;
-  summary: string;
+/** 当前订阅中的生成任务（D5）：id + 递增 token，token 变化用于重跑时重建订阅。 */
+interface ActiveGeneration {
+  tripId: string;
+  token: number;
 }
 
 /**
@@ -160,13 +164,15 @@ function ConversationThread({
   conversationId?: string;
   initialMessages: ThreadMessageLike[];
 }) {
-  const router = useRouter();
   const { refresh } = useConversations();
   const [parsed, setParsed] = useState<ParsedRequirement | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [offTopicNotice, setOffTopicNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [createdTrip, setCreatedTrip] = useState<CreatedTrip | null>(null);
+  // 生成任务：创建或重试后置位，驱动状态流订阅（G1/D5）
+  const [activeGeneration, setActiveGeneration] = useState<ActiveGeneration | null>(null);
+  const [generatedPlan, setGeneratedPlan] = useState<Trip | null>(null);
+  const runTokenRef = useRef(0);
   // 连续离题轮次,用 ref 以便适配器在同一次 run 内同步读取(状态更新在该 tick 不可见)
   const offTopicStreakRef = useRef(0);
   // 累积需求的最新值,用 ref 供适配器透传历史(异步生成器闭包捕获的是旧 state)
@@ -201,6 +207,77 @@ function ConversationThread({
     })();
   }, [conversationId, refresh]);
 
+  /**
+   * 生成中订阅该 trip 的状态流（D5）：终态 GENERATED 时停订并拉取全量方案内联呈现，
+   * 不跳转离开会话（G1）。组件卸载或重跑（token 变化）时清理订阅。
+   */
+  useEffect(() => {
+    if (!activeGeneration) return;
+    const { tripId } = activeGeneration;
+    const controller = new AbortController();
+
+    streamTripStatus(
+      tripId,
+      (event) => {
+        if (event.status !== 'GENERATED') return;
+        // 终态：停止订阅并取回方案（SSE 仅推状态，不携带 days）
+        controller.abort();
+        api.trips
+          .get(tripId)
+          .then((trip) => setGeneratedPlan(trip))
+          .catch(() => setParseError('行程已生成，但加载详情失败，请刷新重试。'));
+      },
+      controller.signal,
+    ).catch(() => {
+      // 订阅失败/中断不阻断对话：详情链接仍可跳转
+    });
+
+    return () => {
+      controller.abort();
+    };
+  }, [activeGeneration]);
+
+  /**
+   * 触发行程生成（创建 or 重试，依赖后端 upsert）。
+   * 持有会话 id（续聊模式由路由锁定，新建模式由 init effect 建立）。
+   */
+  const triggerGeneration = useCallback(
+    async (requirement: ParsedRequirement) => {
+      const destination = requirement.destination;
+      const dateRange = requirement.date_range;
+      if (!destination || !dateRange) return null;
+      const currentConversationId = conversationIdRef.current;
+      if (!currentConversationId) {
+        setParseError('会话尚未就绪，请稍后重试。');
+        return null;
+      }
+      const payload: CreateTripRequest = {
+        destination,
+        date_range: dateRange,
+        preferences: requirement.preferences,
+        conversation_id: currentConversationId,
+      };
+      setSubmitting(true);
+      try {
+        const trip = await api.trips.create(payload);
+        // 不跳离会话（G1）：进度与方案内联呈现。
+        runTokenRef.current += 1;
+        setGeneratedPlan(null);
+        setParseError(null);
+        setActiveGeneration({ tripId: trip.id, token: runTokenRef.current });
+        sessionStorage.removeItem(PENDING_CONVERSATION_KEY);
+        refresh();
+        return { id: trip.id };
+      } catch (err) {
+        setParseError(err instanceof ApiError ? err.message : '生成失败，请重试');
+        return null;
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [refresh],
+  );
+
   const adapter = useMemo(
     () =>
       createRequirementAdapter({
@@ -228,44 +305,22 @@ function ConversationThread({
         getOffTopicStreak: () => offTopicStreakRef.current,
         getHistory: () => parsedRef.current,
         getConversationId: () => conversationIdRef.current,
-        onConfirmRequested: async (next) => {
-          const destination = next.destination;
-          const dateRange = next.date_range;
-          if (!destination || !dateRange) return null;
-          const currentConversationId = conversationIdRef.current;
-          // conversation-native-ui D3：conversation_id 必填。会话尚未就绪时直接拦截，
-          // 不发出请求（后端已改必填，缺字段会 400）。
-          if (!currentConversationId) {
-            setParseError('会话尚未就绪，请稍后重试。');
-            return null;
-          }
-          const payload: CreateTripRequest = {
-            destination,
-            date_range: dateRange,
-            preferences: next.preferences,
-            conversation_id: currentConversationId,
-          };
-          setSubmitting(true);
-          try {
-            const trip = await api.trips.create(payload);
-            setCreatedTrip({
-              id: trip.id,
-              summary: `${destination.city} · ${dateRange.start_date} 至 ${dateRange.end_date}`,
-            });
-            // 行程已建,该会话不再是空会话,清除标记(D2);并刷新侧边栏
-            sessionStorage.removeItem(PENDING_CONVERSATION_KEY);
-            refresh();
-            return { id: trip.id };
-          } catch (err) {
-            setParseError(err instanceof ApiError ? err.message : '生成失败，请重试');
-            return null;
-          } finally {
-            setSubmitting(false);
-          }
-        },
+        onConfirmRequested: (next) => triggerGeneration(next),
       }),
-    [refresh],
+    [triggerGeneration],
   );
+
+  // 行内重试：用当前已解析需求重新走 upsert（D1 + D4）。无解析时禁用。
+  const retryingRef = useRef(false);
+  const retry = useCallback(async () => {
+    if (!parsedRef.current || retryingRef.current) return;
+    retryingRef.current = true;
+    try {
+      await triggerGeneration(parsedRef.current);
+    } finally {
+      retryingRef.current = false;
+    }
+  }, [triggerGeneration]);
 
   const runtime = useLocalRuntime(adapter, { initialMessages });
 
@@ -273,7 +328,14 @@ function ConversationThread({
     <AssistantRuntimeProvider runtime={runtime}>
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
         <div className="h-[70vh] min-h-[420px]">
-          <Thread components={{ Welcome: ConversationWelcome }} />
+          <Thread
+            components={{
+              Welcome: ConversationWelcome,
+              AssistantMessage: () => (
+                <FailureAwareAssistantMessage onRetry={retry} />
+              ),
+            }}
+          />
         </div>
 
         {parseError && (
@@ -290,17 +352,30 @@ function ConversationThread({
           </div>
         )}
 
-        {createdTrip && (
-          <div className="flex flex-col gap-2 rounded-lg border p-4">
-            <h3 className="font-medium">行程已生成</h3>
-            <p className="text-sm text-muted-foreground">{createdTrip.summary}</p>
-            <button
-              type="button"
-              onClick={() => router.push(`/trips/${createdTrip.id}`)}
-              className="w-full rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground"
-            >
-              查看完整行程
-            </button>
+        {/* 生成进度（页 4）/ 内联方案（页 5）：留在会话内，不跳离（G1/D5） */}
+        {activeGeneration && (
+          <div className="flex flex-col gap-3 rounded-lg border p-4">
+            {!generatedPlan ? (
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-muted border-t-primary" />
+                正在生成你的行程，完成后会显示在这里…
+              </div>
+            ) : (
+              <>
+                <h3 className="font-medium">行程方案已生成</h3>
+                <div className="space-y-6">
+                  {generatedPlan.days.map((day) => (
+                    <DayTimeline key={day.id} day={day} />
+                  ))}
+                </div>
+                <Link
+                  href={`/trips/${generatedPlan.id}`}
+                  className="text-sm text-primary hover:underline"
+                >
+                  查看完整行程 →
+                </Link>
+              </>
+            )}
           </div>
         )}
       </div>
