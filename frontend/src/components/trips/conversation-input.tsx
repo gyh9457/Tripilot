@@ -6,10 +6,17 @@ import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
   useLocalRuntime,
+  type ThreadMessageLike,
 } from '@assistant-ui/react';
 import { Thread } from '@/components/assistant-ui/elements/thread.aui';
+import { ConversationDetail } from '@/components/conversations/conversation-detail';
 import { api } from '@/lib/api';
-import { ApiError, CreateTripRequest, ParsedRequirement } from '@/types';
+import {
+  ApiError,
+  ConversationMessage,
+  CreateTripRequest,
+  ParsedRequirement,
+} from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
 import { useConversations } from '@/lib/conversations-context';
 
@@ -20,12 +27,38 @@ const SCENARIO_SUGGESTIONS = [
   { text: '背包穷游', prompt: '一个人背包去成都玩一周，预算经济，吃遍小吃' },
 ];
 
-const OFF_TOPIC_SOFT_GUIDE = '我专注旅行规划。如果你要出行，告诉我目的地和日期，我来帮你安排。';
+const OFF_TOPIC_SOFT_GUIDE = '我专注旅行规划。如果你要出行，告诉我目的地和日期，我来帮你规划。';
 const OFF_TOPIC_BOUNDARY = '我是旅行规划助手，只处理与出行、行程相关的问题。需要我帮你规划一段行程吗？';
 
 // 会话级存储中记录的"尚未发言"空会话 id(D2):刷新同一标签页仍有效,
 // 创建行程后清除(该会话不再是空的)。换标签页/设备仍会新建,残留量可接受。
 const PENDING_CONVERSATION_KEY = 'pending_conversation_id';
+
+export interface ConversationInputProps {
+  /**
+   * 续聊模式：锁定该会话 id，加载历史并继续对话。
+   * 不传 = 新建模式（自建/复用空会话）。
+   */
+  conversationId?: string;
+  /**
+   * 只读模式：仅回放历史，不提供输入入口（D6）。
+   * 需配合 conversationId 使用；缺失时不渲染。
+   */
+  readOnly?: boolean;
+}
+
+/**
+ * 对话视图统一入口（D2 合一）：
+ * - 传 conversationId → 续聊；不传 → 新建。
+ * - readOnly → 只读回放，不挂载 assistant-ui runtime。
+ * 只读分支提前返回，本组件自身不含 hook，避免模式切换导致 hook 数量变化。
+ */
+export function ConversationInput({ conversationId, readOnly = false }: ConversationInputProps) {
+  if (readOnly) {
+    return conversationId ? <ConversationDetail id={conversationId} /> : null;
+  }
+  return <ConversationSession conversationId={conversationId} />;
+}
 
 function ConversationWelcome() {
   return (
@@ -49,12 +82,84 @@ function ConversationWelcome() {
   );
 }
 
+/** 服务端会话消息 → assistant-ui 初始消息（续聊时注入历史，D2）。 */
+function toThreadMessages(messages: ConversationMessage[]): ThreadMessageLike[] {
+  return messages.map((m) => ({
+    role: m.role,
+    content: [{ type: 'text' as const, text: m.content }],
+    id: m.id,
+    createdAt: m.created_at ? new Date(m.created_at) : undefined,
+    // 语义类型透传到消息 metadata，供失败气泡渲染（D4）消费。
+    metadata: { custom: { messageType: m.type ?? null } },
+  }));
+}
+
 interface CreatedTrip {
   id: string;
   summary: string;
 }
 
-export function ConversationInput() {
+/**
+ * 续聊模式需先取回历史再建 runtime（initialMessages 只在运行时创建时读取），
+ * 故此处先 loading，加载完成后挂载会话组件。
+ */
+function ConversationSession({ conversationId }: { conversationId?: string }) {
+  const [history, setHistory] = useState<ThreadMessageLike[] | null>(
+    conversationId ? null : [],
+  );
+  const [historyError, setHistoryError] = useState('');
+
+  useEffect(() => {
+    if (!conversationId) return;
+    let cancelled = false;
+    setHistoryError('');
+    api.conversations
+      .get(conversationId)
+      .then((detail) => {
+        if (!cancelled) setHistory(toThreadMessages(detail.messages));
+      })
+      .catch(() => {
+        if (!cancelled) setHistoryError('加载会话失败');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId]);
+
+  if (conversationId) {
+    if (historyError) {
+      return (
+        <div className="flex flex-col items-center justify-center py-24">
+          <p className="text-muted-foreground">{historyError}</p>
+        </div>
+      );
+    }
+    if (history === null) {
+      return (
+        <div className="flex items-center justify-center py-24">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-muted border-t-primary" />
+        </div>
+      );
+    }
+  }
+
+  // key 绑定会话，切换会话时重建 runtime 以重载 initialMessages。
+  return (
+    <ConversationThread
+      key={conversationId ?? 'new'}
+      conversationId={conversationId}
+      initialMessages={history ?? []}
+    />
+  );
+}
+
+function ConversationThread({
+  conversationId,
+  initialMessages,
+}: {
+  conversationId?: string;
+  initialMessages: ThreadMessageLike[];
+}) {
   const router = useRouter();
   const { refresh } = useConversations();
   const [parsed, setParsed] = useState<ParsedRequirement | null>(null);
@@ -66,13 +171,18 @@ export function ConversationInput() {
   const offTopicStreakRef = useRef(0);
   // 累积需求的最新值,用 ref 供适配器透传历史(异步生成器闭包捕获的是旧 state)
   const parsedRef = useRef<ParsedRequirement | null>(null);
-  // 当前会话 id:挂载时复用或创建,后续消息写入与创建行程都引用它(D2/D7)
-  const conversationIdRef = useRef<string | null>(null);
+  // 当前会话 id:续聊模式下由路由锁定;新建模式下挂载时复用或创建(D2/D7)
+  const conversationIdRef = useRef<string | null>(conversationId ?? null);
   // 防止 React 18 StrictMode 下 effect 双调用导致重复建会话
   const didInitRef = useRef(false);
 
-  // 挂载时复用空会话,不存在则创建并记入会话级存储(D2),随后刷新侧边栏
+  // 新建模式:挂载时复用空会话,不存在则创建并记入会话级存储(D2),随后刷新侧边栏。
+  // 续聊模式:会话 id 已由路由锁定,无需也不得新建。
   useEffect(() => {
+    if (conversationId) {
+      conversationIdRef.current = conversationId;
+      return;
+    }
     if (didInitRef.current) return;
     didInitRef.current = true;
     (async () => {
@@ -89,7 +199,7 @@ export function ConversationInput() {
       conversationIdRef.current = id;
       refresh();
     })();
-  }, [refresh]);
+  }, [conversationId, refresh]);
 
   const adapter = useMemo(
     () =>
@@ -157,7 +267,7 @@ export function ConversationInput() {
     [refresh],
   );
 
-  const runtime = useLocalRuntime(adapter);
+  const runtime = useLocalRuntime(adapter, { initialMessages });
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
