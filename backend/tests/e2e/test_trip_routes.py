@@ -1,3 +1,4 @@
+import json
 from uuid import uuid4
 
 
@@ -56,7 +57,7 @@ async def test_create_returns_planning_then_completes(client):
     resp = await _create_trip(client, cookies)
     assert resp.status_code == 201
     body = resp.json()
-    assert body["status"] == "planning"
+    assert body["status"] == "PLANNING"
     assert body["destination"]["city"] == "东京"
     assert body["days"] == []
 
@@ -64,7 +65,7 @@ async def test_create_returns_planning_then_completes(client):
 
     detail = await client.get(f"/api/v1/trips/{body['id']}", cookies=cookies)
     assert detail.status_code == 200
-    assert detail.json()["status"] == "generated"
+    assert detail.json()["status"] == "GENERATED"
     assert detail.json()["days"][0]["items"][0]["name"] == "浅草寺"
 
 
@@ -96,11 +97,11 @@ async def test_update_trip_status_to_generated(client):
 
     resp = await client.patch(
         f"/api/v1/trips/{trip_id}",
-        json={"status": "generated"},
+        json={"status": "GENERATED"},
         cookies=cookies,
     )
     assert resp.status_code == 200
-    assert resp.json()["status"] == "generated"
+    assert resp.json()["status"] == "GENERATED"
 
 
 async def test_update_trip_status_to_invalid_returns_422(client):
@@ -174,4 +175,4 @@ async def test_stream_terminal_trip_emits_and_closes(client):
         assert resp.status_code == 200
         events = await _all_events(resp)
 
-    assert [e["status"] for e in events] == ["generated"]  # 首查补发终态后关闭，无后续事件
+    assert [e["status"] for e in events] == ["GENERATED"]  # 首查补发终态后关闭，无后续事件

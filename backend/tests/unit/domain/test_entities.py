@@ -22,8 +22,8 @@ def test_trip_defaults_to_planning():
 
 def test_trip_status_has_two_values():
     # 行程状态收敛为 PLANNING/GENERATED，见 trip-generation spec。
-    assert TripStatus.PLANNING.value == "planning"
-    assert TripStatus.GENERATED.value == "generated"
+    assert TripStatus.PLANNING.value == "PLANNING"
+    assert TripStatus.GENERATED.value == "GENERATED"
 
 
 def test_day_holds_items_in_order():
