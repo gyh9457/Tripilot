@@ -21,7 +21,6 @@ import {
   Trip,
 } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
-import { useConversations } from '@/lib/conversations-context';
 
 const SCENARIO_SUGGESTIONS = [
   { text: '亲子出游', prompt: '带娃去上海玩两天，轻松一点，多去儿童友好景点' },
@@ -164,7 +163,6 @@ function ConversationThread({
   conversationId?: string;
   initialMessages: ThreadMessageLike[];
 }) {
-  const { refresh } = useConversations();
   const [parsed, setParsed] = useState<ParsedRequirement | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [offTopicNotice, setOffTopicNotice] = useState<string | null>(null);
@@ -203,9 +201,8 @@ function ConversationThread({
         }
       }
       conversationIdRef.current = id;
-      refresh();
     })();
-  }, [conversationId, refresh]);
+  }, [conversationId]);
 
   /**
    * 生成中订阅该 trip 的状态流（D5）：终态 GENERATED 时停订并拉取全量方案内联呈现，
@@ -266,7 +263,6 @@ function ConversationThread({
         setParseError(null);
         setActiveGeneration({ tripId: trip.id, token: runTokenRef.current });
         sessionStorage.removeItem(PENDING_CONVERSATION_KEY);
-        refresh();
         return { id: trip.id };
       } catch (err) {
         setParseError(err instanceof ApiError ? err.message : '生成失败，请重试');
@@ -275,7 +271,7 @@ function ConversationThread({
         setSubmitting(false);
       }
     },
-    [refresh],
+    [],
   );
 
   const adapter = useMemo(
