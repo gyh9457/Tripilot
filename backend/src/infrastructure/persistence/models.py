@@ -33,9 +33,9 @@ class TripModel(SQLModel, table=True):
     budget_level: str = "medium"
     pace: str = "moderate"
     accommodation_type: str | None = None
-    # 行程状态收敛为 planning/generated，见 trip-generation spec；
+    # 行程状态收敛为 PLANNING/GENERATED，见 trip-generation spec；
     # 应用层保证不出现其它值。无 DB CHECK 约束（设计决策 7）。
-    status: str = "planning"
+    status: str = "PLANNING"
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
     # 1:1 绑定会话，行程不能脱离会话独立存在。基线兼容历史 NULL。
