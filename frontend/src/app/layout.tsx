@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/lib/auth-context";
-import { ConversationsProvider } from "@/lib/conversations-context";
 import { AppShell } from "@/components/layout/app-shell";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -30,12 +29,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-screen bg-background font-sans antialiased">
         <AuthProvider>
-          <ConversationsProvider>
-            <TooltipProvider>
-              <AppShell>{children}</AppShell>
-              <Toaster />
-            </TooltipProvider>
-          </ConversationsProvider>
+          <TooltipProvider>
+            <AppShell>{children}</AppShell>
+            <Toaster />
+          </TooltipProvider>
         </AuthProvider>
       </body>
     </html>
