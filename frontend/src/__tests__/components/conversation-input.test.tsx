@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import type { ParsedRequirement } from '@/types';
 
 const push = vi.fn();
-const mockRefresh = vi.fn();
 
 const mockApi = vi.hoisted(() => ({
   parse: vi.fn(),
@@ -47,11 +46,6 @@ vi.mock('@/lib/api', () => ({
   streamTripStatus: mockApi.streamTripStatus,
 }));
 
-// 组件依赖全局会话上下文(侧边栏刷新),测试中以受控 mock 注入 refresh
-vi.mock('@/lib/conversations-context', () => ({
-  useConversations: () => ({ conversations: [], isLoading: false, refresh: mockRefresh }),
-}));
-
 import { ConversationInput } from '@/components/trips/conversation-input';
 
 const PLACEHOLDER = '描述你的旅行需求，例如：下周末带娃去上海玩两天';
@@ -84,7 +78,6 @@ async function submit(text: string) {
 describe('ConversationInput', () => {
   beforeEach(() => {
     push.mockReset();
-    mockRefresh.mockReset();
     mockApi.parse.mockReset();
     mockApi.createTrip.mockReset();
     mockApi.createConv.mockReset();
