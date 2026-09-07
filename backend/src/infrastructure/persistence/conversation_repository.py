@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -159,3 +159,15 @@ class SQLModelConversationRepository(ConversationRepository):
         self.session.add(_message_to_model(message))
         await self.session.commit()
         return message
+
+    async def delete_messages_by_type(
+        self, conversation_id: UUID, message_type: MessageType
+    ) -> None:
+        # conversation-native-ui D1：重跑前清除该会话旧的失败消息，避免成功后端气泡残留。
+        await self.session.execute(
+            delete(MessageModel).where(
+                MessageModel.conversation_id == conversation_id,
+                MessageModel.type == message_type.value,
+            )
+        )
+        await self.session.commit()
