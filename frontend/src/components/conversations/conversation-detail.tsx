@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import type { ConversationDetail as ConversationDetailData } from '@/types';
 import { Button } from '@/components/ui/button';
+import { GenerationFailureBubble } from '@/components/trips/generation-failure-bubble';
 
 // 只读回放(D3):自绘轻量消息列表,不复用 assistant-ui 的 Thread(其输入框无关闭开关,
 // 且 vendored 源码会被命令行工具覆盖)。此处只渲染历史,不提供任何输入能力,也不触发 LLM。
@@ -72,19 +73,25 @@ export function ConversationDetail({ id }: { id: string }) {
         <p className="text-sm text-muted-foreground">暂无消息</p>
       ) : (
         <div className="space-y-4">
-          {data.messages.map((m) => (
-            <div key={m.id} className={m.role === 'user' ? 'text-right' : 'text-left'}>
-              <div
-                className={
-                  m.role === 'user'
-                    ? 'inline-block max-w-[80%] rounded-2xl bg-primary px-4 py-2 text-primary-foreground'
-                    : 'inline-block max-w-[80%] rounded-2xl bg-muted px-4 py-2'
-                }
-              >
-                {m.content}
+          {data.messages.map((m) => {
+            // 失败消息采用专用气泡呈现（D4），其余用通用气泡。
+            if (m.type === 'GENERATION_FAILED') {
+              return <GenerationFailureBubble key={m.id} message={m} />;
+            }
+            return (
+              <div key={m.id} className={m.role === 'user' ? 'text-right' : 'text-left'}>
+                <div
+                  className={
+                    m.role === 'user'
+                      ? 'inline-block max-w-[80%] rounded-2xl bg-primary px-4 py-2 text-primary-foreground'
+                      : 'inline-block max-w-[80%] rounded-2xl bg-muted px-4 py-2'
+                  }
+                >
+                  {m.content}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
