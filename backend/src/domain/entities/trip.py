@@ -20,8 +20,9 @@ class TripStatus(Enum):
     # GENERATED：方案已落地，可编辑、可基于此重新规划。
     # 删除走 deleted_at 软删列；失败信息走 conversation 消息流（type=GENERATION_FAILED）；
     # 不存在已废弃的 draft/confirmed/archived/deleted/failed 终态。
-    PLANNING = "planning"
-    GENERATED = "generated"
+    # 值为大写字面量，与 API/DB 线上的 status 一致（前端类型与 trip-generation spec 均用大写）。
+    PLANNING = "PLANNING"
+    GENERATED = "GENERATED"
 
 
 @dataclass
