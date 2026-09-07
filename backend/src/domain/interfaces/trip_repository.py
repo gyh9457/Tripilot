@@ -12,6 +12,12 @@ class TripRepository(ABC):
     async def get_by_id(self, trip_id: UUID, user_id: UUID) -> Trip | None: ...
 
     @abstractmethod
+    async def get_by_conversation_id(
+        self, conversation_id: UUID, user_id: UUID
+    ) -> Trip | None:
+        """按所属会话查非软删行程；用于创建 upsert（conversation-native-ui D1）。"""
+
+    @abstractmethod
     async def list_by_user(self, user_id: UUID) -> list[Trip]: ...
 
     @abstractmethod

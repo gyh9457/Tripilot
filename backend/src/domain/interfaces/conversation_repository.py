@@ -25,3 +25,9 @@ class ConversationRepository(ABC):
         self, conversation_id: UUID, user_id: UUID, message: Message
     ) -> Message | None:
         """追加消息并持久化；非所有者或会话不存在返回 None（映射 404）。"""
+
+    @abstractmethod
+    async def delete_messages_by_type(
+        self, conversation_id: UUID, message_type: MessageType
+    ) -> None:
+        """删除某会话下指定 type 的全部消息；用于重跑前清除旧失败消息（conversation-native-ui D1）。"""

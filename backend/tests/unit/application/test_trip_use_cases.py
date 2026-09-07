@@ -63,6 +63,16 @@ class FakeTripRepository(TripRepository):
             raise TripNotFoundError("trip not found")
         t.deleted_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
+    async def get_by_conversation_id(self, conversation_id, user_id):
+        for (tid, uid), t in self._trips.items():
+            if (
+                t.conversation_id == conversation_id
+                and uid == user_id
+                and t.deleted_at is None
+            ):
+                return t
+        return None
+
 
 class FakeConversationRepository(ConversationRepository):
     def __init__(self):
@@ -98,6 +108,14 @@ class FakeConversationRepository(ConversationRepository):
     @property
     def messages(self) -> list[Message]:
         return list(self._msgs)
+
+    async def delete_messages_by_type(self, conversation_id, message_type):
+        # conversation-native-ui D1：重跑前清除旧失败消息。
+        self._msgs = [
+            m
+            for m in self._msgs
+            if not (m.conversation_id == conversation_id and m.type == message_type)
+        ]
 
 
 class FakePlanner(ItineraryPlanner):
@@ -176,7 +194,7 @@ async def test_create_trip_enqueues_and_returns_planning():
     conv_id = await _seed_conversation(conv_repo, user_id)
     uc = make_uc(repo, planner, conv_repo=conv_repo, queue=queue)
 
-    trip = await uc.create_trip(
+    trip, _ = await uc.create_trip(
         user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
     )
 
@@ -244,7 +262,7 @@ async def test_complete_generation_success_flips_to_generated():
     uc = make_uc(repo, FakePlanner(), conv_repo=conv_repo, events=events)
     user_id = uuid4()
     conv_id = await _seed_conversation(conv_repo, user_id)
-    trip = await uc.create_trip(
+    trip, _ = await uc.create_trip(
         user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
     )
 
@@ -265,7 +283,7 @@ async def test_complete_generation_failure_writes_message_keeps_planning():
     uc = make_uc(repo, FakePlanner(fail=True), conv_repo=conv_repo, events=events)
     user_id = uuid4()
     conv_id = await _seed_conversation(conv_repo, user_id)
-    trip = await uc.create_trip(
+    trip, _ = await uc.create_trip(
         user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
     )
 
@@ -294,7 +312,7 @@ async def test_complete_generation_skips_non_planning():
     uc = make_uc(repo, planner, conv_repo=conv_repo, events=events)
     user_id = uuid4()
     conv_id = await _seed_conversation(conv_repo, user_id)
-    trip = await uc.create_trip(
+    trip, _ = await uc.create_trip(
         user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
     )
     await uc.complete_generation(trip.id, user_id)  # 已完成 → generated
@@ -351,7 +369,7 @@ async def test_list_and_get_trip():
     uc = make_uc(repo, FakePlanner(), conv_repo=conv_repo)
     user_id = uuid4()
     conv_id = await _seed_conversation(conv_repo, user_id)
-    created = await uc.create_trip(
+    created, _ = await uc.create_trip(
         user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
     )
 
@@ -372,7 +390,7 @@ async def test_update_trip():
     uc = make_uc(repo, FakePlanner(), conv_repo=conv_repo)
     user_id = uuid4()
     conv_id = await _seed_conversation(conv_repo, user_id)
-    created = await uc.create_trip(
+    created, _ = await uc.create_trip(
         user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
     )
     created.status = TripStatus.GENERATED
@@ -388,7 +406,7 @@ async def test_delete_trip_soft_delete_hides_from_list():
     uc = make_uc(repo, FakePlanner(), conv_repo=conv_repo)
     user_id = uuid4()
     conv_id = await _seed_conversation(conv_repo, user_id)
-    created = await uc.create_trip(
+    created, _ = await uc.create_trip(
         user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
     )
 
@@ -400,3 +418,54 @@ async def test_delete_trip_soft_delete_hides_from_list():
     # 再删一次：已软删，not found
     with pytest.raises(TripNotFoundError):
         await uc.delete_trip(created.id, user_id)
+
+
+async def test_create_trip_upsert_existing_keeps_id_resets_and_requeues():
+    # conversation-native-ui D1：同会话已存在行程 → upsert（保留 id、重置 PLANNING、重入队）。
+    repo = FakeTripRepository()
+    conv_repo = FakeConversationRepository()
+    queue = FakeJobQueue()
+    uc = make_uc(repo, FakePlanner(), conv_repo=conv_repo, queue=queue)
+    user_id = uuid4()
+    conv_id = await _seed_conversation(conv_repo, user_id)
+
+    first, created_first = await uc.create_trip(
+        user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
+    )
+    assert created_first is True
+    first.status = TripStatus.GENERATED
+    await repo.update(first)
+
+    second, created_second = await uc.create_trip(
+        user_id,
+        Destination("大阪", "日本"),
+        make_range(),
+        make_prefs(),
+        conversation_id=conv_id,
+    )
+    assert created_second is False
+    assert second.id == first.id  # 原地保留
+    assert second.status == TripStatus.PLANNING  # 重置
+    assert second.destination.city == "大阪"  # 覆盖需求
+    assert queue.jobs == [(first.id, user_id), (first.id, user_id)]  # 重入队
+    saved = await repo.get_by_id(second.id, user_id)
+    assert saved is not None and saved.status == TripStatus.PLANNING
+
+
+async def test_create_trip_upsert_clears_old_failure_message():
+    # conversation-native-ui D1：重跑前清除该会话旧 GENERATION_FAILED 消息。
+    repo = FakeTripRepository()
+    conv_repo = FakeConversationRepository()
+    uc = make_uc(repo, FakePlanner(fail=True), conv_repo=conv_repo)
+    user_id = uuid4()
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    trip, _ = await uc.create_trip(
+        user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
+    )
+    await uc.complete_generation(trip.id, user_id)  # 写一条失败消息
+    assert any(m.type == MessageType.GENERATION_FAILED for m in conv_repo.messages)
+
+    await uc.create_trip(
+        user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
+    )
+    assert all(m.type != MessageType.GENERATION_FAILED for m in conv_repo.messages)
