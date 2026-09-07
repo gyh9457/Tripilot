@@ -35,7 +35,7 @@ async def test_full_trip_lifecycle(client):
         cookies=cookies,
     )
     assert trip.status_code == 201
-    assert trip.json()["status"] == "planning"
+    assert trip.json()["status"] == "PLANNING"
     assert trip.json()["destination"]["city"] == "东京"
 
     # 列表包含该行程
@@ -48,7 +48,7 @@ async def test_full_trip_lifecycle(client):
 
     # 详情显示 GENERATED 状态并填入 days
     detail = await client.get(f"/api/v1/trips/{trip.json()['id']}", cookies=cookies)
-    assert detail.json()["status"] == "generated"
+    assert detail.json()["status"] == "GENERATED"
     assert detail.json()["days"]  # fake planner 填了一条 day
 
     # 软删行程，后续 get 返 404

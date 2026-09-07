@@ -29,15 +29,15 @@ async def test_status_stream_forwards_transition():
     stream = _status_stream(trip_id, uuid4(), cast("TripUseCases", StubTrips(TripStatus.PLANNING)), redis)
 
     first = await anext(stream)
-    assert '"status": "planning"' in first
+    assert '"status": "PLANNING"' in first
 
     await redis.publish(
         f"trip:{trip_id}:status",
-        json.dumps({"trip_id": str(trip_id), "status": "generated"}),
+        json.dumps({"trip_id": str(trip_id), "status": "GENERATED"}),
     )
 
     second = await anext(stream)
-    assert '"status": "generated"' in second
+    assert '"status": "GENERATED"' in second
 
     with pytest.raises(StopAsyncIteration):
         await anext(stream)  # 终态后流关闭
@@ -48,7 +48,7 @@ async def test_status_stream_terminal_closes_immediately():
     stream = _status_stream(uuid4(), uuid4(), cast("TripUseCases", StubTrips(TripStatus.GENERATED)), redis)
 
     first = await anext(stream)
-    assert '"status": "generated"' in first
+    assert '"status": "GENERATED"' in first
 
     with pytest.raises(StopAsyncIteration):
-        await anext(stream)
+        await anext(stream)  # 首查即为终态，补发后关闭

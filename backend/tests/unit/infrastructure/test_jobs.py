@@ -52,6 +52,6 @@ async def test_status_publisher_publishes():
     assert fake.published == [
         (
             f"trip:{trip_id}:status",
-            json.dumps({"trip_id": str(trip_id), "status": "generated"}),
+            json.dumps({"trip_id": str(trip_id), "status": "GENERATED"}),
         )
     ]
