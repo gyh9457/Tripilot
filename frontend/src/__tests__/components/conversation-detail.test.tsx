@@ -68,4 +68,25 @@ describe('ConversationDetail (design D3: 只读回放)', () => {
     render(<ConversationDetail id="c-1" />);
     expect(await screen.findByText(/加载会话失败|会话不存在/)).toBeInTheDocument();
   });
+
+  it('renders GENERATION_FAILED messages via the dedicated failure bubble (design D4)', async () => {
+    mockGet.mockResolvedValue({
+      ...sample,
+      messages: [
+        ...sample.messages,
+        {
+          id: 'm-fail',
+          role: 'assistant',
+          content: '生成超时，请稍后重试',
+          type: 'GENERATION_FAILED',
+          created_at: '',
+        },
+      ],
+    });
+    render(<ConversationDetail id="c-1" />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalled());
+    expect(await screen.findByTestId('generation-failure-bubble')).toBeInTheDocument();
+    // 只读场景下不提供重试
+    expect(screen.queryByText('重试生成')).toBeNull();
+  });
 });
