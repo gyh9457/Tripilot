@@ -19,10 +19,9 @@ const renderCard = (overrides: Partial<Trip> = {}) =>
   render(<TripCard trip={{ ...baseTrip, ...overrides }} />);
 
 describe('TripCard', () => {
-  it('renders city and country', () => {
+  it('renders city as card title', () => {
     renderCard();
     expect(screen.getByText('东京')).toBeDefined();
-    expect(screen.getByText('日本')).toBeDefined();
   });
 
   it('renders status badge for GENERATED', () => {
@@ -35,10 +34,10 @@ describe('TripCard', () => {
     expect(screen.getByText('规划中')).toBeDefined();
   });
 
-  it('renders interest tags', () => {
+  // ui-trips-list D7：封面文字由「城市 · 首个兴趣」派生；画布无独立兴趣标签行，故不再断言多兴趣。
+  it('renders cover text derived from city and first interest', () => {
     renderCard();
-    expect(screen.getByText('美食')).toBeDefined();
-    expect(screen.getByText('历史')).toBeDefined();
+    expect(screen.getByText('东京 · 美食')).toBeDefined();
   });
 
   it('未完成行程卡片跳到续聊会话（不带 readonly）', () => {
