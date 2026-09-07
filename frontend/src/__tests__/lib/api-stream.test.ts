@@ -28,8 +28,8 @@ describe('streamTripStatus', () => {
 
   it('parses SSE frames, invokes onEvent per event, and sends credentials', async () => {
     const frames =
-      'event: status\ndata: {"trip_id":"1","status":"generating"}\n\n' +
-      'event: status\ndata: {"trip_id":"1","status":"draft"}\n\n';
+      'event: status\ndata: {"trip_id":"1","status":"PLANNING"}\n\n' +
+      'event: status\ndata: {"trip_id":"1","status":"GENERATED"}\n\n';
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -40,7 +40,7 @@ describe('streamTripStatus', () => {
     const statuses: string[] = [];
     await streamTripStatus('1', (event) => statuses.push(event.status));
 
-    expect(statuses).toEqual(['generating', 'draft']);
+    expect(statuses).toEqual(['PLANNING', 'GENERATED']);
     expect(mockFetch).toHaveBeenCalledWith(
       expect.stringContaining('/trips/1/stream'),
       expect.objectContaining({ credentials: 'include' }),
