@@ -95,8 +95,9 @@ describe('api client', () => {
             destination: { city: '上海', country: '中国' },
             date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
             preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
-            status: 'generating',
+            status: 'PLANNING',
             days: [],
+            conversation_id: 'c-1',
           }),
       });
 
@@ -111,6 +112,23 @@ describe('api client', () => {
       const [, init] = mockFetch.mock.calls[0];
       expect(init.credentials).toBe('include');
       expect(JSON.parse(init.body)).toMatchObject({ conversation_id: 'c-1' });
+    });
+
+    // conversation-native-ui D3：必填 conversation_id，缺失时前端发出前拦截（不产生网络请求）。
+    it('rejects without calling the backend when conversation_id is missing', async () => {
+      const { api } = await import('@/lib/api');
+
+      await expect(
+        api.trips.create({
+          destination: { city: '上海', country: '中国' },
+          date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
+          preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
+          conversation_id: '' as unknown as string, // 运行时缺失（如接线错误）
+        }),
+      ).rejects.toMatchObject({ name: 'ApiError', status: 400 });
+
+      // 拦截发生在发出前：不应产生任何网络请求
+      expect(mockFetch).not.toHaveBeenCalled();
     });
   });
 

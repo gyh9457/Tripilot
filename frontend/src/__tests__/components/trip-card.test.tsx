@@ -9,8 +9,10 @@ const mockTrip: Trip = {
   destination: { city: '东京', country: '日本' },
   date_range: { start_date: '2026-09-01', end_date: '2026-09-05' },
   preferences: { interests: ['美食', '历史'], budget_level: 'medium', pace: 'moderate' },
-  status: 'draft',
+  status: 'GENERATED',
   days: [],
+  conversation_id: 'conv-1',
+  deleted_at: null,
 };
 
 describe('TripCard', () => {
@@ -22,7 +24,7 @@ describe('TripCard', () => {
 
   it('renders status badge', () => {
     render(<TripCard trip={mockTrip} />);
-    expect(screen.getByText('草稿')).toBeDefined();
+    expect(screen.getByText('已生成')).toBeDefined();
   });
 
   it('renders interest tags', () => {

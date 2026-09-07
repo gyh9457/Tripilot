@@ -41,20 +41,29 @@ export interface Day {
   items: TripItem[];
 }
 
+// 行程状态：两态模型（conversation-native-ui D3），对齐后端 TripStatus 枚举。
+// PLANNING = 规划中/方案未就绪；GENERATED = 已生成/可消费。
+export type TripStatus = 'PLANNING' | 'GENERATED';
+
 export interface Trip {
   id: string;
   destination: Destination;
   date_range: DateRange;
   preferences: Preferences;
-  status: string;
+  status: TripStatus;
   days: Day[];
+  // 必填：行程必须归属会话（trip-status-2state）。
+  conversation_id: string;
+  // 软删时间戳透传（后端已过滤）；非空表示已软删。
+  deleted_at: string | null;
 }
 
 export interface CreateTripRequest {
   destination: Destination;
   date_range: DateRange;
   preferences: Preferences;
-  conversation_id?: string;
+  // 必填（trip-status-2state）：缺失时 api 层在发出前拦截。
+  conversation_id: string;
 }
 
 export interface ParsedRequirement {
@@ -75,7 +84,8 @@ export interface ParseRequirementRequest {
 }
 
 export interface UpdateTripRequest {
-  status?: string;
+  // conversation-native-ui D3：状态收敛为两态，不再接受任意字符串。
+  status?: TripStatus;
   days?: Day[];
 }
 
@@ -92,6 +102,9 @@ export interface ConversationMessage {
   role: 'user' | 'assistant';
   content: string;
   created_at: string;
+  // 语义类型（conversation-native-ui D4）：普通对话消息为 undefined/null，
+  // 生成失败消息为 'GENERATION_FAILED'。
+  type?: 'GENERATION_FAILED' | null;
 }
 
 export interface ConversationDetail {
