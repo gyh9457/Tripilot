@@ -57,7 +57,7 @@ export function TripList({ trips, loading, error, onRetry }: TripListProps) {
       <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-16">
         <Luggage className="mb-3 size-10 text-muted-foreground" />
         <p className="text-muted-foreground">还没有行程</p>
-        <Link href="/trips/new" className="mt-4">
+        <Link href="/" className="mt-4">
           <Button className="h-10 w-[208px] rounded-[10px] bg-[#2B6EBB] text-[14px] font-medium text-white hover:bg-[#2B6EBB]/90">
             ＋ 新建行程
           </Button>
