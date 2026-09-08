@@ -8,7 +8,6 @@ import { SettingsMenu } from '@/components/layout/settings-menu';
 
 // app-sidebar-ui 2.x：应用主导航侧边栏，对齐 Ardot 画布 13 份一致复制的结构。
 // 度量：容器 240 宽 / 满高 / 白底，水平内边距 16（内容宽 208）。
-const PRIMARY = '#2C6ECB';
 
 // app-sidebar-ui 2.5：选中态按当前视图判定，不照抄画布（画布 13 份复制固定高亮第一项，
 // 属复制时未逐页调整，页 1 是「我的行程」页却高亮「规划中」）。
@@ -36,8 +35,8 @@ export function AppSidebar() {
     <aside className="sticky top-0 flex h-screen w-[240px] shrink-0 flex-col bg-white px-4 py-6">
       {/* 2.2 品牌区：Logo 标记 28×28 r8 主色 + 产品名 Inter Bold 18，间距 12，距顶 24 */}
       <div className="flex items-center gap-3">
-        <div className="h-7 w-7 rounded-lg" style={{ backgroundColor: PRIMARY }} />
-        <span className="font-['Inter'] text-[18px] font-bold" style={{ color: PRIMARY }}>
+        <div className="h-7 w-7 rounded-lg bg-primary" />
+        <span className="font-sans text-[18px] font-bold text-primary">
           Tripilot
         </span>
       </div>
@@ -45,8 +44,7 @@ export function AppSidebar() {
       {/* 2.3 新建行程：208×40 r10 主色填充 + Medium 14 白字，距品牌区 20 */}
       <Link
         href="/"
-        className="mt-5 flex h-10 w-[208px] items-center justify-center rounded-[10px] font-['Noto_Sans_SC'] text-[14px] font-medium text-white"
-        style={{ backgroundColor: PRIMARY }}
+        className="mt-5 flex h-10 w-[208px] items-center justify-center rounded-btn bg-primary font-sans text-[14px] font-medium text-white"
       >
         ＋ 新建行程
       </Link>
@@ -60,10 +58,9 @@ export function AppSidebar() {
               key={item.key}
               href={item.href}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex h-[38px] w-[208px] items-center rounded-[8px] px-3 font-['Noto_Sans_SC'] text-[14px] font-normal ${
-                isActive ? 'bg-[#E8F0FB]' : ''
+              className={`flex h-[38px] w-[208px] items-center rounded-sm px-3 font-sans text-[14px] font-normal ${
+                isActive ? 'bg-primary-soft text-primary' : 'text-muted-foreground'
               }`}
-              style={{ color: isActive ? PRIMARY : '#8A8F95' }}
             >
               {item.label}
             </Link>
@@ -71,16 +68,15 @@ export function AppSidebar() {
         })}
       </nav>
 
-      {/* 2.6/2.7 底部用户区：头像 36×36 r18 + 首字 Bold 14 主色，用户名 Regular 14 #1B1E21，
+      {/* 2.6/2.7 底部用户区：头像 36×36 r18 + 首字 Bold 14 主色，用户名 Regular 14 文本主色，
           设置图标 28×28 右对齐，点击弹出下拉菜单（系统设置 / 退出登录） */}
       <div className="mt-auto flex items-center gap-3">
         <div
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E8F0FB] font-['Noto_Sans_SC'] text-[14px] font-bold"
-          style={{ color: PRIMARY }}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft font-sans text-[14px] font-bold text-primary"
         >
           {initial}
         </div>
-        <span className="truncate font-['Noto_Sans_SC'] text-[14px] font-normal text-[#1B1E21]">
+        <span className="truncate font-sans text-[14px] font-normal text-foreground">
           {displayName}
         </span>
         <SettingsMenu />

@@ -8,7 +8,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-inter), var(--font-noto-sc);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -36,15 +36,19 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-600: var(--primary-600);
+  --color-destructive-soft: var(--destructive-soft);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 13px;
+  --radius-xl: 16px;
+  --radius-2xl: 16px;
+  --radius-btn: 10px;
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   @keyframes collapsible-down {
@@ -66,38 +70,47 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --background: #F7F9FC;
+  --foreground: #1B1E21;
+  --card: #FFFFFF;
+  --card-foreground: #1B1E21;
+  --popover: #FFFFFF;
+  --popover-foreground: #1B1E21;
+  --primary: #2C6ECB;
+  --primary-foreground: #FFFFFF;
+  --primary-soft: #E8F0FB;
+  --primary-600: #1E4E8C;
+  --secondary: #EFF1F4;
+  --secondary-foreground: #1B1E21;
+  --muted: #EFF1F4;
+  --muted-foreground: #8A8F95;
+  --accent: #EFF1F4;
+  --accent-foreground: #1B1E21;
+  --destructive: #D64545;
+  --destructive-foreground: #FFFFFF;
+  --destructive-soft: #FBECEC;
+  --border: #E2E8F0;
+  --input: #E2E8F0;
+  --ring: #2C6ECB;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #1B1E21;
+  --sidebar-primary: #2C6ECB;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #EFF1F4;
+  --sidebar-accent-foreground: #1B1E21;
+  --sidebar-border: #E2E8F0;
+  --sidebar-ring: #2C6ECB;
+  /* 字体族（替代 next/font/google，规避 Next 16 Turbopack 编译期拉取字体的已知 bug）
+     实际字体由 layout.tsx 通过 <link> 引入 Google Fonts，浏览器运行时加载。 */
+  --font-inter: "Inter";
+  --font-noto-sc: "Noto Sans SC";
+  --font-geist-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .dark {

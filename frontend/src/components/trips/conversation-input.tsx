@@ -12,6 +12,8 @@ import { Thread } from '@/components/assistant-ui/elements/thread.aui';
 import { ConversationDetail } from '@/components/conversations/conversation-detail';
 import { DayTimeline } from '@/components/trips/day-timeline';
 import { FailureAwareAssistantMessage } from '@/components/trips/failure-aware-assistant-message';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
 import { api, streamTripStatus } from '@/lib/api';
 import {
   ApiError,
@@ -139,8 +141,12 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
     }
     if (history === null) {
       return (
-        <div className="flex items-center justify-center py-24">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-muted border-t-primary" />
+        <div className="py-24">
+          <div className="space-y-4">
+            <Skeleton className="h-16 w-3/4" />
+            <Skeleton className="ml-auto h-16 w-2/3" />
+            <Skeleton className="h-16 w-11/12" />
+          </div>
         </div>
       );
     }
@@ -179,6 +185,12 @@ function ConversationThread({
   const conversationIdRef = useRef<string | null>(conversationId ?? null);
   // 防止 React 18 StrictMode 下 effect 双调用导致重复建会话
   const didInitRef = useRef(false);
+  // T9（D7）：微调闭环入口聚焦会话输入框，复用既有规划编排（解析→确认→重新生成）。
+  const containerRef = useRef<HTMLDivElement>(null);
+  const focusComposer = useCallback(() => {
+    const el = containerRef.current?.querySelector('textarea');
+    if (el instanceof HTMLTextAreaElement) el.focus();
+  }, []);
 
   // 新建模式:挂载时复用空会话,不存在则创建并记入会话级存储(D2),随后刷新侧边栏。
   // 续聊模式:会话 id 已由路由锁定,无需也不得新建。
@@ -322,7 +334,22 @@ function ConversationThread({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      <div ref={containerRef} className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+        {conversationId && (
+          <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+            <span className="text-muted-foreground">想调整行程？</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-btn"
+              onClick={focusComposer}
+            >
+              微调行程
+            </Button>
+            <span className="text-muted-foreground">描述你的修改，我会重新规划。</span>
+          </div>
+        )}
         <div className="h-[70vh] min-h-[420px]">
           <Thread
             components={{

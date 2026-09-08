@@ -29,7 +29,7 @@ export function TripList({ trips, loading, error, onRetry }: TripListProps) {
             <div className="space-y-2 p-4">
               <Skeleton className="h-4 w-2/3" />
               <Skeleton className="h-3 w-1/2" />
-              <Skeleton className="h-6 w-[72px] rounded-[13px]" />
+              <Skeleton className="h-6 w-[72px] rounded-lg" />
             </div>
           </div>
         ))}
@@ -43,7 +43,7 @@ export function TripList({ trips, loading, error, onRetry }: TripListProps) {
         <AlertCircle className="mb-3 size-10 text-destructive" />
         <p className="text-muted-foreground">加载失败，请重试</p>
         <Button
-          className="mt-4 h-10 rounded-[10px] bg-[#2B6EBB] text-[14px] font-medium text-white hover:bg-[#2B6EBB]/90"
+          className="mt-4 h-10 rounded-btn bg-primary text-[14px] font-medium text-white hover:bg-primary/90"
           onClick={onRetry}
         >
           重试
@@ -58,7 +58,7 @@ export function TripList({ trips, loading, error, onRetry }: TripListProps) {
         <Luggage className="mb-3 size-10 text-muted-foreground" />
         <p className="text-muted-foreground">还没有行程</p>
         <Link href="/" className="mt-4">
-          <Button className="h-10 w-[208px] rounded-[10px] bg-[#2B6EBB] text-[14px] font-medium text-white hover:bg-[#2B6EBB]/90">
+          <Button className="h-10 w-[208px] rounded-btn bg-primary text-[14px] font-medium text-white hover:bg-primary/90">
             ＋ 新建行程
           </Button>
         </Link>
