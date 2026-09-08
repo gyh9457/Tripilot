@@ -4,10 +4,14 @@ import { api } from '@/lib/api';
 import { ConversationDetail } from '@/components/conversations/conversation-detail';
 
 const mockGet = vi.fn();
+const mockTripGet = vi.fn();
 vi.mock('@/lib/api', () => ({
   api: {
     conversations: { get: (...args: unknown[]) => mockGet(...args) },
-    trips: { parse: vi.fn() },
+    trips: {
+      get: (...args: unknown[]) => mockTripGet(...args),
+      parse: vi.fn(),
+    },
   },
 }));
 
@@ -25,6 +29,7 @@ const sample = {
 
 beforeEach(() => {
   mockGet.mockReset();
+  mockTripGet.mockReset();
 });
 
 describe('ConversationDetail (design D3: 只读回放)', () => {
@@ -73,5 +78,41 @@ describe('ConversationDetail (design D3: 只读回放)', () => {
     expect(await screen.findByTestId('generation-failure-bubble')).toBeInTheDocument();
     // 只读场景下不提供重试
     expect(screen.queryByText('重试生成')).toBeNull();
+  });
+
+  it('renders the structured trip timeline (DayTimeline) when the conversation has an associated trip (T7/G1)', async () => {
+    mockGet.mockResolvedValue({ ...sample, trip_id: 't-1' });
+    mockTripGet.mockResolvedValue({
+      id: 't-1',
+      conversation_id: 'c-1',
+      destination: { city: '上海', country: '中国' },
+      date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
+      preferences: { interests: ['亲子'], budget_level: 'medium', pace: 'moderate' },
+      status: 'GENERATED',
+      days: [
+        {
+          id: 'd-1',
+          day_number: 1,
+          date: '2026-09-05',
+          items: [
+            {
+              id: 'i-1',
+              type: 'attraction',
+              name: '迪士尼乐园',
+              description: '',
+              location: null,
+              start_time: '09:00',
+              end_time: '18:00',
+              order: 1,
+            },
+          ],
+        },
+      ],
+      deleted_at: null,
+    });
+    render(<ConversationDetail id="c-1" />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('c-1'));
+    expect(await screen.findByText('行程方案')).toBeInTheDocument();
+    expect(await screen.findByText('迪士尼乐园')).toBeInTheDocument();
   });
 });
