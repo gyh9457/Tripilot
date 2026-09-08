@@ -14,16 +14,16 @@ describe('TripStatusTabs', () => {
   it('marks the active tab with selected styling', () => {
     render(<TripStatusTabs value="ALL" onChange={vi.fn()} />);
     const active = screen.getByText('全部');
-    expect(active.className).toContain('bg-[#E8F0FB]');
-    expect(active.className).toContain('text-[#2C6ECB]');
+    expect(active.className).toContain('bg-primary-soft');
+    expect(active.className).toContain('text-primary');
     expect(active.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('marks inactive tabs with muted styling', () => {
     render(<TripStatusTabs value="ALL" onChange={vi.fn()} />);
     const inactive = screen.getByText('规划中');
-    expect(inactive.className).toContain('bg-[#EFF1F4]');
-    expect(inactive.className).toContain('text-[#8A8F95]');
+    expect(inactive.className).toContain('bg-muted');
+    expect(inactive.className).toContain('text-muted-foreground');
     expect(inactive.getAttribute('aria-pressed')).toBe('false');
   });
 

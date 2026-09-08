@@ -1,8 +1,28 @@
 // frontend/src/__tests__/components/trip-card.test.tsx
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TripCard } from '@/components/trips/trip-card';
 import { Trip } from '@/types';
+
+const mockDelete = vi.fn();
+const mockPush = vi.fn();
+const mockRefresh = vi.fn();
+
+vi.mock('@/lib/api', () => ({
+  api: {
+    trips: {
+      delete: (...args: unknown[]) => mockDelete(...args),
+      get: vi.fn(),
+      list: vi.fn(),
+      create: vi.fn(),
+    },
+    conversations: { get: vi.fn(), create: vi.fn() },
+  },
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
+}));
 
 const baseTrip: Trip = {
   id: 'trip-1',
@@ -17,6 +37,12 @@ const baseTrip: Trip = {
 
 const renderCard = (overrides: Partial<Trip> = {}) =>
   render(<TripCard trip={{ ...baseTrip, ...overrides }} />);
+
+beforeEach(() => {
+  mockDelete.mockReset();
+  mockPush.mockReset();
+  mockRefresh.mockReset();
+});
 
 describe('TripCard', () => {
   it('renders city as card title', () => {
@@ -50,5 +76,19 @@ describe('TripCard', () => {
     renderCard({ id: 'trip-1', conversation_id: 'conv-B', status: 'GENERATED' });
     const link = screen.getByRole('link');
     expect(link.getAttribute('href')).toBe('/conversations/conv-B?readonly=1');
+  });
+
+  // T8（D6/G5）：卡片挂载删除入口，点击经软删并跳回 /trips。
+  it('shows a delete entry that triggers soft-delete via api.trips.delete', async () => {
+    renderCard();
+    // 卡片出现删除入口（不进详情页，落点即卡片）
+    const deleteTrigger = screen.getByText('删除');
+    expect(deleteTrigger).toBeInTheDocument();
+    // 打开确认弹窗
+    fireEvent.click(deleteTrigger);
+    const confirm = await screen.findByText('确认删除');
+    fireEvent.click(confirm);
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith('trip-1'));
+    expect(mockPush).toHaveBeenCalledWith('/trips');
   });
 });
