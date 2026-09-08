@@ -43,7 +43,7 @@ export function LoginForm() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader className="text-center">
-        <CardTitle className="text-2xl">登录 Tripilot</CardTitle>
+        <CardTitle className="text-[18px] font-semibold">登录 Tripilot</CardTitle>
         <CardDescription>AI 旅行行程规划助手</CardDescription>
       </CardHeader>
       <CardContent>

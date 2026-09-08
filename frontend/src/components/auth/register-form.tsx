@@ -48,7 +48,7 @@ export function RegisterForm() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader className="text-center">
-        <CardTitle className="text-2xl">注册 Tripilot</CardTitle>
+        <CardTitle className="text-[18px] font-semibold">注册 Tripilot</CardTitle>
         <CardDescription>创建账号，开始规划你的旅行</CardDescription>
       </CardHeader>
       <CardContent>

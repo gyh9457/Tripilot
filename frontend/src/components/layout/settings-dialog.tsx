@@ -29,7 +29,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
         </DialogHeader>
 
         {/* 占位内容区：352×140 圆角 8，文案「设置项待定（后续补充）」 */}
-        <div className="flex h-[140px] w-full items-center justify-center rounded-lg bg-[#EFF1F4] text-sm text-[#8A8F95]">
+        <div className="flex h-[140px] w-full items-center justify-center rounded-lg bg-muted text-sm text-muted-foreground">
           设置项待定（后续补充）
         </div>
 

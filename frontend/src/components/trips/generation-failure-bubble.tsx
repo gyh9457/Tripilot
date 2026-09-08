@@ -3,8 +3,8 @@
 import { ConversationMessage } from '@/types';
 
 // 语义色（conversation-native-ui D4）：浅红底 + 错误红字，沿用画布错误态令牌。
-const FAILURE_BG = '#FBECEC';
-const FAILURE_TEXT = '#D64545';
+const FAILURE_BG = 'var(--destructive-soft)';
+const FAILURE_TEXT = 'var(--destructive)';
 
 /**
  * 生成失败的对话式呈现（D4）：沿用对话骨架渲染为助手气泡，不弹独立错误卡。

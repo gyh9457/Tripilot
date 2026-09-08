@@ -31,7 +31,7 @@ export function SettingsMenu() {
             <button
               type="button"
               aria-label="设置"
-              className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center text-[#8A8F95]"
+              className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center text-muted-foreground"
             />
           }
         >

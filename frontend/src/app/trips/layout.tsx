@@ -11,7 +11,7 @@ export default function TripsLayout({ children }: { children: React.ReactNode })
       {/* app-sidebar-ui 1.3：页面通过 useSearchParams 读取筛选参数，需 Suspense 边界 */}
       <Suspense fallback={null}>
         {/* ui-trips-list D6：内容区 1136 = 两列 552 + 列间距 32（画布内容区 1200、内边距 32） */}
-        <main className="mx-auto max-w-[1200px] bg-[#F7F9FC] px-8 py-6">{children}</main>
+        <main className="mx-auto max-w-[1200px] bg-background px-8 py-8">{children}</main>
       </Suspense>
     </AuthGuard>
   );

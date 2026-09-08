@@ -62,7 +62,7 @@ export default function TripsPage() {
     <div>
       {/* ui-trips-list D4：标题对齐画布 3:103（18 / SemiBold / #1B1E21）；
           新建行程入口已从列表页移除，标题区不再呈现主按钮（入口移至侧边栏）。 */}
-      <h1 className="font-['Noto_Sans_SC'] text-[18px] font-semibold text-[#1B1E21]">
+      <h1 className="font-sans text-[18px] font-semibold text-foreground">
         我的行程
       </h1>
 

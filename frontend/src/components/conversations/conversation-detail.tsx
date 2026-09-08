@@ -3,8 +3,10 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import type { ConversationDetail as ConversationDetailData } from '@/types';
+import type { ConversationDetail as ConversationDetailData, Trip } from '@/types';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DayTimeline } from '@/components/trips/day-timeline';
 import { GenerationFailureBubble } from '@/components/trips/generation-failure-bubble';
 
 // 只读回放(D3):自绘轻量消息列表,不复用 assistant-ui 的 Thread(其输入框无关闭开关,
@@ -13,13 +15,32 @@ export function ConversationDetail({ id }: { id: string }) {
   const [data, setData] = useState<ConversationDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [trip, setTrip] = useState<Trip | null>(null);
+  const [tripLoading, setTripLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     api.conversations
       .get(id)
       .then((d) => {
-        if (!cancelled) setData(d);
+        if (cancelled) return;
+        setData(d);
+        // 只读视图补行程时间线（G1/D5）：会话详情已携带关联 trip_id，
+        // 二次拉取结构化 days/items 在消息区下方只读渲染。
+        if (d.trip_id) {
+          setTripLoading(true);
+          api.trips
+            .get(d.trip_id)
+            .then((t) => {
+              if (!cancelled) setTrip(t);
+            })
+            .catch(() => {
+              // 时间线加载失败不阻断消息回放，仅不展示时间线。
+            })
+            .finally(() => {
+              if (!cancelled) setTripLoading(false);
+            });
+        }
       })
       .catch(() => {
         if (!cancelled) setError('加载会话失败');
@@ -34,8 +55,13 @@ export function ConversationDetail({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-24">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-muted border-t-primary" />
+      <div className="py-24">
+        <Skeleton className="mb-6 h-5 w-40" />
+        <div className="space-y-4">
+          <Skeleton className="h-16 w-3/4" />
+          <Skeleton className="ml-auto h-16 w-2/3" />
+          <Skeleton className="h-16 w-11/12" />
+        </div>
       </div>
     );
   }
@@ -67,7 +93,7 @@ export function ConversationDetail({ id }: { id: string }) {
         ← 新对话
       </Link>
 
-      <h1 className="mb-6 text-xl font-semibold">{title}</h1>
+      <h1 className="mb-6 text-[18px] font-semibold">{title}</h1>
 
       {data.messages.length === 0 ? (
         <p className="text-sm text-muted-foreground">暂无消息</p>
@@ -92,6 +118,25 @@ export function ConversationDetail({ id }: { id: string }) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {tripLoading && (
+        <div className="mt-8 space-y-4">
+          <Skeleton className="h-6 w-32" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      )}
+
+      {trip && trip.days.length > 0 && (
+        <div className="mt-8">
+          <h2 className="mb-4 text-[18px] font-semibold">行程方案</h2>
+          <div className="space-y-6">
+            {trip.days.map((day) => (
+              <DayTimeline key={day.id} day={day} />
+            ))}
+          </div>
         </div>
       )}
 

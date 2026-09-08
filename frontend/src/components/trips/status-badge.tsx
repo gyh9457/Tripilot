@@ -11,7 +11,7 @@ const statusConfig: Record<TripStatus, { label: string }> = {
 export function StatusBadge({ status }: { status: TripStatus }) {
   const config = statusConfig[status] ?? { label: status };
   return (
-    <Badge className="h-[26px] w-[72px] justify-center rounded-[13px] bg-[#E8F0FB] px-0 py-0 text-[12px] font-medium text-[#2C6ECB]">
+    <Badge className="h-[26px] w-[72px] justify-center rounded-lg bg-primary-soft px-0 py-0 text-[12px] font-medium text-primary">
       {config.label}
     </Badge>
   );

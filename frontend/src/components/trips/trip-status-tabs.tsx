@@ -29,10 +29,10 @@ export function TripStatusTabs({
             type="button"
             onClick={() => onChange(tab.value)}
             aria-pressed={active}
-            className={`flex ${tab.width} h-[26px] items-center justify-center rounded-[13px] font-['Noto_Sans_SC'] text-[13px] ${
+            className={`flex ${tab.width} h-[26px] items-center justify-center rounded-[13px] font-sans text-[13px] ${
               active
-                ? 'bg-[#E8F0FB] font-medium text-[#2C6ECB]'
-                : 'bg-[#EFF1F4] font-normal text-[#8A8F95]'
+                ? 'bg-primary-soft font-medium text-primary'
+                : 'bg-muted font-normal text-muted-foreground'
             }`}
           >
             {tab.label}

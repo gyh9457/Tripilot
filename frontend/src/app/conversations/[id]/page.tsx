@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { AuthGuard } from '@/components/layout/auth-guard';
 import { ConversationInput } from '@/components/trips/conversation-input';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * 薄包装（D2 合一）：与 `/` 共用同一对话组件，由路由参数锁定会话。
@@ -23,8 +24,12 @@ export default function ConversationPage() {
       {/* useSearchParams 需 Suspense 边界，否则静态预渲染阶段会报错 */}
       <Suspense
         fallback={
-          <div className="flex items-center justify-center py-24">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-muted border-t-primary" />
+          <div className="py-24">
+            <div className="space-y-4">
+              <Skeleton className="h-16 w-3/4" />
+              <Skeleton className="ml-auto h-16 w-2/3" />
+              <Skeleton className="h-16 w-11/12" />
+            </div>
           </div>
         }
       >
