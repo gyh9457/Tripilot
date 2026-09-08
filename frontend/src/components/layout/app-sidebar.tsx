@@ -3,8 +3,8 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Settings } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { SettingsMenu } from '@/components/layout/settings-menu';
 
 // app-sidebar-ui 2.x：应用主导航侧边栏，对齐 Ardot 画布 13 份一致复制的结构。
 // 度量：容器 240 宽 / 满高 / 白底，水平内边距 16（内容宽 208）。
@@ -72,7 +72,7 @@ export function AppSidebar() {
       </nav>
 
       {/* 2.6/2.7 底部用户区：头像 36×36 r18 + 首字 Bold 14 主色，用户名 Regular 14 #1B1E21，
-          设置图标 28×28 右对齐，点击行为以空回调预留（不可用 disabled，会变灰不可点） */}
+          设置图标 28×28 右对齐，点击弹出下拉菜单（系统设置 / 退出登录） */}
       <div className="mt-auto flex items-center gap-3">
         <div
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E8F0FB] font-['Noto_Sans_SC'] text-[14px] font-bold"
@@ -83,14 +83,7 @@ export function AppSidebar() {
         <span className="truncate font-['Noto_Sans_SC'] text-[14px] font-normal text-[#1B1E21]">
           {displayName}
         </span>
-        <button
-          type="button"
-          aria-label="设置"
-          onClick={() => {}}
-          className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center text-[#8A8F95]"
-        >
-          <Settings className="h-6 w-6" />
-        </button>
+        <SettingsMenu />
       </div>
     </aside>
   );
