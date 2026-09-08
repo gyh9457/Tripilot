@@ -95,13 +95,6 @@ export function ConversationDetail({ id }: { id: string }) {
         </div>
       )}
 
-      {data.trip_id && (
-        <div className="mt-6">
-          <Link href={`/trips/${data.trip_id}`}>
-            <Button>查看行程</Button>
-          </Link>
-        </div>
-      )}
     </div>
   );
 }

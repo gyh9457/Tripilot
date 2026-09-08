@@ -9,7 +9,6 @@ import {
   ParseRequirementRequest,
   Trip,
   TripStatus,
-  UpdateTripRequest,
   User,
 } from '@/types';
 
@@ -130,11 +129,6 @@ export const api = {
     parse: (data: ParseRequirementRequest) =>
       request<ParsedRequirement>('/trips/parse', {
         method: 'POST',
-        body: JSON.stringify(data),
-      }),
-    update: (id: string, data: UpdateTripRequest) =>
-      request<Trip>(`/trips/${id}`, {
-        method: 'PATCH',
         body: JSON.stringify(data),
       }),
     delete: (id: string) =>

@@ -83,12 +83,6 @@ export interface ParseRequirementRequest {
   history?: ParsedRequirement | null;
 }
 
-export interface UpdateTripRequest {
-  // conversation-native-ui D3：状态收敛为两态，不再接受任意字符串。
-  status?: TripStatus;
-  days?: Day[];
-}
-
 export interface ConversationSummary {
   id: string;
   user_id: string;
