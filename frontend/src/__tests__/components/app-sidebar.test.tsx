@@ -22,8 +22,9 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+const { logoutMock } = vi.hoisted(() => ({ logoutMock: vi.fn() }));
 vi.mock('@/lib/auth-context', () => ({
-  useAuth: () => ({ user: authUser, isLoading: false }),
+  useAuth: () => ({ user: authUser, isLoading: false, logout: logoutMock }),
 }));
 
 describe('AppSidebar', () => {
@@ -80,15 +81,15 @@ describe('AppSidebar', () => {
     expect(screen.getByText('fallback@x.com')).toBeInTheDocument();
   });
 
-  it('点击设置图标无可见变化且不导航', async () => {
+  it('点击设置图标弹出含系统设置与退出登录的菜单', async () => {
     const user = userEvent.setup();
     render(<AppSidebar />);
     const settings = screen.getByRole('button', { name: '设置' });
     // 设置图标不得是 disabled（禁用会变灰不可点，与「呈现设置图标」冲突）
     expect(settings).not.toBeDisabled();
     await user.click(settings);
-    // 点击后无导航、无报错，图标按钮仍存在
-    expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
+    expect(screen.getByText('系统设置')).toBeInTheDocument();
+    expect(screen.getByText('退出登录')).toBeInTheDocument();
   });
 
   it('不呈现会话列表项', () => {
