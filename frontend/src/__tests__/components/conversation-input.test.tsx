@@ -171,7 +171,7 @@ describe('ConversationInput', () => {
     // 终态到达后展示方案标题 + 回程链接,不再自动跳
     expect(await screen.findByText('行程方案已生成')).toBeInTheDocument();
     const backLink = screen.getByText('查看完整行程 →').closest('a');
-    expect(backLink).toHaveAttribute('href', '/trips/trip-xyz');
+    expect(backLink).toHaveAttribute('href', '/conversations/c-1?readonly=1');
     expect(push).not.toHaveBeenCalled();
   });
 

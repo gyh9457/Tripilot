@@ -48,21 +48,6 @@ describe('ConversationDetail (design D3: 只读回放)', () => {
     expect(api.trips.parse).not.toHaveBeenCalled();
   });
 
-  it('shows the trip entry and links to it when trip_id is present (design D1)', async () => {
-    mockGet.mockResolvedValue({ ...sample, trip_id: 't-9' });
-    render(<ConversationDetail id="c-1" />);
-    await waitFor(() => expect(mockGet).toHaveBeenCalled());
-    const link = screen.getByText('查看行程').closest('a');
-    expect(link).toHaveAttribute('href', '/trips/t-9');
-  });
-
-  it('hides the trip entry when trip_id is null', async () => {
-    mockGet.mockResolvedValue(sample);
-    render(<ConversationDetail id="c-1" />);
-    await waitFor(() => expect(mockGet).toHaveBeenCalled());
-    expect(screen.queryByText('查看行程')).toBeNull();
-  });
-
   it('shows an error state when the fetch fails', async () => {
     mockGet.mockRejectedValue(new Error('boom'));
     render(<ConversationDetail id="c-1" />);

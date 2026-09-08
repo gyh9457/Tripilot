@@ -365,7 +365,7 @@ function ConversationThread({
                   ))}
                 </div>
                 <Link
-                  href={`/trips/${generatedPlan.id}`}
+                  href={`/conversations/${generatedPlan.conversation_id}?readonly=1`}
                   className="text-sm text-primary hover:underline"
                 >
                   查看完整行程 →
