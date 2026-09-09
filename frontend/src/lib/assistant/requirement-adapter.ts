@@ -89,13 +89,9 @@ function summarizeRequirement(parsed: ParsedRequirement): string {
     parts.push(
       `预算 ${BUDGET_LABELS[parsed.preferences.budget_level] ?? parsed.preferences.budget_level}`,
     );
-  } else {
-    parts.push('预算 未指定（默认中等）');
   }
   if (parsed.travelers.length) {
     parts.push(`同行 ${parsed.travelers.join('、')}`);
-  } else {
-    parts.push('同行 未指定（默认 2 人）');
   }
   return parts.join('，');
 }
