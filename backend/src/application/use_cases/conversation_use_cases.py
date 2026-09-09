@@ -9,7 +9,7 @@ from src.domain.interfaces.trip_repository import TripRepository
 def _derive_title(content: str | None) -> str:
     """design D6：首条用户消息内容派生为侧边栏标题（截断在应用层，便于单测）。"""
     if not content:
-        return "新会话"
+        return "新对话"
     if len(content) > 30:
         return content[:30] + "…"
     return content

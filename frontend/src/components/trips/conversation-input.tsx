@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
@@ -10,26 +9,44 @@ import {
 } from '@assistant-ui/react';
 import { Thread } from '@/components/assistant-ui/elements/thread.aui';
 import { ConversationDetail } from '@/components/conversations/conversation-detail';
-import { DayTimeline } from '@/components/trips/day-timeline';
+import { ConversationHeader } from '@/components/trips/conversation-header';
+import { GenerationProgressCard } from '@/components/trips/generation-progress-card';
+import { PlanDaySection } from '@/components/trips/plan-day-section';
 import { FailureAwareAssistantMessage } from '@/components/trips/failure-aware-assistant-message';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Button } from '@/components/ui/button';
 import { api, streamTripStatus } from '@/lib/api';
 import {
   ApiError,
   ConversationMessage,
   CreateTripRequest,
+  Day,
   ParsedRequirement,
   Trip,
 } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
+import {
+  deriveConversationTitle,
+  deriveFlowState,
+  diffHighlightedItemIds,
+  tripDayCount,
+  type FlowState,
+} from '@/lib/assistant/flow-state';
 
-const SCENARIO_SUGGESTIONS = [
-  { text: '亲子出游', prompt: '带娃去上海玩两天，轻松一点，多去儿童友好景点' },
-  { text: '蜜月旅行', prompt: '和伴侣去三亚度蜜月，浪漫安静，预算充足' },
-  { text: '商务出差', prompt: '去北京出差三天，靠近国贸，高效紧凑' },
-  { text: '背包穷游', prompt: '一个人背包去成都玩一周，预算经济，吃遍小吃' },
+/** 空态目的地快捷入口（D4）：点击即以示例提示词直接发起对话，不填入输入框等待二次确认。 */
+const DESTINATION_SUGGESTIONS = [
+  { text: '东京', prompt: '去东京玩 5 天' },
+  { text: '京都', prompt: '去京都玩 4 天' },
+  { text: '大阪', prompt: '去大阪玩 3 天' },
+  { text: '北海道', prompt: '去北海道玩 6 天' },
 ];
+
+const COMPOSER_PLACEHOLDER: Record<FlowState, string> = {
+  empty: '说说你想去哪，比如「东京 5 天」',
+  clarifying: '说说你的想法，或让我继续优化…',
+  generating: '正在生成中，请稍候…',
+  failed: '说说你的想法，或让我继续优化…',
+  generated: '说说你的想法，或让我继续优化…',
+};
 
 const OFF_TOPIC_SOFT_GUIDE = '我专注旅行规划。如果你要出行，告诉我目的地和日期，我来帮你规划。';
 const OFF_TOPIC_BOUNDARY = '我是旅行规划助手，只处理与出行、行程相关的问题。需要我帮你规划一段行程吗？';
@@ -67,16 +84,22 @@ export function ConversationInput({ conversationId, readOnly = false }: Conversa
 function ConversationWelcome() {
   return (
     <div className="aui-thread-welcome-root mb-6 flex flex-col items-center px-4 text-center">
-      <h1 className="aui-thread-welcome-message-inner fade-in slide-in-from-bottom-1 animate-in fill-mode-both text-2xl font-medium tracking-tight duration-200">
-        告诉我你的旅行想法，我来帮你规划。
+      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary-soft text-2xl font-bold text-primary">
+        T
+      </div>
+      <h1 className="mt-6 text-[28px] font-bold leading-tight text-foreground">
+        今天想去哪儿？
       </h1>
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-        {SCENARIO_SUGGESTIONS.map((suggestion) => (
+      <p className="mt-2 text-[15px] text-muted-foreground">
+        告诉我目的地、天数、偏好，我来帮你规划行程
+      </p>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+        {DESTINATION_SUGGESTIONS.map((suggestion) => (
           <ThreadPrimitive.Suggestion
             key={suggestion.text}
             prompt={suggestion.prompt}
             send
-            className="aui-thread-welcome-suggestion rounded-full border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
+            className="aui-thread-welcome-suggestion inline-flex h-8 items-center rounded-2xl border border-border bg-secondary px-3 text-sm text-foreground transition-colors hover:border-primary hover:text-primary"
           >
             {suggestion.text}
           </ThreadPrimitive.Suggestion>
@@ -98,6 +121,10 @@ function toThreadMessages(messages: ConversationMessage[]): ThreadMessageLike[] 
   }));
 }
 
+function hasFailureMessage(messages: ConversationMessage[]): boolean {
+  return messages.some((m) => m.type === 'GENERATION_FAILED');
+}
+
 /** 当前订阅中的生成任务（D5）：id + 递增 token，token 变化用于重跑时重建订阅。 */
 interface ActiveGeneration {
   tripId: string;
@@ -106,12 +133,15 @@ interface ActiveGeneration {
 
 /**
  * 续聊模式需先取回历史再建 runtime（initialMessages 只在运行时创建时读取），
- * 故此处先 loading，加载完成后挂载会话组件。
+ * 故此处先 loading，加载完成后挂载会话组件。同时取回关联行程，
+ * 使重新进入会话也能按行程状态恢复呈现（D2/4.7）。
  */
 function ConversationSession({ conversationId }: { conversationId?: string }) {
   const [history, setHistory] = useState<ThreadMessageLike[] | null>(
     conversationId ? null : [],
   );
+  const [initialTrip, setInitialTrip] = useState<Trip | null>(null);
+  const [initialFailure, setInitialFailure] = useState(false);
   const [historyError, setHistoryError] = useState('');
 
   useEffect(() => {
@@ -120,8 +150,17 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
     setHistoryError('');
     api.conversations
       .get(conversationId)
-      .then((detail) => {
-        if (!cancelled) setHistory(toThreadMessages(detail.messages));
+      .then(async (detail) => {
+        if (cancelled) return;
+        setHistory(toThreadMessages(detail.messages));
+        setInitialFailure(hasFailureMessage(detail.messages));
+        if (!detail.trip_id) return;
+        try {
+          const trip = await api.trips.get(detail.trip_id);
+          if (!cancelled) setInitialTrip(trip);
+        } catch {
+          // 行程取回失败：退回澄清态，不阻断对话
+        }
       })
       .catch(() => {
         if (!cancelled) setHistoryError('加载会话失败');
@@ -158,6 +197,8 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
       key={conversationId ?? 'new'}
       conversationId={conversationId}
       initialMessages={history ?? []}
+      initialTrip={initialTrip}
+      initialFailure={initialFailure}
     />
   );
 }
@@ -165,9 +206,13 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
 function ConversationThread({
   conversationId,
   initialMessages,
+  initialTrip,
+  initialFailure,
 }: {
   conversationId?: string;
   initialMessages: ThreadMessageLike[];
+  initialTrip: Trip | null;
+  initialFailure: boolean;
 }) {
   const [parsed, setParsed] = useState<ParsedRequirement | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
@@ -175,7 +220,14 @@ function ConversationThread({
   const [submitting, setSubmitting] = useState(false);
   // 生成任务：创建或重试后置位，驱动状态流订阅（G1/D5）
   const [activeGeneration, setActiveGeneration] = useState<ActiveGeneration | null>(null);
-  const [generatedPlan, setGeneratedPlan] = useState<Trip | null>(null);
+  const [trip, setTrip] = useState<Trip | null>(initialTrip);
+  const [generatedPlan, setGeneratedPlan] = useState<Trip | null>(
+    initialTrip?.status === 'GENERATED' ? initialTrip : null,
+  );
+  const [hasFailure, setHasFailure] = useState(initialFailure);
+  const [hasMessages, setHasMessages] = useState(initialMessages.length > 0);
+  // 上一版方案快照（D6）：仅在本会话内触发生成时记录，用于微调回显的高亮比对。
+  const previousDaysRef = useRef<Day[] | null>(null);
   const runTokenRef = useRef(0);
   // 连续离题轮次,用 ref 以便适配器在同一次 run 内同步读取(状态更新在该 tick 不可见)
   const offTopicStreakRef = useRef(0);
@@ -185,12 +237,21 @@ function ConversationThread({
   const conversationIdRef = useRef<string | null>(conversationId ?? null);
   // 防止 React 18 StrictMode 下 effect 双调用导致重复建会话
   const didInitRef = useRef(false);
-  // T9（D7）：微调闭环入口聚焦会话输入框，复用既有规划编排（解析→确认→重新生成）。
-  const containerRef = useRef<HTMLDivElement>(null);
-  const focusComposer = useCallback(() => {
-    const el = containerRef.current?.querySelector('textarea');
-    if (el instanceof HTMLTextAreaElement) el.focus();
-  }, []);
+
+  const flowState = deriveFlowState({
+    hasMessages,
+    trip,
+    hasFailure,
+    generating: activeGeneration !== null,
+    hasPlan: generatedPlan !== null,
+  });
+
+  const highlightedIds = useMemo(
+    () => diffHighlightedItemIds(previousDaysRef.current, generatedPlan?.days ?? []),
+    [generatedPlan],
+  );
+  // 微调回显：存在上一版快照说明本轮是在已有方案上的修改
+  const isRefinement = previousDaysRef.current !== null;
 
   // 新建模式:挂载时复用空会话,不存在则创建并记入会话级存储(D2),随后刷新侧边栏。
   // 续聊模式:会话 id 已由路由锁定,无需也不得新建。
@@ -217,6 +278,31 @@ function ConversationThread({
   }, [conversationId]);
 
   /**
+   * 重新进入会话时按行程状态恢复呈现（D2/4.7）：
+   * 行程仍为 PLANNING 且尚无失败消息 → 续订状态流，不呈现空白。
+   */
+  useEffect(() => {
+    if (!initialTrip || initialTrip.status !== 'PLANNING' || initialFailure) return;
+    runTokenRef.current += 1;
+    setActiveGeneration({ tripId: initialTrip.id, token: runTokenRef.current });
+  }, [initialTrip, initialFailure]);
+
+  /** 回查会话是否已写入失败消息，用于订阅中断时退出生成态（D8）。 */
+  const refreshFailureState = useCallback(async () => {
+    const currentConversationId = conversationIdRef.current;
+    if (!currentConversationId) return;
+    try {
+      const detail = await api.conversations.get(currentConversationId);
+      if (hasFailureMessage(detail.messages)) {
+        setHasFailure(true);
+        setActiveGeneration(null);
+      }
+    } catch {
+      // 回查失败不阻断对话
+    }
+  }, []);
+
+  /**
    * 生成中订阅该 trip 的状态流（D5）：终态 GENERATED 时停订并拉取全量方案内联呈现，
    * 不跳转离开会话（G1）。组件卸载或重跑（token 变化）时清理订阅。
    */
@@ -233,12 +319,16 @@ function ConversationThread({
         controller.abort();
         api.trips
           .get(tripId)
-          .then((trip) => setGeneratedPlan(trip))
+          .then((nextTrip) => {
+            setTrip(nextTrip);
+            setGeneratedPlan(nextTrip);
+          })
           .catch(() => setParseError('行程已生成，但加载详情失败，请刷新重试。'));
       },
       controller.signal,
     ).catch(() => {
-      // 订阅失败/中断不阻断对话：详情链接仍可跳转
+      // 订阅失败/中断：回查会话，判断是否已写入失败消息并退出生成态
+      void refreshFailureState();
     });
 
     return () => {
@@ -268,14 +358,18 @@ function ConversationThread({
       };
       setSubmitting(true);
       try {
-        const trip = await api.trips.create(payload);
+        const created = await api.trips.create(payload);
         // 不跳离会话（G1）：进度与方案内联呈现。
         runTokenRef.current += 1;
+        // 记录上一版方案用于微调比对（D6）：首次生成时无上一版
+        previousDaysRef.current = generatedPlan?.days ?? null;
         setGeneratedPlan(null);
+        setHasFailure(false);
         setParseError(null);
-        setActiveGeneration({ tripId: trip.id, token: runTokenRef.current });
+        setTrip({ ...created, status: 'PLANNING' });
+        setActiveGeneration({ tripId: created.id, token: runTokenRef.current });
         sessionStorage.removeItem(PENDING_CONVERSATION_KEY);
-        return { id: trip.id };
+        return { id: created.id };
       } catch (err) {
         setParseError(err instanceof ApiError ? err.message : '生成失败，请重试');
         return null;
@@ -283,13 +377,14 @@ function ConversationThread({
         setSubmitting(false);
       }
     },
-    [],
+    [generatedPlan],
   );
 
   const adapter = useMemo(
     () =>
       createRequirementAdapter({
         onParsed: (next) => {
+          setHasMessages(true);
           setParseError(null);
           if (next.intent === 'off_topic') {
             offTopicStreakRef.current += 1;
@@ -304,6 +399,7 @@ function ConversationThread({
           setParsed(next);
         },
         onError: () => {
+          setHasMessages(true);
           offTopicStreakRef.current = 0;
           setOffTopicNotice(null);
           setParsed(null);
@@ -332,72 +428,84 @@ function ConversationThread({
 
   const runtime = useLocalRuntime(adapter, { initialMessages });
 
+  const title = deriveConversationTitle(trip);
+  const dayCount = generatedPlan ? tripDayCount(generatedPlan) : 0;
+
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <div ref={containerRef} className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-        {conversationId && (
-          <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-            <span className="text-muted-foreground">想调整行程？</span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="rounded-btn"
-              onClick={focusComposer}
-            >
-              微调行程
-            </Button>
-            <span className="text-muted-foreground">描述你的修改，我会重新规划。</span>
-          </div>
+      <div className="flex h-full min-h-0 flex-col">
+        {flowState !== 'empty' && (
+          <ConversationHeader
+            title={title}
+            state={flowState}
+            conversationId={conversationId ?? conversationIdRef.current}
+          />
         )}
-        <div className="h-[70vh] min-h-[420px]">
-          <Thread
-            components={{
-              Welcome: ConversationWelcome,
-              AssistantMessage: () => (
-                <FailureAwareAssistantMessage onRetry={retry} />
-              ),
-            }}
+
+        {/* 会话区可滚动，composer 由 Thread 内部固定在底部（D9） */}
+        <div className="relative min-h-0 flex-1">
+          <div className="h-full">
+            <Thread
+              components={{
+                Welcome: ConversationWelcome,
+                AssistantMessage: () => <FailureAwareAssistantMessage onRetry={retry} />,
+                composerPlaceholder: COMPOSER_PLACEHOLDER[flowState],
+                composerDisabled: flowState === 'generating',
+              }}
+            />
+          </div>
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-b from-transparent to-background"
           />
         </div>
 
         {parseError && (
-          <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+          <div className="mx-auto w-full max-w-2xl rounded-md border border-dashed p-4 text-sm text-muted-foreground">
             <p>{parseError}</p>
             <p className="mt-1">你可以修改上方的描述重新发送。</p>
           </div>
         )}
 
         {offTopicNotice && (
-          <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+          <div className="mx-auto w-full max-w-2xl rounded-md border border-dashed p-4 text-sm text-muted-foreground">
             <p>{offTopicNotice}</p>
             <p className="mt-1">你可以换种方式描述你的旅行想法。</p>
           </div>
         )}
 
         {/* 生成进度（页 4）/ 内联方案（页 5）：留在会话内，不跳离（G1/D5） */}
-        {activeGeneration && (
-          <div className="flex flex-col gap-3 rounded-lg border p-4">
-            {!generatedPlan ? (
-              <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-muted border-t-primary" />
-                正在生成你的行程，完成后会显示在这里…
-              </div>
-            ) : (
-              <>
-                <h3 className="font-medium">行程方案已生成</h3>
-                <div className="space-y-6">
-                  {generatedPlan.days.map((day) => (
-                    <DayTimeline key={day.id} day={day} />
-                  ))}
-                </div>
-                <Link
-                  href={`/conversations/${generatedPlan.conversation_id}?readonly=1`}
-                  className="text-sm text-primary hover:underline"
-                >
-                  查看完整行程 →
-                </Link>
-              </>
+        {flowState === 'generating' && (
+          <div className="mx-auto w-full max-w-2xl pb-6">
+            <GenerationProgressCard
+              destination={trip?.destination?.city}
+              dayCount={trip ? tripDayCount(trip) : undefined}
+            />
+          </div>
+        )}
+
+        {flowState === 'generated' && generatedPlan && (
+          <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 pb-6">
+            {isRefinement && (
+              <p className="text-center text-[13px] text-muted-foreground">
+                ··· 以上为之前的对话 ···
+              </p>
+            )}
+            <p className="text-[15px] font-medium text-foreground">
+              好的，{generatedPlan.destination.city}
+              {dayCount > 0 ? ` ${dayCount} 日` : ''}行程已经生成好了：
+            </p>
+            {generatedPlan.days.map((day) => (
+              <PlanDaySection
+                key={day.id}
+                day={day}
+                highlightIds={isRefinement ? highlightedIds : undefined}
+              />
+            ))}
+            {isRefinement && (
+              <p className="text-xs text-muted-foreground">
+                已按你的要求更新安排，新增与调整的条目已标注。
+              </p>
             )}
           </div>
         )}

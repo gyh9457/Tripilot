@@ -41,10 +41,28 @@ export function getMissingTokens(parsed: ParsedRequirement): string[] {
   return missing;
 }
 
-function missingLabel(token: string): string {
-  if (token === 'destination') return '目的地';
-  if (token === 'date_range') return '日期';
-  return token;
+/**
+ * 可选信息（人数 / 偏好 / 预算）的待补项。
+ * 必填齐全后仍可继续澄清，但用户可随时以自然语言确认并进入生成。
+ */
+const OPTIONAL_PROMPTS: Array<{ empty: (p: ParsedRequirement) => boolean; text: string }> = [
+  { empty: (p) => p.travelers.length === 0, text: '几个人一起？' },
+  { empty: (p) => p.preferences.interests.length === 0, text: '有没有特别喜欢的类型（美食 / 文化 / 自然）？' },
+  { empty: (p) => !p.preferences.budget_level, text: '预算大概多少？' },
+];
+
+function getOptionalMissing(parsed: ParsedRequirement): string[] {
+  return OPTIONAL_PROMPTS.filter((item) => item.empty(parsed)).map((item) => item.text);
+}
+
+const REQUIRED_PROMPTS: Record<string, string> = {
+  destination: '想去哪个城市？',
+  date_range: '打算什么时候出发、玩几天？',
+};
+
+/** 待补信息以编号条目呈现（画布页 3 / D3）：Markdown 有序列表，非表单控件。 */
+function buildNumberedPrompt(questions: string[]): string {
+  return questions.map((text, index) => `${index + 1}. ${text}`).join('\n');
 }
 
 const BUDGET_LABELS: Record<string, string> = {
@@ -71,9 +89,13 @@ function summarizeRequirement(parsed: ParsedRequirement): string {
     parts.push(
       `预算 ${BUDGET_LABELS[parsed.preferences.budget_level] ?? parsed.preferences.budget_level}`,
     );
+  } else {
+    parts.push('预算 未指定（默认中等）');
   }
   if (parsed.travelers.length) {
     parts.push(`同行 ${parsed.travelers.join('、')}`);
+  } else {
+    parts.push('同行 未指定（默认 2 人）');
   }
   return parts.join('，');
 }
@@ -91,8 +113,11 @@ function buildAssistantMessage(parsed: ParsedRequirement, offTopicStreak: number
     default: {
       const missing = getMissingTokens(parsed);
       if (missing.length > 0) {
-        const labels = missing.map(missingLabel).join('、');
-        return `还差这些信息：${labels}。你可以继续补充，比如「9月中旬出发」「玩5天」「2大1小」。`;
+        return buildNumberedPrompt(missing.map((token) => REQUIRED_PROMPTS[token] ?? ''));
+      }
+      const optional = getOptionalMissing(parsed);
+      if (optional.length > 0) {
+        return `${buildNumberedPrompt(optional)}\n\n也可以直接回我「生成」，我按常规安排。`;
       }
       return `帮你确认一下：${summarizeRequirement(parsed)}。没问题就回我「可以」或「生成」，要改也直接说。`;
     }
@@ -150,7 +175,9 @@ export function createRequirementAdapter(
         ) {
           const trip = await handlers.onConfirmRequested(parsed);
           if (trip) {
-            const reply = '行程已生成，摘要在下方，点开可查看完整行程。';
+            // 生成在后台进行，进度与方案由会话内联呈现（conversation-flow-ui）：
+            // 此处只回一句「已收到、开始生成」，不声称已生成完毕。
+            const reply = '好的，已收到需求，正在为你生成行程…';
             yield { content: [{ type: 'text', text: reply }] };
             if (conversationId) {
               await appendMessage(conversationId, 'assistant', reply);
