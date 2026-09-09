@@ -1,14 +1,11 @@
 'use client';
 
-import { TripStatus } from '@/types';
-
 // ui-trips-list D5：状态筛选标签（画布 3:104–3:109）。
-// 「已收藏」因后端无收藏字段暂不实现，仅三标签。
-export type TripStatusFilter = 'ALL' | TripStatus;
+// 「已收藏」因后端无收藏字段暂不实现，仅两标签（全部 + 已生成）。
+export type TripStatusFilter = 'ALL' | 'GENERATED';
 
 const TABS: { value: TripStatusFilter; label: string; width: string }[] = [
   { value: 'ALL', label: '全部', width: 'w-[64px]' },
-  { value: 'PLANNING', label: '规划中', width: 'w-[80px]' },
   { value: 'GENERATED', label: '已生成', width: 'w-[80px]' },
 ];
 
