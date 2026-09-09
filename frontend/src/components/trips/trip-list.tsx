@@ -1,7 +1,6 @@
 'use client';
 
-import Link from 'next/link';
-import { AlertCircle, Luggage } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { Trip } from '@/types';
 import { TripCard } from '@/components/trips/trip-card';
 import { Button } from '@/components/ui/button';
@@ -55,13 +54,7 @@ export function TripList({ trips, loading, error, onRetry }: TripListProps) {
   if (trips.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-16">
-        <Luggage className="mb-3 size-10 text-muted-foreground" />
-        <p className="text-muted-foreground">还没有行程</p>
-        <Link href="/" className="mt-4">
-          <Button className="h-10 w-[208px] rounded-btn bg-primary text-[14px] font-medium text-white hover:bg-primary/90">
-            ＋ 新建行程
-          </Button>
-        </Link>
+        <p className="text-muted-foreground">还没有行程，从「规划中」开始规划</p>
       </div>
     );
   }

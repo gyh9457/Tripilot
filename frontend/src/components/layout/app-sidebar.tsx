@@ -14,8 +14,10 @@ import { SettingsMenu } from '@/components/layout/settings-menu';
 function useActiveNav(): 'planning' | 'trips' | null {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  if (pathname !== '/trips') return null;
-  return searchParams.get('filter') === 'PLANNING' ? 'planning' : 'trips';
+  if (pathname === '/') return 'planning';
+  if (pathname.startsWith('/conversations/') && searchParams.get('readonly') !== '1') return 'planning';
+  if (pathname === '/trips') return 'trips';
+  return null;
 }
 
 export function AppSidebar() {
@@ -27,7 +29,6 @@ export function AppSidebar() {
   const initial = displayName.charAt(0);
 
   const navItems = [
-    { key: 'planning', label: '规划中', href: '/trips?filter=PLANNING' },
     { key: 'trips', label: '我的行程', href: '/trips' },
   ] as const;
 
@@ -41,12 +42,14 @@ export function AppSidebar() {
         </span>
       </div>
 
-      {/* 2.3 新建行程：208×40 r10 主色填充 + Medium 14 白字，距品牌区 20 */}
+      {/* 2.3 规划中：复用原「＋ 新建行程」主色填充按钮样式，作为唯一规划入口（D1）；
+          占原 CTA 槽位、指向对话视图 /；不在 navItems 内，避免与「我的行程」重复 */}
       <Link
         href="/"
+        aria-current={active === 'planning' ? 'page' : undefined}
         className="mt-5 flex h-10 w-[208px] items-center justify-center rounded-btn bg-primary font-sans text-[14px] font-medium text-white"
       >
-        ＋ 新建行程
+        规划中
       </Link>
 
       {/* 2.4 导航区：每项 208×38 r8、间距 14（画布 y=140 / y=192），距按钮 28 */}

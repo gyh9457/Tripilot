@@ -10,10 +10,11 @@ import {
   type TripStatusFilter,
 } from '@/components/trips/trip-status-tabs';
 
-// app-sidebar-ui 1.1：筛选状态由地址栏驱动，仅认 PLANNING / GENERATED，
-// 缺省与无法识别的值一律回退 ALL，使侧边栏导航与分享链接可复现同一视图。
+// app-sidebar-ui 1.1：筛选状态由地址栏驱动，仅认 ALL / GENERATED，
+// 缺省与无法识别的值（含历史遗留的 PLANNING）一律回退 ALL，
+// 使侧边栏导航与分享链接可复现同一视图。
 function parseFilter(raw: string | null): TripStatusFilter {
-  return raw === 'PLANNING' || raw === 'GENERATED' ? raw : 'ALL';
+  return raw === 'GENERATED' ? raw : 'ALL';
 }
 
 export default function TripsPage() {
