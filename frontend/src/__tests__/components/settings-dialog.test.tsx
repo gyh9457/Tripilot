@@ -28,6 +28,7 @@ describe('SettingsDialog', () => {
     const onOpenChange = vi.fn();
     render(<SettingsDialog open onOpenChange={onOpenChange} />);
     await user.click(screen.getByRole('button', { name: '取消' }));
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    // 取消走 Base UI 的 DialogClose，回调为 (open, eventDetails) 两参
+    expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything());
   });
 });

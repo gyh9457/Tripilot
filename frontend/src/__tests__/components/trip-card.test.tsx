@@ -86,7 +86,8 @@ describe('TripCard', () => {
     expect(deleteTrigger).toBeInTheDocument();
     // 打开确认弹窗
     fireEvent.click(deleteTrigger);
-    const confirm = await screen.findByText('确认删除');
+    // 弹窗标题与确认按钮同名（均为「确认删除」），按 role 锁定按钮以避免歧义匹配
+    const confirm = await screen.findByRole('button', { name: '确认删除' });
     fireEvent.click(confirm);
     await waitFor(() => expect(mockDelete).toHaveBeenCalledWith('trip-1'));
     expect(mockPush).toHaveBeenCalledWith('/trips');
