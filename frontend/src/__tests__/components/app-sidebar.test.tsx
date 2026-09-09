@@ -39,40 +39,48 @@ describe('AppSidebar', () => {
     expect(screen.getByText('Tripilot')).toBeInTheDocument();
   });
 
-  it('新建行程按钮链接指向 /', () => {
+  it('顶部「规划中」按钮指向对话视图 / 且为主色填充', () => {
     render(<AppSidebar />);
-    const btn = screen.getByText('＋ 新建行程');
-    expect(btn.closest('a')).toHaveAttribute('href', '/');
+    expect(screen.queryByText('＋ 新建行程')).not.toBeInTheDocument();
+    const planning = screen.getByText('规划中').closest('a') as HTMLElement;
+    expect(planning).toHaveAttribute('href', '/');
+    expect(planning.className).toContain('bg-primary');
   });
 
-  it('导航区含「规划中」与「我的行程」两项', () => {
+  it('导航区仅含「我的行程」，规划中入口在顶部按钮', () => {
     render(<AppSidebar />);
-    expect(screen.getByText('规划中').closest('a')).toHaveAttribute('href', '/trips?filter=PLANNING');
     expect(screen.getByText('我的行程').closest('a')).toHaveAttribute('href', '/trips');
+    expect(screen.getByText('规划中').closest('a')).toHaveAttribute('href', '/');
   });
 
-  it('在 /trips?filter=PLANNING 时高亮「规划中」', () => {
+  it('遗留 ?filter=PLANNING 回退全部且不点亮规划中', () => {
     navPathname = '/trips';
     navSearch = 'filter=PLANNING';
-    render(<AppSidebar />);
-    expect(screen.getByText('规划中').closest('a')).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByText('我的行程').closest('a')).not.toHaveAttribute('aria-current');
-  });
-
-  it('在 /trips（无 filter）时高亮「我的行程」', () => {
-    navPathname = '/trips';
-    navSearch = '';
     render(<AppSidebar />);
     expect(screen.getByText('我的行程').closest('a')).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('规划中').closest('a')).not.toHaveAttribute('aria-current');
   });
 
-  it('不在 /trips 时两项均不高亮', () => {
+  it('在对话视图 / 时高亮规划中', () => {
     navPathname = '/';
     navSearch = '';
     render(<AppSidebar />);
-    expect(screen.getByText('规划中').closest('a')).not.toHaveAttribute('aria-current');
+    expect(screen.getByText('规划中').closest('a')).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('我的行程').closest('a')).not.toHaveAttribute('aria-current');
+  });
+
+  it('在对话详情页高亮规划中', () => {
+    navPathname = '/conversations/x';
+    navSearch = '';
+    render(<AppSidebar />);
+    expect(screen.getByText('规划中').closest('a')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('只读详情页不高亮规划中', () => {
+    navPathname = '/conversations/x';
+    navSearch = 'readonly=1';
+    render(<AppSidebar />);
+    expect(screen.getByText('规划中').closest('a')).not.toHaveAttribute('aria-current');
   });
 
   it('用户名缺失时回退邮箱', () => {

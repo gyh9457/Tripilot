@@ -36,11 +36,11 @@ describe('TripsPage filter sync', () => {
     mocks.list.mockResolvedValue([]);
   });
 
-  it('带参直接访问 ?filter=PLANNING 高亮「规划中」', async () => {
+  it('遗留 ?filter=PLANNING 回退全部', async () => {
     navSearch = 'filter=PLANNING';
     render(<TripsPage />);
-    expect(await screen.findByText('规划中')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('全部')).toHaveAttribute('aria-pressed', 'false');
+    expect(await screen.findByText('全部')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('规划中')).toBeNull();
   });
 
   it('刷新后保持：?filter=GENERATED 高亮「已生成」', async () => {

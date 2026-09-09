@@ -4,11 +4,11 @@ import { render, screen } from '@testing-library/react';
 import { TripStatusTabs } from '@/components/trips/trip-status-tabs';
 
 describe('TripStatusTabs', () => {
-  it('renders the three status tabs', () => {
+  it('renders the two status tabs', () => {
     render(<TripStatusTabs value="ALL" onChange={vi.fn()} />);
     expect(screen.getByText('全部')).toBeDefined();
-    expect(screen.getByText('规划中')).toBeDefined();
     expect(screen.getByText('已生成')).toBeDefined();
+    expect(screen.queryByText('规划中')).toBeNull();
   });
 
   it('marks the active tab with selected styling', () => {
@@ -21,7 +21,7 @@ describe('TripStatusTabs', () => {
 
   it('marks inactive tabs with muted styling', () => {
     render(<TripStatusTabs value="ALL" onChange={vi.fn()} />);
-    const inactive = screen.getByText('规划中');
+    const inactive = screen.getByText('已生成');
     expect(inactive.className).toContain('bg-muted');
     expect(inactive.className).toContain('text-muted-foreground');
     expect(inactive.getAttribute('aria-pressed')).toBe('false');
