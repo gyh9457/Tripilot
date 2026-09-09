@@ -18,7 +18,7 @@ class ConversationSummary(BaseModel):
     user_id: UUID
     created_at: datetime
     updated_at: datetime
-    title: str  # 由应用层派生（首条用户消息截断，无消息回退「新会话」）
+    title: str  # 由应用层派生（首条用户消息截断，无消息回退「新对话」）
 
     @classmethod
     def from_domain(cls, conv: Conversation, title: str) -> "ConversationSummary":
