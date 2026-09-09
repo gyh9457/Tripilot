@@ -104,7 +104,7 @@ async def test_list_conversations_derives_title(db_engine):
         user_id = await _make_user(session)
         uc = _uc(session)
 
-        # 空会话 → 回退「新会话」
+        # 空会话 → 回退「新对话」
         empty = await uc.create_conversation(user_id)
         # 超长首条用户消息 → 截断到 30 字符 + 「…」
         long_conv = await uc.create_conversation(user_id)
@@ -114,7 +114,7 @@ async def test_list_conversations_derives_title(db_engine):
         await uc.append_message(short_conv.id, user_id, MessageRole.USER, "北京三日游")
 
         convs = {c.id: title for c, title in await uc.list_conversations(user_id)}
-        assert convs[empty.id] == "新会话"
+        assert convs[empty.id] == "新对话"
         assert convs[long_conv.id] == "学" * 30 + "…"
         assert convs[short_conv.id] == "北京三日游"
 
