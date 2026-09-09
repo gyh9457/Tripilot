@@ -88,7 +88,8 @@ describe('AppSidebar', () => {
     // 设置图标不得是 disabled（禁用会变灰不可点，与「呈现设置图标」冲突）
     expect(settings).not.toBeDisabled();
     await user.click(settings);
-    expect(screen.getByText('系统设置')).toBeInTheDocument();
+    // Base UI 菜单经 portal 异步挂载，需等待而非同步查询
+    expect(await screen.findByText('系统设置')).toBeInTheDocument();
     expect(screen.getByText('退出登录')).toBeInTheDocument();
   });
 
