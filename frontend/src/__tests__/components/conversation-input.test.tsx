@@ -48,7 +48,7 @@ vi.mock('@/lib/api', () => ({
 
 import { ConversationInput } from '@/components/trips/conversation-input';
 
-const PLACEHOLDER = '描述你的旅行需求，例如：下周末带娃去上海玩两天';
+const PLACEHOLDER = '说说你想去哪，比如「东京 5 天」';
 
 function full(overrides: Partial<ParsedRequirement> = {}): ParsedRequirement {
   return {
@@ -107,7 +107,8 @@ describe('ConversationInput', () => {
   it('renders the conversation input as the default entry', () => {
     render(<ConversationInput />);
     expect(screen.getByPlaceholderText(PLACEHOLDER)).toBeInTheDocument();
-    expect(screen.getByText('告诉我你的旅行想法，我来帮你规划。')).toBeInTheDocument();
+    expect(screen.getByText('今天想去哪儿？')).toBeInTheDocument();
+    expect(screen.getByText(/告诉我目的地、天数、偏好/)).toBeInTheDocument();
   });
 
   it('triggers parse when a message is submitted', async () => {
@@ -132,7 +133,7 @@ describe('ConversationInput', () => {
       expect.anything(),
     );
     // 立刻呈现生成进度（D5：不再有"行程已生成 + 查看完整行程按钮"卡片）
-    expect(await screen.findByText(/正在生成你的行程/)).toBeInTheDocument();
+    expect(await screen.findByText(/正在为你规划/)).toBeInTheDocument();
   });
 
   it('状态流到达终态 GENERATED 后内联渲染方案与回程链接（spec）', async () => {
@@ -169,8 +170,8 @@ describe('ConversationInput', () => {
     onEvent!({ trip_id: 'trip-xyz', status: 'GENERATED' });
 
     // 终态到达后展示方案标题 + 回程链接,不再自动跳
-    expect(await screen.findByText('行程方案已生成')).toBeInTheDocument();
-    const backLink = screen.getByText('查看完整行程 →').closest('a');
+    expect(await screen.findByText(/上海 3 日行程已经生成好了/)).toBeInTheDocument();
+    const backLink = screen.getByText('查看行程 →').closest('a');
     expect(backLink).toHaveAttribute('href', '/conversations/c-1?readonly=1');
     expect(push).not.toHaveBeenCalled();
   });
@@ -198,11 +199,22 @@ describe('ConversationInput', () => {
     expect(mockApi.createConv).not.toHaveBeenCalled();
   });
 
-  it('readOnly 模式下不挂载 assistant-ui runtime（D6）', () => {
+  it('readOnly 模式下不挂载 assistant-ui runtime（D6）', async () => {
+    mockApi.getConv.mockResolvedValueOnce({
+      id: 'c-existing',
+      user_id: 'u-1',
+      created_at: '',
+      updated_at: '',
+      messages: [],
+    });
     render(<ConversationInput conversationId="c-existing" readOnly />);
-    // readOnly 走 ConversationDetail：没有 composer 输入框
-    expect(screen.queryByPlaceholderText(PLACEHOLDER)).toBeNull();
-    // 不应尝试拉历史 conversation
-    expect(mockApi.getConv).not.toHaveBeenCalled();
+    // readOnly 走 ConversationDetail：不挂载 assistant-ui 的 Thread/composer
+    await waitFor(() =>
+      expect(screen.queryByPlaceholderText(PLACEHOLDER)).toBeNull(),
+    );
+    // 只读视图通过会话详情接口拉取历史回放
+    expect(mockApi.getConv).toHaveBeenCalledWith('c-existing');
+    // 渲染历史回放（无 composer）
+    expect(await screen.findByText('对话回放')).toBeInTheDocument();
   });
 });

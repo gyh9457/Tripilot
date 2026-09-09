@@ -39,8 +39,8 @@ async def test_conversation_lifecycle(client):
     listed = await client.get("/api/v1/conversations", cookies=cookies)
     assert listed.status_code == 200
     assert [c["id"] for c in listed.json()] == [conv_id]
-    # 空会话的摘要标题回退为「新会话」（design D6）
-    assert listed.json()[0]["title"] == "新会话"
+    # 空会话的摘要标题回退为「新对话」（design D6）
+    assert listed.json()[0]["title"] == "新对话"
 
     m1 = await client.post(
         f"/api/v1/conversations/{conv_id}/messages",
