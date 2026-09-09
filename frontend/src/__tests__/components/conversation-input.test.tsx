@@ -156,7 +156,7 @@ describe('ConversationInput', () => {
       days: [
         {
           id: 'd-1',
-          day_index: 1,
+          day_number: 1,
           date: '2026-09-05',
           items: [],
         },

@@ -105,21 +105,39 @@ describe('requirement-adapter', () => {
     expect(yielded).toHaveLength(1);
   });
 
-  it('asks for the missing slots when the requirement is incomplete (multi-turn)', async () => {
+  it('asks for the missing slots as a numbered list when the requirement is incomplete (multi-turn)', async () => {
     parseMock.mockResolvedValueOnce(incomplete);
     const adapter = createRequirementAdapter({ onParsed: vi.fn(), onError: vi.fn() });
 
-    const yielded = await collect(adapter, userMessage('想去海边'));
+    const text = textOf(await collect(adapter, userMessage('想去海边')));
 
-    expect(textOf(yielded)).toContain('还差这些信息');
+    // conversation-flow-ui D3：待补信息以编号列表追问，不再是「还差这些信息」整段散文
+    expect(text).toContain('1. 想去哪个城市？');
+    expect(text).toContain('2. 打算什么时候出发、玩几天？');
+  });
+
+  it('keeps clarifying optional slots as a numbered list once required ones are filled', async () => {
+    parseMock.mockResolvedValueOnce(complete); // travelers / interests 仍为空
+    const adapter = createRequirementAdapter({ onParsed: vi.fn(), onError: vi.fn() });
+
+    const text = textOf(await collect(adapter, userMessage('下周末去上海')));
+
+    // 必填齐全后继续澄清可选项，但允许用户随时以「生成」跳过
+    expect(text).toContain('1. 几个人一起？');
+    expect(text).toContain('2. 有没有特别喜欢的类型（美食 / 文化 / 自然）？');
+    expect(text).toContain('也可以直接回我「生成」，我按常规安排。');
   });
 
   it('confirms a complete requirement with a natural-language summary', async () => {
-    parseMock.mockResolvedValueOnce(complete);
+    parseMock.mockResolvedValueOnce(
+      full({
+        travelers: ['2 人'],
+        preferences: { interests: ['美食'], budget_level: 'medium', pace: 'moderate' },
+      }),
+    );
     const adapter = createRequirementAdapter({ onParsed: vi.fn(), onError: vi.fn() });
 
-    const yielded = await collect(adapter, userMessage('下周末去上海'));
-    const text = textOf(yielded);
+    const text = textOf(await collect(adapter, userMessage('下周末去上海')));
 
     expect(text).toContain('帮你确认一下');
     expect(text).toContain('上海');
@@ -137,7 +155,10 @@ describe('requirement-adapter', () => {
     const yielded = await collect(adapter, userMessage('可以生成了'));
 
     expect(onConfirmRequested).toHaveBeenCalledWith(completeConfirm);
-    expect(textOf(yielded)).toContain('行程已生成');
+    // conversation-flow-ui：生成在后台进行，此处只回「已收到并开工」，
+    // 不得声称「已生成完毕」（方案由会话内联呈现，无独立完成卡片）。
+    expect(textOf(yielded)).toContain('已收到需求');
+    expect(textOf(yielded)).not.toContain('行程已生成');
   });
 
   it('does not trigger confirm when the requirement is still incomplete', async () => {
@@ -234,7 +255,10 @@ describe('requirement-adapter (design D7: 对话消息持久化)', () => {
     const adapter = createRequirementAdapter(handlers({ onConfirmRequested }));
     const yielded = await collect(adapter, userMessage('可以生成了'));
     expect(onConfirmRequested).toHaveBeenCalledWith(completeConfirm);
-    expect(textOf(yielded)).toContain('行程已生成');
+    // conversation-flow-ui：生成在后台进行，此处只回「已收到并开工」，
+    // 不得声称「已生成完毕」（方案由会话内联呈现，无独立完成卡片）。
+    expect(textOf(yielded)).toContain('已收到需求');
+    expect(textOf(yielded)).not.toContain('行程已生成');
     expect(appendMock).toHaveBeenNthCalledWith(1, 'c-1', 'user', '可以生成了');
     expect(appendMock).toHaveBeenNthCalledWith(2, 'c-1', 'assistant', textOf(yielded));
   });
