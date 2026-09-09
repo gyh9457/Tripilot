@@ -61,25 +61,6 @@ Trip generation runs in the background so users are not blocked waiting for the 
 - **WHEN** 已认证客户端请求不属于自己的行程状态流
 - **THEN** 系统返回 404,不泄露该行程的存在性
 
-### Requirement: 详情页实时状态呈现
-
-系统 SHALL 在行程详情页订阅状态流,对 `PLANNING` 状态的行程显示明确的生成中加载指示(而非空白或仅静态徽章),并在状态到达终态(`GENERATED`)后自动更新页面,无需用户手动刷新。生成失败**不通过 `status` 终态表达**,而由会话中的 `GENERATION_FAILED` 消息驱动失败呈现(前端变更承接)。
-
-#### Scenario: 生成中打开详情页显示加载态
-
-- **WHEN** 客户端打开 `status=PLANNING` 的行程详情页
-- **THEN** 系统显示生成中加载指示(如骨架屏或 spinner),而非空白或仅静态徽章
-
-#### Scenario: 收到终态后自动渲染行程
-
-- **WHEN** 状态流推送 `GENERATED`
-- **THEN** 系统自动将状态更新为对应终态,且 `GENERATED` 时自动渲染 days,不要求用户刷新
-
-#### Scenario: 生成失败呈现失败态
-
-- **WHEN** 行程处于 `PLANNING` 且其所属会话末条消息 `type` 为 `GENERATION_FAILED`
-- **THEN** 系统不将失败翻为 `status` 终态,失败信息由该消息承载;详情页据消息呈现失败态且 days 为空(前端变更承接)
-
 ### Requirement: 生成结果的结构化校验
 
 系统 SHALL 以单一来源的输出契约(Pydantic 模型 `TripPlan`)解析行程生成结果,该契约 SHALL 同时用于生成 prompt 中的 JSON Schema 与结果的解析校验;解析结果 SHALL 满足:`days` 为必填字段。
@@ -256,3 +237,24 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 - **WHEN** 用户点击 `status=GENERATED` 的行程卡片
 - **THEN** 前端跳转至该行程所属会话的只读视图（不提供输入与 AI 入口）
+
+### Requirement: 会话视图实时状态呈现
+
+系统 SHALL 在会话视图订阅行程状态流，对 `PLANNING` 状态的行程显示明确的生成中指示（而非空白或仅静态徽章），并在状态到达终态（`GENERATED`）后自动更新视图，无需用户手动刷新。生成失败**不通过 `status` 终态表达**，而由会话中的 `GENERATION_FAILED` 消息驱动失败呈现。
+
+本需求只约束订阅时机与状态判定；生成中的界面形态（阶段清单、进度条、可离开说明）由 `conversation-flow-ui` 的「生成进度呈现」定义，失败态的退出由 `conversation-flow-ui` 的「生成失败退出生成态」定义。
+
+#### Scenario: 生成中打开会话显示加载态
+
+- **WHEN** 客户端打开 `status=PLANNING` 行程所属的会话
+- **THEN** 系统显示生成中指示（如进度卡或 spinner），而非空白或仅静态徽章
+
+#### Scenario: 收到终态后自动渲染行程
+
+- **WHEN** 状态流推送 `GENERATED`
+- **THEN** 系统停止订阅并自动渲染 days，不要求用户刷新
+
+#### Scenario: 生成失败呈现失败态
+
+- **WHEN** 行程处于 `PLANNING` 且其所属会话存在 `type=GENERATION_FAILED` 的消息
+- **THEN** 系统不将失败翻为 `status` 终态，失败信息由该消息承载并据以呈现失败态
