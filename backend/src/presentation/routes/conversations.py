@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from src.application.use_cases.conversation_use_cases import ConversationUseCases
 from src.domain.entities.conversation import MessageRole, derive_title
@@ -12,6 +12,7 @@ from src.presentation.dependencies import (
 from src.presentation.schemas.conversations import (
     ConversationCreate,
     ConversationDetail,
+    ConversationRename,
     ConversationSummary,
     MessageCreate,
     MessageOut,
@@ -71,3 +72,29 @@ async def append_message(
         conversation_id, current_user.id, MessageRole(body.role), body.content
     )
     return MessageOut.from_domain(message)
+
+
+@router.patch("/{conversation_id}", response_model=ConversationSummary)
+async def rename_conversation(
+    conversation_id: UUID,
+    body: ConversationRename,
+    current_user: User = Depends(get_current_user),
+    conversations: ConversationUseCases = Depends(get_conversation_use_cases),
+) -> ConversationSummary:
+    # 重命名 = 显式标题覆盖（design D2）。返回最新会话摘要（标题已覆盖，无需派生）。
+    conv = await conversations.rename_conversation(
+        conversation_id, current_user.id, body.title
+    )
+    # 用已落库的覆盖值（str）；conv.title 字段声明为 str | None，类型上取 body.title 更准确。
+    return ConversationSummary.from_domain(conv, body.title)
+
+
+@router.delete("/{conversation_id}", status_code=204)
+async def delete_conversation(
+    conversation_id: UUID,
+    current_user: User = Depends(get_current_user),
+    conversations: ConversationUseCases = Depends(get_conversation_use_cases),
+) -> Response:
+    # 软删（design D3）；越权/不存在由 use case 抛 ConversationNotFoundError → 404。
+    await conversations.delete_conversation(conversation_id, current_user.id)
+    return Response(status_code=204)

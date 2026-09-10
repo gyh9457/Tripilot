@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, func
+from sqlalchemy import delete, func, update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -26,6 +26,7 @@ def _conversation_to_model(conv: Conversation) -> ConversationModel:
         user_id=conv.user_id,
         created_at=conv.created_at,
         updated_at=conv.updated_at,
+        title=conv.title,
     )
 
 
@@ -35,6 +36,7 @@ def _model_to_conversation(model: ConversationModel) -> Conversation:
         user_id=model.user_id,
         created_at=model.created_at,
         updated_at=model.updated_at,
+        title=model.title,
     )
 
 
@@ -103,6 +105,7 @@ class SQLModelConversationRepository(ConversationRepository):
                 ConversationModel.id == first_user_msg.c.conversation_id,  # type: ignore[arg-type]
             )
             .where(ConversationModel.user_id == user_id)
+            .where(ConversationModel.deleted_at.is_(None))  # type: ignore[attr-defined]  # 软删过滤
             # SQLModel 字段在类型层被标注为 Python 类型（datetime），
             # 但运行时是 SQLAlchemy Column，.desc()/.asc() 可用；属 SQLModel 已知类型误报。
             .order_by(ConversationModel.updated_at.desc())  # type: ignore[attr-defined]
@@ -144,6 +147,7 @@ class SQLModelConversationRepository(ConversationRepository):
             select(ConversationModel).where(
                 ConversationModel.id == conversation_id,
                 ConversationModel.user_id == user_id,
+                ConversationModel.deleted_at.is_(None),  # type: ignore[attr-defined]  # 软删不可读/不可追加
             )
         )
         conv_model = conv_result.scalar_one_or_none()
@@ -174,6 +178,7 @@ class SQLModelConversationRepository(ConversationRepository):
             select(ConversationModel).where(
                 ConversationModel.id == conversation_id,
                 ConversationModel.user_id == user_id,
+                ConversationModel.deleted_at.is_(None),  # type: ignore[attr-defined]  # 软删不可读/不可追加
             )
         )
         conv_model = conv_result.scalar_one_or_none()
@@ -185,6 +190,43 @@ class SQLModelConversationRepository(ConversationRepository):
         self.session.add(_message_to_model(message))
         await self.session.commit()
         return message
+
+    async def get_by_id(
+        self, conversation_id: UUID, user_id: UUID
+    ) -> Conversation | None:
+        # 重命名前校验归属与存在性；软删会话视为不存在（conversation-item-actions）。
+        result = await self.session.execute(
+            select(ConversationModel).where(
+                ConversationModel.id == conversation_id,
+                ConversationModel.user_id == user_id,
+                ConversationModel.deleted_at.is_(None),  # type: ignore[attr-defined]
+            )
+        )
+        model = result.scalar_one_or_none()
+        return _model_to_conversation(model) if model is not None else None
+
+    async def update(self, conversation: Conversation) -> None:
+        # 定向更新（当前仅 title）；不写 updated_at，保持列表排序稳定（design D3）。
+        await self.session.execute(
+            sa_update(ConversationModel)
+            .where(ConversationModel.id == conversation.id)  # type: ignore[arg-type]
+            .values(title=conversation.title)
+        )
+        await self.session.commit()
+
+    async def soft_delete(self, conversation_id: UUID, user_id: UUID) -> bool:
+        # 软删：仅对归属用户且未软删的会话置 deleted_at；影响 0 行即不存在/已删（映射 404）。
+        result = await self.session.execute(
+            sa_update(ConversationModel)
+            .where(
+                ConversationModel.id == conversation_id,  # type: ignore[arg-type]
+                ConversationModel.user_id == user_id,  # type: ignore[arg-type]
+                ConversationModel.deleted_at.is_(None),  # type: ignore[attr-defined]
+            )
+            .values(deleted_at=datetime.now(timezone.utc).replace(tzinfo=None))
+        )
+        await self.session.commit()
+        return result.rowcount > 0  # type: ignore[attr-defined]
 
     async def delete_messages_by_type(
         self, conversation_id: UUID, message_type: MessageType

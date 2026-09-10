@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import type { ConversationSummary } from '@/types';
 import { ConversationListItem } from './conversation-list-item';
@@ -38,6 +38,7 @@ export function ConversationList({ onCurrentEmptyChange }: ConversationListProps
     };
   }, []);
 
+  const router = useRouter();
   const currentId = pathname.startsWith('/conversations/')
     ? pathname.split('/')[2]
     : null;
@@ -51,6 +52,18 @@ export function ConversationList({ onCurrentEmptyChange }: ConversationListProps
   useEffect(() => {
     onCurrentEmptyChange?.(currentIsEmptyNew);
   }, [currentIsEmptyNew, onCurrentEmptyChange]);
+
+  // conversation-item-actions：本地即时反映重命名/删除，删除当前会话时跳离已删视图。
+  function handleRenamed(id: string, title: string) {
+    setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, title } : c)));
+  }
+
+  function handleDeleted(id: string) {
+    setConversations((prev) => prev.filter((c) => c.id !== id));
+    if (id === currentId) {
+      router.push('/');
+    }
+  }
 
   if (!loading && conversations.length === 0) {
     return (
@@ -72,6 +85,8 @@ export function ConversationList({ onCurrentEmptyChange }: ConversationListProps
           updatedAt={c.updated_at}
           selected={pathname === `/conversations/${c.id}`}
           hasTrip={deriveHasTrip(c)}
+          onRenamed={handleRenamed}
+          onDeleted={handleDeleted}
         />
       ))}
     </nav>
