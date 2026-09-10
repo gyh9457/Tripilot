@@ -81,6 +81,27 @@ export function ConversationInput({ conversationId, readOnly = false }: Conversa
   return <ConversationSession conversationId={conversationId} />;
 }
 
+/** 从初始消息中萃取首条用户消息文本，作为「有对话但未生成行程」时的会话标题（与侧边栏同源）。 */
+function firstUserMessageText(messages: ThreadMessageLike[]): string | undefined {
+  const msg = messages.find((m) => m.role === 'user');
+  const content = msg?.content;
+  if (!content) return undefined;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object' && 'text' in part) {
+          return (part as { text?: unknown }).text;
+        }
+        return '';
+      })
+      .filter((t): t is string => typeof t === 'string')
+      .join('');
+  }
+  return undefined;
+}
+
 function ConversationWelcome() {
   return (
     <div className="aui-thread-welcome-root mb-6 flex flex-col items-center px-4 text-center">
@@ -152,15 +173,21 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
       .get(conversationId)
       .then(async (detail) => {
         if (cancelled) return;
+        // 先取回关联行程再 setHistory：ConversationThread 以 initialTrip 作为
+        // useState 初值，若行程晚于挂载到达，trip/generatedPlan 会永久停在 null，
+        // 「查看行程」入口与行程方案都不会呈现。
+        let trip: Trip | null = null;
+        if (detail.trip_id) {
+          try {
+            trip = await api.trips.get(detail.trip_id);
+          } catch {
+            // 行程取回失败：退回澄清态，不阻断对话
+          }
+        }
+        if (cancelled) return;
         setHistory(toThreadMessages(detail.messages));
         setInitialFailure(hasFailureMessage(detail.messages));
-        if (!detail.trip_id) return;
-        try {
-          const trip = await api.trips.get(detail.trip_id);
-          if (!cancelled) setInitialTrip(trip);
-        } catch {
-          // 行程取回失败：退回澄清态，不阻断对话
-        }
+        setInitialTrip(trip);
       })
       .catch(() => {
         if (!cancelled) setHistoryError('加载会话失败');
@@ -428,7 +455,7 @@ function ConversationThread({
 
   const runtime = useLocalRuntime(adapter, { initialMessages });
 
-  const title = deriveConversationTitle(trip);
+  const title = deriveConversationTitle(trip, firstUserMessageText(initialMessages));
   const dayCount = generatedPlan ? tripDayCount(generatedPlan) : 0;
 
   return (
