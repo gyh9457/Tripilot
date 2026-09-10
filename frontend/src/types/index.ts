@@ -89,6 +89,11 @@ export interface ConversationSummary {
   created_at: string;
   updated_at: string;
   title: string;
+  // 关联行程标识；未关联为 null
+  trip_id?: string | null;
+  // 关联行程状态（PLANNING / GENERATED）；未关联为 null。
+  // 侧边栏「已生成行程」标记以此判定，仅 GENERATED 才标记。
+  trip_status?: string | null;
 }
 
 export interface ConversationMessage {
