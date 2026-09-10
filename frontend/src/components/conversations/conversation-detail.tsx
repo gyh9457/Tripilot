@@ -86,11 +86,13 @@ export function ConversationDetail({ id }: { id: string }) {
 
   return (
     <div>
+      {/* 只读回放由会话的「查看行程」进入，返回目标是该会话的续聊态（去掉 readonly），
+          而非根路径新建形态——后者会丢失当前会话上下文。 */}
       <Link
-        href="/"
+        href={`/conversations/${id}`}
         className="mb-4 inline-block text-sm text-muted-foreground hover:text-primary"
       >
-        ← 新对话
+        ← 返回会话
       </Link>
 
       <h1 className="mb-6 text-[18px] font-semibold">{title}</h1>
