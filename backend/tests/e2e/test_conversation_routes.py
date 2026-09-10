@@ -166,3 +166,68 @@ async def test_append_message_is_pure_record_no_llm(client):
     assert trips.json() == []
     detail = await client.get(f"/api/v1/conversations/{conv_id}", cookies=cookies)
     assert [m["content"] for m in detail.json()["messages"]] == ["任意消息"]
+
+
+async def test_rename_conversation_updates_title(client):
+    cookies = await _register_and_cookies(client)
+    conv = await client.post("/api/v1/conversations", json={}, cookies=cookies)
+    conv_id = conv.json()["id"]
+    await client.post(
+        f"/api/v1/conversations/{conv_id}/messages",
+        json={"role": "user", "content": "派生标题"},
+        cookies=cookies,
+    )
+
+    renamed = await client.patch(
+        f"/api/v1/conversations/{conv_id}",
+        json={"title": "我的定制标题"},
+        cookies=cookies,
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["title"] == "我的定制标题"
+
+    listed = await client.get("/api/v1/conversations", cookies=cookies)
+    assert listed.json()[0]["title"] == "我的定制标题"
+
+
+async def test_rename_conversation_blank_title_returns_422(client):
+    cookies = await _register_and_cookies(client)
+    conv = await client.post("/api/v1/conversations", json={}, cookies=cookies)
+    conv_id = conv.json()["id"]
+    resp = await client.patch(
+        f"/api/v1/conversations/{conv_id}",
+        json={"title": "   "},
+        cookies=cookies,
+    )
+    assert resp.status_code == 422
+
+
+async def test_rename_unknown_conversation_returns_404(client):
+    cookies = await _register_and_cookies(client)
+    resp = await client.patch(
+        f"/api/v1/conversations/{uuid4()}",
+        json={"title": "x"},
+        cookies=cookies,
+    )
+    assert resp.status_code == 404
+
+
+async def test_delete_conversation_removes_from_list(client):
+    cookies = await _register_and_cookies(client)
+    conv = await client.post("/api/v1/conversations", json={}, cookies=cookies)
+    conv_id = conv.json()["id"]
+
+    deleted = await client.delete(f"/api/v1/conversations/{conv_id}", cookies=cookies)
+    assert deleted.status_code == 204
+
+    listed = await client.get("/api/v1/conversations", cookies=cookies)
+    assert listed.json() == []
+
+    detail = await client.get(f"/api/v1/conversations/{conv_id}", cookies=cookies)
+    assert detail.status_code == 404
+
+
+async def test_delete_unknown_conversation_returns_404(client):
+    cookies = await _register_and_cookies(client)
+    resp = await client.delete(f"/api/v1/conversations/{uuid4()}", cookies=cookies)
+    assert resp.status_code == 404

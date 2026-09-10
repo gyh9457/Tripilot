@@ -117,6 +117,22 @@ class FakeConversationRepository(ConversationRepository):
             if not (m.conversation_id == conversation_id and m.type == message_type)
         ]
 
+    async def get_by_id(self, conversation_id, user_id):
+        # conversation-item-actions：fake 仅用于 trip use case 的会话归属校验，按需返回。
+        return self._convs.get((conversation_id, user_id))
+
+    async def update(self, conversation: Conversation) -> None:
+        key = (conversation.id, conversation.user_id)
+        if key in self._convs:
+            self._convs[key] = conversation
+
+    async def soft_delete(self, conversation_id, user_id) -> bool:
+        key = (conversation_id, user_id)
+        if key in self._convs:
+            del self._convs[key]
+            return True
+        return False
+
 
 class FakePlanner(ItineraryPlanner):
     """FakePlanner 不再设 status（status 由 use case 控制）；仅填 days 或抛异常。"""

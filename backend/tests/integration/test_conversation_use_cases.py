@@ -171,3 +171,54 @@ async def test_get_conversation_returns_trip_id(db_engine):
 
         _c, _msgs, trip_id = await uc.get_conversation(conv.id, user_id)
         assert trip_id == trip.id
+
+
+async def test_rename_conversation_overrides_title(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        uc = _uc(session)
+        conv = await uc.create_conversation(user_id)
+        await uc.append_message(conv.id, user_id, MessageRole.USER, "派生标题")
+
+        renamed = await uc.rename_conversation(conv.id, user_id, "我的东京之行")
+        assert renamed.title == "我的东京之行"
+
+        # 列表项标题应优先返回覆盖值而非派生
+        convs = {
+            item.conversation.id: item.title
+            for item in await uc.list_conversations(user_id)
+        }
+        assert convs[conv.id] == "我的东京之行"
+
+
+async def test_rename_conversation_unknown_raises(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        uc = _uc(session)
+        with pytest.raises(ConversationNotFoundError):
+            await uc.rename_conversation(uuid4(), user_id, "x")
+
+
+async def test_delete_conversation_soft_deletes(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        uc = _uc(session)
+        conv = await uc.create_conversation(user_id)
+
+        await uc.delete_conversation(conv.id, user_id)
+        # 软删后列表不再包含
+        assert await uc.list_conversations(user_id) == []
+        # 详情 404
+        with pytest.raises(ConversationNotFoundError):
+            await uc.get_conversation(conv.id, user_id)
+        # 重复删除同样 404
+        with pytest.raises(ConversationNotFoundError):
+            await uc.delete_conversation(conv.id, user_id)
+
+
+async def test_delete_conversation_unknown_raises(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        uc = _uc(session)
+        with pytest.raises(ConversationNotFoundError):
+            await uc.delete_conversation(uuid4(), user_id)
