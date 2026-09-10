@@ -87,6 +87,17 @@ describe('deriveConversationTitle', () => {
   it('无城市名回退「新对话」', () => {
     expect(deriveConversationTitle(makeTrip({ destination: { city: '', country: '' } }))).toBe('新对话');
   });
+  it('无行程但有首条消息时回退到消息文本', () => {
+    expect(deriveConversationTitle(null, '去东京玩 5 天')).toBe('去东京玩 5 天');
+  });
+  it('无行程、消息超长时截断到 30 字', () => {
+    expect(deriveConversationTitle(null, '一'.repeat(50))).toBe('一'.repeat(30) + '…');
+  });
+  it('有行程但无城市名时优先回退到消息文本', () => {
+    expect(deriveConversationTitle(makeTrip({ destination: { city: '', country: '' } }), '去东京玩 5 天')).toBe(
+      '去东京玩 5 天',
+    );
+  });
 });
 
 describe('diffHighlightedItemIds', () => {
