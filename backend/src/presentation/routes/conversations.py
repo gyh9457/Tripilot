@@ -2,11 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from src.application.use_cases.conversation_use_cases import (
-    ConversationUseCases,
-    _derive_title,
-)
-from src.domain.entities.conversation import MessageRole
+from src.application.use_cases.conversation_use_cases import ConversationUseCases
+from src.domain.entities.conversation import MessageRole, derive_title
 from src.domain.entities.user import User
 from src.presentation.dependencies import (
     get_conversation_use_cases,
@@ -30,7 +27,7 @@ async def create_conversation(
     conversations: ConversationUseCases = Depends(get_conversation_use_cases),
 ) -> ConversationSummary:
     conv = await conversations.create_conversation(current_user.id, trip_id=body.trip_id)
-    return ConversationSummary.from_domain(conv, _derive_title(None))
+    return ConversationSummary.from_domain(conv, derive_title(None))
 
 
 @router.get("", response_model=list[ConversationSummary])
@@ -38,8 +35,16 @@ async def list_conversations(
     current_user: User = Depends(get_current_user),
     conversations: ConversationUseCases = Depends(get_conversation_use_cases),
 ) -> list[ConversationSummary]:
-    convs = await conversations.list_conversations(current_user.id)
-    return [ConversationSummary.from_domain(c, title) for c, title in convs]
+    items = await conversations.list_conversations(current_user.id)
+    return [
+        ConversationSummary.from_domain(
+            item.conversation,
+            item.title,
+            trip_id=item.trip_id,
+            trip_status=item.trip_status,
+        )
+        for item in items
+    ]
 
 
 @router.get("/{conversation_id}", response_model=ConversationDetail)

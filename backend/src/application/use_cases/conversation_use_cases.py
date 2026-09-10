@@ -1,18 +1,14 @@
 from uuid import UUID
 
-from src.domain.entities.conversation import Conversation, Message, MessageRole
+from src.domain.entities.conversation import (
+    Conversation,
+    ConversationListItem,
+    Message,
+    MessageRole,
+)
 from src.domain.exceptions import ConversationNotFoundError
 from src.domain.interfaces.conversation_repository import ConversationRepository
 from src.domain.interfaces.trip_repository import TripRepository
-
-
-def _derive_title(content: str | None) -> str:
-    """design D6：首条用户消息内容派生为侧边栏标题（截断在应用层，便于单测）。"""
-    if not content:
-        return "新对话"
-    if len(content) > 30:
-        return content[:30] + "…"
-    return content
 
 
 class ConversationUseCases:
@@ -42,11 +38,9 @@ class ConversationUseCases:
             await self.trips.update(trip)
         return conv
 
-    async def list_conversations(
-        self, user_id: UUID
-    ) -> list[tuple[Conversation, str]]:
-        raw = await self.conversations.list_by_user(user_id)
-        return [(conv, _derive_title(content)) for conv, content in raw]
+    async def list_conversations(self, user_id: UUID) -> list[ConversationListItem]:
+        # 标题派生在领域层（ConversationListItem.title），应用层不再拆装位置元组。
+        return await self.conversations.list_by_user(user_id)
 
     async def get_conversation(
         self, conversation_id: UUID, user_id: UUID

@@ -32,6 +32,19 @@ class Message:
     type: MessageType | None = None
 
 
+DEFAULT_TITLE = "新对话"
+TITLE_MAX_LENGTH = 30
+
+
+def derive_title(content: str | None) -> str:
+    """design D6：由首条用户消息内容派生会话标题；无消息回退「新对话」，超长截断。"""
+    if not content:
+        return DEFAULT_TITLE
+    if len(content) > TITLE_MAX_LENGTH:
+        return content[:TITLE_MAX_LENGTH] + "…"
+    return content
+
+
 @dataclass
 class Conversation:
     user_id: UUID
@@ -40,3 +53,21 @@ class Conversation:
     updated_at: datetime = field(default_factory=_utc_now)
     # 会话侧不持有行程反向引用（design D1：外键仅挂在 Trip.conversation_id 单侧）；
     # 需查「某会话的行程」时由 TripRepository 按 conversation_id 查询。
+
+
+@dataclass(frozen=True)
+class ConversationListItem:
+    """会话列表项：会话本体 + 列表展示所需的派生数据。
+
+    取代此前层层扩容的位置元组（content → +trip_id → +trip_status）：
+    新增派生字段只需加属性并按名访问，不会因位置变化在调用方静默错位。
+    """
+
+    conversation: Conversation
+    first_message_content: str | None  # 首条用户消息内容；空会话为 None
+    trip_id: UUID | None = None  # 关联行程 id；未关联为 None
+    trip_status: str | None = None  # 关联行程状态（PLANNING / GENERATED）；未关联为 None
+
+    @property
+    def title(self) -> str:
+        return derive_title(self.first_message_content)

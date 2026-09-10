@@ -1,7 +1,12 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
-from src.domain.entities.conversation import Conversation, Message
+from src.domain.entities.conversation import (
+    Conversation,
+    ConversationListItem,
+    Message,
+    MessageType,
+)
 
 
 class ConversationRepository(ABC):
@@ -9,10 +14,8 @@ class ConversationRepository(ABC):
     async def create(self, conversation: Conversation) -> Conversation: ...
 
     @abstractmethod
-    async def list_by_user(
-        self, user_id: UUID
-    ) -> list[tuple[Conversation, str | None]]:
-        """返回会话及其首条用户消息内容（无用户消息时为 None），按最近活动排序。"""
+    async def list_by_user(self, user_id: UUID) -> list[ConversationListItem]:
+        """返回会话列表项（会话本体 + 首条用户消息内容 + 关联行程 id 与状态），按最近活动排序。"""
 
     @abstractmethod
     async def get_with_messages(
