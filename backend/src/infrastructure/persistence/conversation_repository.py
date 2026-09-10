@@ -7,6 +7,7 @@ from sqlmodel import select
 
 from src.domain.entities.conversation import (
     Conversation,
+    ConversationListItem,
     Message,
     MessageRole,
     MessageType,
@@ -70,9 +71,7 @@ class SQLModelConversationRepository(ConversationRepository):
         await self.session.commit()
         return conversation
 
-    async def list_by_user(
-        self, user_id: UUID
-    ) -> list[tuple[Conversation, str | None]]:
+    async def list_by_user(self, user_id: UUID) -> list[ConversationListItem]:
         # design D6：单次查询带出每个会话的首条用户消息内容（取最早一条），避免 N+1。
         # 窗口函数按会话分区、按 created_at 升序编号，取 rownum=1 者，再外联会话表。
         row_num = (
@@ -109,7 +108,34 @@ class SQLModelConversationRepository(ConversationRepository):
             .order_by(ConversationModel.updated_at.desc())  # type: ignore[attr-defined]
         )
         rows = result.all()
-        return [(_model_to_conversation(c), content) for c, content in rows]
+        # design：外键在 Trip 侧，按 conversation_id 反查各自行程（一次批量查询，避免 N+1）。
+        # 与 get_with_messages 的反查模式一致，仅在列表场景按当前用户全部会话批量带出。
+        # 一并带出 status：侧边栏需按 GENERATED 判定「已生成行程」，不能只看有无 trip_id。
+        conv_ids = [c.id for c, _ in rows]
+        trip_map: dict[UUID, tuple[UUID, str]] = {}
+        if conv_ids:
+            trip_result = await self.session.execute(
+                select(
+                    TripModel.conversation_id, TripModel.id, TripModel.status
+                ).where(
+                    TripModel.user_id == user_id,
+                    TripModel.conversation_id.in_(conv_ids),  # type: ignore[attr-defined]
+                )
+            )
+            for conv_id, trip_id, trip_status in trip_result.all():
+                trip_map[conv_id] = (trip_id, trip_status)
+        results: list[ConversationListItem] = []
+        for c, content in rows:
+            trip = trip_map.get(c.id)
+            results.append(
+                ConversationListItem(
+                    conversation=_model_to_conversation(c),
+                    first_message_content=content,
+                    trip_id=trip[0] if trip else None,
+                    trip_status=trip[1] if trip else None,
+                )
+            )
+        return results
 
     async def get_with_messages(
         self, conversation_id: UUID, user_id: UUID

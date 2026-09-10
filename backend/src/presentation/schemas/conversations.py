@@ -19,15 +19,27 @@ class ConversationSummary(BaseModel):
     created_at: datetime
     updated_at: datetime
     title: str  # 由应用层派生（首条用户消息截断，无消息回退「新对话」）
+    trip_id: UUID | None = None  # 关联行程标识；未关联为 None
+    # 关联行程状态（TripStatus 值字符串：PLANNING / GENERATED），未关联为 None。
+    # 侧边栏「已生成行程」标记以此判定，仅 GENERATED 才标记（PLANNING 尚在生成中）。
+    trip_status: str | None = None
 
     @classmethod
-    def from_domain(cls, conv: Conversation, title: str) -> "ConversationSummary":
+    def from_domain(
+        cls,
+        conv: Conversation,
+        title: str,
+        trip_id: UUID | None = None,
+        trip_status: str | None = None,
+    ) -> "ConversationSummary":
         return cls(
             id=conv.id,
             user_id=conv.user_id,
             created_at=conv.created_at,
             updated_at=conv.updated_at,
             title=title,
+            trip_id=trip_id,
+            trip_status=trip_status,
         )
 
 
