@@ -33,7 +33,7 @@ export function RegisterForm() {
     setLoading(true);
     try {
       await register(email, password, displayName || undefined);
-      router.push('/trips');
+      router.push('/');
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.status === 409 ? '该邮箱已被注册' : err.message);

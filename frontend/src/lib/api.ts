@@ -112,7 +112,6 @@ export const api = {
       request<User>('/auth/refresh', { method: 'POST' }),
   },
   trips: {
-    list: () => request<Trip[]>('/trips'),
     get: (id: string) => request<Trip>(`/trips/${id}`),
     create: (data: CreateTripRequest) => {
       // conversation-native-ui D3：缺失 conversation_id 时发出前拦截，不调后端（避免 400）。
