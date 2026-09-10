@@ -53,13 +53,22 @@ export function tripDayCount(trip: { date_range?: DateRange | null } | null): nu
   return Math.round((end - start) / 86_400_000) + 1;
 }
 
-/** 会话头部标题（D7）：无行程「新对话」，有行程「{城市} {N} 日游」。不接受无数据源的形容词。 */
-export function deriveConversationTitle(trip: Trip | null): string {
-  if (!trip) return '新对话';
+/**
+ * 会话头部标题（D7）：有行程「{城市} {N} 日游」；无行程时回退到会话首条用户消息
+ * （与侧边栏、只读回放一致），两者皆无数据源才回退「新对话」。不接受无数据源的形容词。
+ */
+export function deriveConversationTitle(trip: Trip | null, fallback?: string): string {
+  if (!trip) return fallback ? _truncateTitle(fallback) : '新对话';
   const days = tripDayCount(trip);
   const city = trip.destination?.city?.trim();
-  if (!city) return '新对话';
+  if (!city) return fallback ? _truncateTitle(fallback) : '新对话';
   return days > 0 ? `${city} ${days} 日游` : `${city} 行程`;
+}
+
+/** 首条消息标题截断：与后端 `_derive_title` 口径一致（30 字），确保侧边栏/内容区标题同源。 */
+function _truncateTitle(text: string, max = 30): string {
+  const t = text.trim();
+  return t.length > max ? `${t.slice(0, max)}…` : t;
 }
 
 /** 条目的比对键：名称 + 开始时间，用于判断本次相对上一版的新增/调整（D6）。 */
