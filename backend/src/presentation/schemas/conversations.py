@@ -4,9 +4,14 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from src.domain.entities.conversation import Conversation, Message, MessageRole
+from src.domain.entities.conversation import (
+    TITLE_MAX_LENGTH,
+    Conversation,
+    Message,
+    MessageRole,
+)
 
 
 class ConversationCreate(BaseModel):
@@ -41,6 +46,19 @@ class ConversationSummary(BaseModel):
             trip_id=trip_id,
             trip_status=trip_status,
         )
+
+
+class ConversationRename(BaseModel):
+    # 标题覆盖（conversation-item-actions）：去空白、非空、≤30（与派生截断上限一致，design D4）。
+    title: str = Field(min_length=1, max_length=TITLE_MAX_LENGTH)
+
+    @field_validator("title")
+    @classmethod
+    def _strip_title(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("title must not be blank")
+        return stripped
 
 
 class MessageCreate(BaseModel):

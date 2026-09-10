@@ -51,6 +51,9 @@ class Conversation:
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=_utc_now)
     updated_at: datetime = field(default_factory=_utc_now)
+    # 标题覆盖（conversation-item-actions）：用户显式重命名后非空，优先于首条消息派生；
+    # 为 None 时列表/摘要回退到 derive_title 派生（design D6）。
+    title: str | None = None
     # 会话侧不持有行程反向引用（design D1：外键仅挂在 Trip.conversation_id 单侧）；
     # 需查「某会话的行程」时由 TripRepository 按 conversation_id 查询。
 
@@ -70,4 +73,5 @@ class ConversationListItem:
 
     @property
     def title(self) -> str:
-        return derive_title(self.first_message_content)
+        # 覆盖优先：用户显式重命名优先于首条消息派生（conversation-item-actions）。
+        return self.conversation.title or derive_title(self.first_message_content)

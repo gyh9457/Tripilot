@@ -30,6 +30,18 @@ class ConversationRepository(ABC):
         """追加消息并持久化；非所有者或会话不存在返回 None（映射 404）。"""
 
     @abstractmethod
+    async def get_by_id(self, conversation_id: UUID, user_id: UUID) -> "Conversation | None":
+        """按 id 与归属用户取会话（软删会话视为不存在）；供重命名前校验。"""
+
+    @abstractmethod
+    async def update(self, conversation: "Conversation") -> None:
+        """定向持久化会话变更（当前仅 title 覆盖）；不写 updated_at。"""
+
+    @abstractmethod
+    async def soft_delete(self, conversation_id: UUID, user_id: UUID) -> bool:
+        """软删会话（置 deleted_at）；仅对归属用户且未软删者生效，返回是否实际删除。"""
+
+    @abstractmethod
     async def delete_messages_by_type(
         self, conversation_id: UUID, message_type: MessageType
     ) -> None:

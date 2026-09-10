@@ -58,3 +58,20 @@ class ConversationUseCases:
         if saved is None:
             raise ConversationNotFoundError("conversation not found or not owned")
         return saved
+
+    async def rename_conversation(
+        self, conversation_id: UUID, user_id: UUID, title: str
+    ) -> Conversation:
+        # 重命名 = 显式标题覆盖（design D2）；校验归属与存在性后只改 title 列。
+        conv = await self.conversations.get_by_id(conversation_id, user_id)
+        if conv is None:
+            raise ConversationNotFoundError("conversation not found or not owned")
+        conv.title = title
+        await self.conversations.update(conv)
+        return conv
+
+    async def delete_conversation(self, conversation_id: UUID, user_id: UUID) -> None:
+        # 软删（design D3）：影响 0 行即不存在/已删，映射 404。
+        deleted = await self.conversations.soft_delete(conversation_id, user_id)
+        if not deleted:
+            raise ConversationNotFoundError("conversation not found or not owned")

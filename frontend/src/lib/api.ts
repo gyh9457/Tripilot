@@ -146,5 +146,12 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ role, content }),
       }),
+    rename: (id: string, title: string) =>
+      request<ConversationSummary>(`/conversations/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title }),
+      }),
+    delete: (id: string) =>
+      request<void>(`/conversations/${id}`, { method: 'DELETE' }),
   },
 };

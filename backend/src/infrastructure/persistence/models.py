@@ -85,6 +85,11 @@ class ConversationModel(SQLModel, table=True):
     user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
+    # 标题覆盖（conversation-item-actions）：用户显式重命名后非空，优先于首条消息派生。
+    title: str | None = Field(default=None, max_length=255)
+    # 软删时间戳（conversation-item-actions）：读取层 WHERE deleted_at IS NULL 过滤；
+    # 与 trips.deleted_at 约定一致，删除不物理删除以保留对话历史。
+    deleted_at: datetime | None = Field(default=None, index=True)
 
 
 class MessageModel(SQLModel, table=True):
