@@ -36,7 +36,7 @@ async def test_create_and_list_ordered_by_recent_activity(db_engine):
             c1.id, user_id, Message(conversation_id=c1.id, role=MessageRole.USER, content="hi")
         )
         convs = await repo.list_by_user(user_id)
-        assert [c.id for c, _ in convs] == [c1.id, c2.id]
+        assert [item.conversation.id for item in convs] == [c1.id, c2.id]
 
 
 async def test_get_with_messages_ownership_and_order(db_engine):
@@ -119,8 +119,40 @@ async def test_list_by_user_returns_first_user_message(db_engine):
 
         rows = await repo.list_by_user(user_id)
         assert len(rows) == 3
-        titles = [content for _, content in rows]
+        titles = [item.first_message_content for item in rows]
         assert set(titles) == set(expected)
+
+
+async def test_list_by_user_includes_trip_id(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        user_id = await _make_user(session)
+        trip_repo = SQLModelTripRepository(session)
+        conv_repo = SQLModelConversationRepository(session)
+
+        linked = await conv_repo.create(Conversation(user_id=user_id))
+        await conv_repo.append_message(
+            linked.id, user_id, Message(conversation_id=linked.id, role=MessageRole.USER, content="带行程")
+        )
+        trip = Trip(
+            user_id=user_id,
+            destination=Destination("东京", "日本"),
+            date_range=DateRange(date(2026, 9, 1), date(2026, 9, 3)),
+            status=TripStatus.GENERATED,
+        )
+        await trip_repo.save(trip)
+        trip.conversation_id = linked.id
+        await trip_repo.update(trip)
+
+        orphan = await conv_repo.create(Conversation(user_id=user_id))
+
+        listed = await conv_repo.list_by_user(user_id)
+        by_id = {
+            item.conversation.id: (item.trip_id, item.trip_status) for item in listed
+        }
+        # 已关联行程：带出 trip_id 与状态（GENERATED）
+        assert by_id[linked.id] == (trip.id, TripStatus.GENERATED.value)
+        # 未关联行程：trip_id 与状态均为 None
+        assert by_id[orphan.id] == (None, None)
 
 
 async def test_list_by_user_single_query_no_n_plus_one(db_engine):
@@ -133,13 +165,13 @@ async def test_list_by_user_single_query_no_n_plus_one(db_engine):
                 conv.id, user_id, Message(conversation_id=conv.id, role=MessageRole.USER, content=f"q{i}")
             )
 
-    # 3 个会话：仅 1 条 SELECT（design D6 单次往返）
+    # 3 个会话：主查询 1 条（窗口函数带首条用户消息）+ 批量行程反查 1 条 = 常数 2
     async with async_sessionmaker(db_engine, class_=AsyncSession)() as s3:
         with count_selects(db_engine) as c3:
             await SQLModelConversationRepository(s3).list_by_user(user_id)
-    assert c3["count"] == 1
+    assert c3["count"] == 2
 
-    # 增到 6 个会话：SELECT 数仍为 1（证明无 N+1）
+    # 增到 6 个会话：SELECT 数不变（证明行程是批量反查、无 N+1）
     async with async_sessionmaker(db_engine, class_=AsyncSession)() as grow:
         repo = SQLModelConversationRepository(grow)
         for i in range(3, 6):
@@ -150,7 +182,7 @@ async def test_list_by_user_single_query_no_n_plus_one(db_engine):
     async with async_sessionmaker(db_engine, class_=AsyncSession)() as s6:
         with count_selects(db_engine) as c6:
             await SQLModelConversationRepository(s6).list_by_user(user_id)
-    assert c6["count"] == 1
+    assert c6["count"] == c3["count"]
 
 
 async def test_get_with_messages_includes_trip_id(db_engine):
