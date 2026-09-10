@@ -19,10 +19,10 @@ describe('api client', () => {
 
     // Dynamic import to use the mocked fetch
     const { api } = await import('@/lib/api');
-    await api.trips.list();
+    await api.conversations.list();
 
     expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/trips'),
+      expect.stringContaining('/conversations'),
       expect.objectContaining({ credentials: 'include' }),
     );
   });
