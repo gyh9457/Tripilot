@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-09-09
+# 本 change 移除 trips-list-ui 的最后一条 requirement，需显式声明退役该 capability，
+# 否则 archive 会因「spec 必须至少含一条 requirement」而中止。
+retire_capabilities: true

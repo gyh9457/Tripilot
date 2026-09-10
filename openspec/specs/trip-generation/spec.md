@@ -224,20 +224,6 @@ Trip generation runs in the background so users are not blocked waiting for the 
 - **WHEN** 前端状态流推送 `GENERATED`
 - **THEN** 前端停止订阅并渲染已生成方案
 
-### Requirement: 我的行程卡片按状态导航至会话
-
-系统 SHALL 在「我的行程」列表将卡片按行程状态分派导航：未完成（`PLANNING`）跳对应会话进入可续聊视图；已完成（`GENERATED`）跳原会话进入只读视图（无输入框、无 AI 入口）。
-
-#### Scenario: 规划中卡片跳续聊
-
-- **WHEN** 用户点击 `status=PLANNING` 的行程卡片
-- **THEN** 前端跳转至该行程所属会话的可输入续聊视图
-
-#### Scenario: 已生成卡片跳只读
-
-- **WHEN** 用户点击 `status=GENERATED` 的行程卡片
-- **THEN** 前端跳转至该行程所属会话的只读视图（不提供输入与 AI 入口）
-
 ### Requirement: 会话视图实时状态呈现
 
 系统 SHALL 在会话视图订阅行程状态流，对 `PLANNING` 状态的行程显示明确的生成中指示（而非空白或仅静态徽章），并在状态到达终态（`GENERATED`）后自动更新视图，无需用户手动刷新。生成失败**不通过 `status` 终态表达**，而由会话中的 `GENERATION_FAILED` 消息驱动失败呈现。
