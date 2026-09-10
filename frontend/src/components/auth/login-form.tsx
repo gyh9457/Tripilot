@@ -28,7 +28,7 @@ export function LoginForm() {
     setLoading(true);
     try {
       await login(email, password);
-      router.push('/trips');
+      router.push('/');
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.status === 401 ? '邮箱或密码错误' : err.message);
