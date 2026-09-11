@@ -164,15 +164,20 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
       }}
     >
       {/* local: 库默认为 overflow-y-scroll,该值会常驻渲染滚动条(空状态也显示);改为 auto 按需出现 */}
+      {/* 根因修复（D9 回归）：Viewport 是真正的滚动容器，但 flex 子项默认 min-height:auto
+          会拒绝收缩到内容高度以下，导致 overflow-y-auto 永不触发、消息增多时整个
+          Viewport / message-group 高度无限撑大而非滚动。
+          必须给 Viewport 加 min-h-0 才能让它成为可滚动容器；内层容器去掉 flex-1（否则
+          同样被 min-height:auto 锁死），改用 min-h-full justify-center 仅在空态下撑满并居中。 */}
       <ThreadPrimitive.Viewport
         turnAnchor="top"
         data-slot="aui_thread-viewport"
-        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-auto scroll-smooth"
+        className="relative flex min-h-0 flex-1 flex-col overflow-x-auto overflow-y-auto scroll-smooth"
       >
         <div
           className={cn(
-            "mx-auto flex w-full max-w-(--thread-max-width) flex-1 flex-col px-4 pt-4",
-            isEmpty && "justify-center",
+            "mx-auto flex w-full max-w-(--thread-max-width) flex-col px-4 pt-4",
+            isEmpty && "min-h-full justify-center",
           )}
         >
           <AuiIf condition={isNewChatView}>
@@ -190,23 +195,28 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
               {() => <ThreadMessage />}
             </ThreadPrimitive.Messages>
           </div>
-
-          <ThreadPrimitive.ViewportFooter
-            className={cn(
-              "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
-              !isEmpty &&
-                "sticky bottom-0 mt-auto rounded-t-(--composer-radius)",
-            )}
-          >
-            <ThreadScrollToBottom />
-            <ThreadFollowupSuggestions />
-            <Composer autoFocus={autoFocus} />
-            <AuiIf condition={(s) => isNewChatView(s) && s.composer.isEmpty}>
-              <ThreadSuggestions />
-            </AuiIf>
-          </ThreadPrimitive.ViewportFooter>
         </div>
       </ThreadPrimitive.Viewport>
+
+      {/* local：输入框常驻固定在 Viewport 下方，不再置于滚动容器内的 sticky 包裹层。
+          原实现把 composer 放进 flex-1 包裹层 + sticky bottom-0，消息增多后 sticky 的
+          包含块被 flex-1 锁死为一屏高度，滚动会带走向导式的 composer 使其消失。
+          改为 Viewport 的真实兄弟节点后，输入框始终可见，与滚动位置无关。
+          宽度复用与消息列一致的约束（mx-auto + max-w + px-4），避免占满整列、与消息错位。 */}
+      <div
+        data-slot="aui_thread-composer-footer"
+        className={cn(
+          "aui-thread-viewport-footer bg-background mx-auto flex w-full max-w-(--thread-max-width) flex-col gap-4 overflow-visible px-4 pb-4 md:pb-6",
+          !isEmpty && "rounded-t-(--composer-radius)",
+        )}
+      >
+        <ThreadScrollToBottom />
+        <ThreadFollowupSuggestions />
+        <Composer autoFocus={autoFocus} />
+        <AuiIf condition={(s) => isNewChatView(s) && s.composer.isEmpty}>
+          <ThreadSuggestions />
+        </AuiIf>
+      </div>
     </ThreadPrimitive.Root>
   );
 };
@@ -326,7 +336,7 @@ const AssistantMessage: FC = () => {
     <MessagePrimitive.Root
       data-slot="aui_assistant-message-root"
       data-role="assistant"
-      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150"
     >
       <div
         data-slot="aui_assistant-message-content"
@@ -466,7 +476,7 @@ const UserMessage: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
-      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] [&:where(>*)]:col-start-2"
+      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 [&:where(>*)]:col-start-2"
       data-role="user"
     >
       <UserMessageAttachments />
@@ -506,7 +516,7 @@ const EditComposer: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_edit-composer-wrapper"
-      className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+      className="flex flex-col px-2"
     >
       <ComposerPrimitive.Root className="aui-edit-composer-root border-border/60 dark:border-muted-foreground/15 ms-auto flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg)">
         <ComposerPrimitive.Input
