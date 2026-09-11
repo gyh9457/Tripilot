@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import type { ConversationSummary } from '@/types';
 import { ConversationListItem } from './conversation-list-item';
 import { deriveHasTrip, sortByUpdatedAtDesc } from '@/lib/conversations';
+import { subscribeConversationsChanged } from '@/lib/conversations-store';
 
 // conversation-list-ui：拉取全部会话、按更新时间倒序、空态轻量文案、点击进入会话视图。
 // 列表不按状态筛选，全部会话常驻（对齐画布与决策）。
@@ -22,19 +23,27 @@ export function ConversationList({ onCurrentEmptyChange }: ConversationListProps
 
   useEffect(() => {
     let cancelled = false;
-    api.conversations
-      .list()
-      .then((list) => {
-        if (!cancelled) setConversations(sortByUpdatedAtDesc(list));
-      })
-      .catch(() => {
-        // 列表加载失败不阻断侧边栏其余部分
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    // 单次加载 + 订阅「会话列表变更」事件：新建会话（待发言模式 / ＋新建会话按钮）后
+    // 由创建方调用 notifyConversationsChanged() 触发此处重拉，列表才会出现新会话，
+    // 否则只会在整页刷新时刷新（此前的行为，已确认是 bug）。
+    const load = () => {
+      api.conversations
+        .list()
+        .then((list) => {
+          if (!cancelled) setConversations(sortByUpdatedAtDesc(list));
+        })
+        .catch(() => {
+          // 列表加载失败不阻断侧边栏其余部分
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    };
+    load();
+    const unsubscribe = subscribeConversationsChanged(load);
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, []);
 
