@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { SettingsMenu } from '@/components/layout/settings-menu';
 import { ConversationList } from './conversation-list';
+import { notifyConversationsChanged } from '@/lib/conversations-store';
 
 // app-sidebar-ui 4.x：常驻会话列表侧边栏。五段：
 // 品牌区 / ＋ 新建会话 / 会话列表区 / 分隔线 / 用户区。
@@ -25,7 +26,11 @@ export function AppSidebar() {
     if (currentIsEmptyNew) return;
     api.conversations
       .create()
-      .then((created) => router.push(`/conversations/${created.id}`))
+      .then((created) => {
+        router.push(`/conversations/${created.id}`);
+        // 新建后通知侧边栏重拉列表，否则新会话不会立即出现在列表中
+        notifyConversationsChanged();
+      })
       .catch(() => {
         // 创建失败不跳转，保持当前视图
       });

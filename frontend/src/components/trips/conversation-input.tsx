@@ -15,6 +15,7 @@ import { PlanDaySection } from '@/components/trips/plan-day-section';
 import { FailureAwareAssistantMessage } from '@/components/trips/failure-aware-assistant-message';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, streamTripStatus } from '@/lib/api';
+import { notifyConversationsChanged } from '@/lib/conversations-store';
 import {
   ApiError,
   ConversationMessage,
@@ -291,14 +292,27 @@ function ConversationThread({
     didInitRef.current = true;
     (async () => {
       let id = sessionStorage.getItem(PENDING_CONVERSATION_KEY);
+      // 复用前先校验：会话可能已被软删 / 库被重置 / 切换账号，旧 id 失效会致后续写入全部 404。
+      // 任何取回失败都回落到新建，避免长期持有死 id（参见后端 append_message 的 owner+未删过滤）。
+      if (id) {
+        try {
+          await api.conversations.get(id);
+        } catch {
+          id = null;
+        }
+      }
       if (!id) {
         try {
           const conv = await api.conversations.create();
           id = conv.id;
-          sessionStorage.setItem(PENDING_CONVERSATION_KEY, id);
         } catch {
           id = null;
         }
+      }
+      if (id) {
+        sessionStorage.setItem(PENDING_CONVERSATION_KEY, id);
+        // 新建后通知侧边栏重拉列表，否则新会话不会出现在会话列表中（conversation-list.tsx 只在挂载时拉一次）。
+        notifyConversationsChanged();
       }
       conversationIdRef.current = id;
     })();
@@ -469,7 +483,7 @@ function ConversationThread({
           />
         )}
 
-        {/* 会话区可滚动，composer 由 Thread 内部固定在底部（D9） */}
+        {/* 会话区可滚动，composer 由 Thread 固定在 Viewport 下方常驻（D9） */}
         <div className="relative min-h-0 flex-1">
           <div className="h-full">
             <Thread
@@ -481,10 +495,6 @@ function ConversationThread({
               }}
             />
           </div>
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-b from-transparent to-background"
-          />
         </div>
 
         {parseError && (
