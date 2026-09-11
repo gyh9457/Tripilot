@@ -21,12 +21,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen">
+    // 根因修复：必须是「固定视口高度」的 app shell，才能让右侧内容区成为真正的滚动容器。
+    // 原 min-h-screen 会随内容撑高（无上界），导致 flex-1 内容区与下游所有 h-full 都解析成
+    // 「随内容高」而非视口高，overflow-y-auto / min-h-0 永远无法触发滚动——表现为整块右侧
+    // 被撑高、输入框被推走。侧边栏本身已用 h-screen + 内部 min-h-0 自滚，与此配合。
+    <div className="flex h-screen">
       {/* 侧边栏用 useSearchParams 判定选中态，需 Suspense 边界 */}
       <Suspense fallback={null}>
         <AppSidebar />
       </Suspense>
-      <div className="flex-1 overflow-y-auto">{children}</div>
+      <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
     </div>
   );
 }
