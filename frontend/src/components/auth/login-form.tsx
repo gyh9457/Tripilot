@@ -78,12 +78,14 @@ export function LoginForm() {
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? '登录中...' : '登录'}
           </Button>
-          <p className="text-center text-sm text-muted-foreground">
-            还没有账号？{' '}
+          <div className="flex items-center justify-between text-sm text-muted-foreground">
+            <Link href="/forgot-password" className="underline underline-offset-4 hover:text-primary">
+              忘记密码？
+            </Link>
             <Link href="/register" className="underline underline-offset-4 hover:text-primary">
               立即注册
             </Link>
-          </p>
+          </div>
         </form>
       </CardContent>
     </Card>

@@ -2,13 +2,20 @@ import os
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
+from jose import ExpiredSignatureError
 
 from src.application.use_cases.auth_use_cases import AuthUseCases
-from src.domain.exceptions import InvalidCredentialsError
+from src.domain.exceptions import (
+    InvalidCredentialsError,
+    InvalidTokenError,
+    ResetTokenError,
+)
 from src.presentation.dependencies import get_auth_use_cases
 from src.presentation.schemas.auth import (
+    ForgotPasswordRequest,
     LoginRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     UserResponse,
 )
 
@@ -104,3 +111,28 @@ async def logout():
     response.delete_cookie("access_token", path="/api")
     response.delete_cookie("refresh_token", path="/api/v1/auth")
     return response
+
+
+@router.post("/forgot-password")
+async def forgot_password(
+    body: ForgotPasswordRequest,
+    auth: AuthUseCases = Depends(get_auth_use_cases),
+):
+    # 防邮箱枚举：任意邮箱均返回 200，不区分账号是否存在。
+    await auth.request_password_reset(body.email)
+    return {"message": "若该邮箱已注册，重置链接已发送"}
+
+
+@router.post("/reset-password")
+async def reset_password(
+    body: ResetPasswordRequest,
+    auth: AuthUseCases = Depends(get_auth_use_cases),
+):
+    try:
+        await auth.reset_password(body.token, body.password)
+    except ExpiredSignatureError:
+        raise ResetTokenError("链接已过期") from None
+    except InvalidTokenError:
+        # type 不符 / 篡改 / 用户不存在：统一视为「链接无效」。
+        raise ResetTokenError("链接无效") from None
+    return {"message": "密码已重置，请重新登录"}

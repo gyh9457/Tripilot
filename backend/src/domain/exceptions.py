@@ -39,5 +39,11 @@ class InvalidTokenError(DomainError):
     code = "invalid_token"
 
 
+class ResetTokenError(DomainError):
+    # 密码重置链接过期 / 无效（type 不符 / 篡改 / 用户不存在），统一 400 由前端提示引导重申请。
+    http_status = 400
+    code = "reset_token_invalid"
+
+
 class IncompleteRequirementError(DomainError):
     code = "incomplete_requirement"

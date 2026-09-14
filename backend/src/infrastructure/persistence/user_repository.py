@@ -15,6 +15,7 @@ def _to_model(user: User) -> UserModel:
         hashed_password=user.hashed_password,
         display_name=user.display_name,
         created_at=user.created_at,
+        token_version=user.token_version,
     )
 
 
@@ -25,6 +26,7 @@ def _to_domain(model: UserModel) -> User:
         hashed_password=model.hashed_password,
         display_name=model.display_name,
         created_at=model.created_at,
+        token_version=model.token_version,
     )
 
 
@@ -33,7 +35,9 @@ class SQLModelUserRepository(UserRepository):
         self.session = session
 
     async def save(self, user: User) -> User:
-        self.session.add(_to_model(user))
+        # merge 兼容新增与更新：reset_password 经 get_by_id 取回既有用户后改密，
+        # 同一 id 走 UPDATE 而非重复 INSERT（避免主键冲突）。
+        await self.session.merge(_to_model(user))
         await self.session.commit()
         return user
 

@@ -110,6 +110,16 @@ export const api = {
       request<void>('/auth/logout', { method: 'POST' }),
     me: () =>
       request<User>('/auth/refresh', { method: 'POST' }),
+    forgotPassword: (email: string) =>
+      request<void>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }),
+    resetPassword: (token: string, password: string) =>
+      request<void>('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ token, password }),
+      }),
   },
   trips: {
     get: (id: string) => request<Trip>(`/trips/${id}`),
