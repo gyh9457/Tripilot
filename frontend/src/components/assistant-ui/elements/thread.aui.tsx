@@ -63,6 +63,7 @@ import {
   type ComponentType,
   type FC,
   type PropsWithChildren,
+  type ReactNode,
 } from "react";
 
 export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
@@ -77,6 +78,9 @@ export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
   Welcome?: ComponentType | undefined;
+  // local（conversation-flow-ui）：内联方案插槽——渲染在 Viewport 滚动容器内、
+  // 消息组之后，与消息同一滚动流。放在 Viewport 外会被定高 flex 挤压消息视口。
+  afterMessages?: ReactNode | undefined;
   // local（conversation-flow-ui）：输入区三态——占位文案与生成中禁用。
   // 不传时沿用库默认行为，避免影响其他使用方。
   composerPlaceholder?: string | undefined;
@@ -151,7 +155,8 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
   isEmpty,
   autoFocus,
 }) => {
-  const { Welcome = ThreadWelcome } = useContext(ThreadComponentsContext);
+  const { Welcome = ThreadWelcome, afterMessages } =
+    useContext(ThreadComponentsContext);
 
   return (
     <ThreadPrimitive.Root
@@ -195,6 +200,8 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
               {() => <ThreadMessage />}
             </ThreadPrimitive.Messages>
           </div>
+
+          {afterMessages}
         </div>
       </ThreadPrimitive.Viewport>
 
