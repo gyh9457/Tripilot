@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * 薄包装（D2 合一）：与 `/` 共用同一对话组件，由路由参数锁定会话。
- * `?readonly=1` 时为只读回放（D6），由卡片按行程状态分发跳转。
+ * `?readonly=1` 时为只读行程视图，由卡片按行程状态分发跳转。
  */
 function ConversationView() {
   const { id } = useParams<{ id: string }>();
