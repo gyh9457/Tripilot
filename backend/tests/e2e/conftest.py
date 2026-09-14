@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.application.use_cases.auth_use_cases import AuthUseCases
 from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.trip import Day, TripItem, TripStatus
+from src.domain.interfaces.email import EmailSender
 from src.domain.interfaces.job_queue import JobQueue
 from src.domain.interfaces.status_publisher import StatusPublisher
 from src.domain.services.itinerary_planner import ItineraryPlanner
@@ -82,6 +83,14 @@ class FakeStatusPublisher(StatusPublisher):
         )
 
 
+class FakeEmailSender(EmailSender):
+    def __init__(self):
+        self.sent: list[tuple[str, str]] = []
+
+    def send_reset_link(self, email: str, link: str) -> None:
+        self.sent.append((email, link))
+
+
 @pytest_asyncio.fixture
 async def client(db_engine) -> AsyncGenerator["TestClient", None]:
     app = create_app()
@@ -89,6 +98,7 @@ async def client(db_engine) -> AsyncGenerator["TestClient", None]:
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
     queue = FakeJobQueue()
     publisher = FakeStatusPublisher(redis)
+    email_sender = FakeEmailSender()
 
     async def complete(trip_id, user_id):
         async with factory() as session:
@@ -110,6 +120,7 @@ async def client(db_engine) -> AsyncGenerator["TestClient", None]:
             users=SQLModelUserRepository(session),
             password_hasher=BcryptPasswordHasher(),
             token_service=JWTTokenService(secret="test-secret"),
+            email_sender=email_sender,
         )
 
     def override_trip_uc(session: AsyncSession = Depends(get_session)):
@@ -133,4 +144,5 @@ async def client(db_engine) -> AsyncGenerator["TestClient", None]:
     async with TestClient(transport=transport, base_url="http://test") as c:
         c.queue = queue
         c.redis = redis
+        c.email_sender = email_sender
         yield c
