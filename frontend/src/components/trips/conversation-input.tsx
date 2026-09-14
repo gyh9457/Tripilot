@@ -63,7 +63,7 @@ export interface ConversationInputProps {
    */
   conversationId?: string;
   /**
-   * 只读模式：仅回放历史，不提供输入入口（D6）。
+   * 只读模式：仅呈现关联行程，不提供输入入口。
    * 需配合 conversationId 使用；缺失时不渲染。
    */
   readOnly?: boolean;
@@ -72,7 +72,7 @@ export interface ConversationInputProps {
 /**
  * 对话视图统一入口（D2 合一）：
  * - 传 conversationId → 续聊；不传 → 新建。
- * - readOnly → 只读回放，不挂载 assistant-ui runtime。
+ * - readOnly → 只读行程视图，不挂载 assistant-ui runtime。
  * 只读分支提前返回，本组件自身不含 hook，避免模式切换导致 hook 数量变化。
  */
 export function ConversationInput({ conversationId, readOnly = false }: ConversationInputProps) {
@@ -472,6 +472,35 @@ function ConversationThread({
   const title = deriveConversationTitle(trip, firstUserMessageText(initialMessages));
   const dayCount = generatedPlan ? tripDayCount(generatedPlan) : 0;
 
+  // 内联方案（页 5）：作为 afterMessages 插槽渲染进 Thread 的 Viewport 滚动容器内，
+  // 与消息同一滚动流。不得放回 Thread 外的兄弟节点——外层是定高 flex 列，
+  // 方案无高度约束时会把 min-h-0 的消息视口挤压到 0（表现为只剩方案、看不到消息）。
+  const planSection = generatedPlan ? (
+    <div className="flex flex-col gap-6 pb-6">
+      {isRefinement && (
+        <p className="text-center text-[13px] text-muted-foreground">
+          ··· 以上为之前的对话 ···
+        </p>
+      )}
+      <p className="text-[15px] font-medium text-foreground">
+        好的，{generatedPlan.destination.city}
+        {dayCount > 0 ? ` ${dayCount} 日` : ''}行程已经生成好了：
+      </p>
+      {generatedPlan.days.map((day) => (
+        <PlanDaySection
+          key={day.id}
+          day={day}
+          highlightIds={isRefinement ? highlightedIds : undefined}
+        />
+      ))}
+      {isRefinement && (
+        <p className="text-xs text-muted-foreground">
+          已按你的要求更新安排，新增与调整的条目已标注。
+        </p>
+      )}
+    </div>
+  ) : null;
+
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <div className="flex h-full min-h-0 flex-col">
@@ -492,6 +521,7 @@ function ConversationThread({
                 AssistantMessage: () => <FailureAwareAssistantMessage onRetry={retry} />,
                 composerPlaceholder: COMPOSER_PLACEHOLDER[flowState],
                 composerDisabled: flowState === 'generating',
+                afterMessages: planSection,
               }}
             />
           </div>
@@ -511,39 +541,13 @@ function ConversationThread({
           </div>
         )}
 
-        {/* 生成进度（页 4）/ 内联方案（页 5）：留在会话内，不跳离（G1/D5） */}
+        {/* 生成进度（页 4）：内容高度有限，留在滚动容器外不影响消息视口 */}
         {flowState === 'generating' && (
           <div className="mx-auto w-full max-w-2xl pb-6">
             <GenerationProgressCard
               destination={trip?.destination?.city}
               dayCount={trip ? tripDayCount(trip) : undefined}
             />
-          </div>
-        )}
-
-        {flowState === 'generated' && generatedPlan && (
-          <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 pb-6">
-            {isRefinement && (
-              <p className="text-center text-[13px] text-muted-foreground">
-                ··· 以上为之前的对话 ···
-              </p>
-            )}
-            <p className="text-[15px] font-medium text-foreground">
-              好的，{generatedPlan.destination.city}
-              {dayCount > 0 ? ` ${dayCount} 日` : ''}行程已经生成好了：
-            </p>
-            {generatedPlan.days.map((day) => (
-              <PlanDaySection
-                key={day.id}
-                day={day}
-                highlightIds={isRefinement ? highlightedIds : undefined}
-              />
-            ))}
-            {isRefinement && (
-              <p className="text-xs text-muted-foreground">
-                已按你的要求更新安排，新增与调整的条目已标注。
-              </p>
-            )}
           </div>
         )}
       </div>
