@@ -27,25 +27,41 @@ const sample = {
   trip_id: null,
 };
 
+const shanghaiTrip = {
+  id: 't-1',
+  conversation_id: 'c-1',
+  destination: { city: '上海', country: '中国' },
+  date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
+  preferences: { interests: ['亲子'], budget_level: 'medium', pace: 'moderate' },
+  status: 'GENERATED',
+  days: [
+    {
+      id: 'd-1',
+      day_number: 1,
+      date: '2026-09-05',
+      items: [
+        {
+          id: 'i-1',
+          type: 'attraction',
+          name: '迪士尼乐园',
+          description: '',
+          location: null,
+          start_time: '09:00',
+          end_time: '18:00',
+          order: 1,
+        },
+      ],
+    },
+  ],
+  deleted_at: null,
+};
+
 beforeEach(() => {
   mockGet.mockReset();
   mockTripGet.mockReset();
 });
 
-describe('ConversationDetail (design D3: 只读回放)', () => {
-  it('renders the message history in order and is read-only (no input)', async () => {
-    mockGet.mockResolvedValue(sample);
-    render(<ConversationDetail id="c-1" />);
-    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('c-1'));
-    // 首条用户消息既作为标题(由首条用户消息派生)也作为气泡出现,故用 getAllByText
-    expect(screen.getAllByText('下周末带娃去上海玩两天').length).toBeGreaterThanOrEqual(1);
-    expect(
-      screen.getByText(/帮你确认一下：上海 · 2026-09-05 至 2026-09-07/),
-    ).toBeInTheDocument();
-    // 只读:容器内不存在任何可编辑输入框
-    expect(screen.queryByRole('textbox')).toBeNull();
-  });
-
+describe('ConversationDetail (只读行程视图)', () => {
   it('does not trigger any LLM / trip-generation call', async () => {
     mockGet.mockResolvedValue(sample);
     render(<ConversationDetail id="c-1" />);
@@ -53,66 +69,57 @@ describe('ConversationDetail (design D3: 只读回放)', () => {
     expect(api.trips.parse).not.toHaveBeenCalled();
   });
 
-  it('shows an error state when the fetch fails', async () => {
+  it('shows an error state when the conversation fetch fails', async () => {
     mockGet.mockRejectedValue(new Error('boom'));
     render(<ConversationDetail id="c-1" />);
     expect(await screen.findByText(/加载会话失败|会话不存在/)).toBeInTheDocument();
   });
 
-  it('renders GENERATION_FAILED messages via the dedicated failure bubble (design D4)', async () => {
-    mockGet.mockResolvedValue({
-      ...sample,
-      messages: [
-        ...sample.messages,
-        {
-          id: 'm-fail',
-          role: 'assistant',
-          content: '生成超时，请稍后重试',
-          type: 'GENERATION_FAILED',
-          created_at: '',
-        },
-      ],
-    });
-    render(<ConversationDetail id="c-1" />);
-    await waitFor(() => expect(mockGet).toHaveBeenCalled());
-    expect(await screen.findByTestId('generation-failure-bubble')).toBeInTheDocument();
-    // 只读场景下不提供重试
-    expect(screen.queryByText('重试生成')).toBeNull();
-  });
-
-  it('renders the structured trip timeline (DayTimeline) when the conversation has an associated trip (T7/G1)', async () => {
+  it('renders the structured trip timeline (DayTimeline) with a trip-derived title', async () => {
     mockGet.mockResolvedValue({ ...sample, trip_id: 't-1' });
-    mockTripGet.mockResolvedValue({
-      id: 't-1',
-      conversation_id: 'c-1',
-      destination: { city: '上海', country: '中国' },
-      date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
-      preferences: { interests: ['亲子'], budget_level: 'medium', pace: 'moderate' },
-      status: 'GENERATED',
-      days: [
-        {
-          id: 'd-1',
-          day_number: 1,
-          date: '2026-09-05',
-          items: [
-            {
-              id: 'i-1',
-              type: 'attraction',
-              name: '迪士尼乐园',
-              description: '',
-              location: null,
-              start_time: '09:00',
-              end_time: '18:00',
-              order: 1,
-            },
-          ],
-        },
-      ],
-      deleted_at: null,
-    });
+    mockTripGet.mockResolvedValue(shanghaiTrip);
     render(<ConversationDetail id="c-1" />);
     await waitFor(() => expect(mockGet).toHaveBeenCalledWith('c-1'));
+    // 标题由关联行程派生,与续聊头部同源({城市} {N} 日游)。
+    expect(await screen.findByText('上海 3 日游')).toBeInTheDocument();
     expect(await screen.findByText('行程方案')).toBeInTheDocument();
     expect(await screen.findByText('迪士尼乐园')).toBeInTheDocument();
+  });
+
+  it('renders only the itinerary, not the conversation messages', async () => {
+    mockGet.mockResolvedValue({ ...sample, trip_id: 't-1' });
+    mockTripGet.mockResolvedValue(shanghaiTrip);
+    render(<ConversationDetail id="c-1" />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('c-1'));
+    // 只读行程视图不渲染任何对话气泡(原「下周末带娃去上海玩两天」是消息内容)。
+    expect(screen.queryByText('下周末带娃去上海玩两天')).toBeNull();
+    expect(screen.queryByText(/帮你确认一下/)).toBeNull();
+    // 只读:容器内不存在任何可编辑输入框。
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('prompts that no trip has been generated when the conversation has no associated trip', async () => {
+    mockGet.mockResolvedValue(sample);
+    render(<ConversationDetail id="c-1" />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('c-1'));
+    expect(await screen.findByText('该会话尚未生成行程')).toBeInTheDocument();
+    expect(screen.queryByText('行程方案')).toBeNull();
+  });
+
+  it('prompts that no trip has been generated when the associated trip has no days', async () => {
+    mockGet.mockResolvedValue({ ...sample, trip_id: 't-1' });
+    mockTripGet.mockResolvedValue({ ...shanghaiTrip, days: [] });
+    render(<ConversationDetail id="c-1" />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('c-1'));
+    expect(await screen.findByText('该会话尚未生成行程')).toBeInTheDocument();
+    expect(screen.queryByText('迪士尼乐园')).toBeNull();
+  });
+
+  it('shows a trip-load failure state when the associated trip fetch fails', async () => {
+    mockGet.mockResolvedValue({ ...sample, trip_id: 't-1' });
+    mockTripGet.mockRejectedValue(new Error('boom'));
+    render(<ConversationDetail id="c-1" />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('c-1'));
+    expect(await screen.findByText('加载行程失败')).toBeInTheDocument();
   });
 });

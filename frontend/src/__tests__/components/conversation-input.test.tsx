@@ -199,7 +199,7 @@ describe('ConversationInput', () => {
     expect(mockApi.createConv).not.toHaveBeenCalled();
   });
 
-  it('readOnly 模式下不挂载 assistant-ui runtime（D6）', async () => {
+  it('readOnly 模式下渲染只读行程视图且不挂载 assistant-ui runtime', async () => {
     mockApi.getConv.mockResolvedValueOnce({
       id: 'c-existing',
       user_id: 'u-1',
@@ -212,9 +212,9 @@ describe('ConversationInput', () => {
     await waitFor(() =>
       expect(screen.queryByPlaceholderText(PLACEHOLDER)).toBeNull(),
     );
-    // 只读视图通过会话详情接口拉取历史回放
+    // 只读视图通过会话详情接口拉取行程(trip_id)
     expect(mockApi.getConv).toHaveBeenCalledWith('c-existing');
-    // 渲染历史回放（无 composer）
-    expect(await screen.findByText('对话回放')).toBeInTheDocument();
+    // 纯行程视图:无关联行程时提示尚未生成,不渲染对话回放(无 composer)
+    expect(await screen.findByText('该会话尚未生成行程')).toBeInTheDocument();
   });
 });
