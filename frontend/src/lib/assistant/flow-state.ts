@@ -55,7 +55,7 @@ export function tripDayCount(trip: { date_range?: DateRange | null } | null): nu
 
 /**
  * 会话头部标题（D7）：有行程「{城市} {N} 日游」；无行程时回退到会话首条用户消息
- * （与侧边栏、只读回放一致），两者皆无数据源才回退「新对话」。不接受无数据源的形容词。
+ * （与侧边栏一致），两者皆无数据源才回退「新对话」。不接受无数据源的形容词。
  */
 export function deriveConversationTitle(trip: Trip | null, fallback?: string): string {
   if (!trip) return fallback ? _truncateTitle(fallback) : '新对话';

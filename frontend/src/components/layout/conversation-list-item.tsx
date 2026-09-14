@@ -127,7 +127,7 @@ export function ConversationListItem({
         href={`/conversations/${id}`}
         onClick={(e) => {
           // 已在当前会话（selected）：点击不得触发导航/重载，保持右侧视图不动。
-          // 例外：只读回放态（?readonly=1）下，列表项 href 不含 readonly，点击即返回续聊态，
+          // 例外：只读行程视图态（?readonly=1）下，列表项 href 不含 readonly，点击即返回续聊态，
           // 必须放行——否则从「查看行程」进入后点当前会话无反应，出不去只读。
           // 在事件回调内读 location，避开 useSearchParams 的 Suspense 边界要求（侧边栏无该边界）。
           if (selected && !window.location.search.includes('readonly=1')) {
