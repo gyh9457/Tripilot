@@ -1,7 +1,7 @@
 import uuid
 from datetime import date as date_type, datetime, time, timezone
 
-from sqlalchemy import JSON, Column, Text
+from sqlalchemy import JSON, Column, Integer, Text
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -17,6 +17,8 @@ class UserModel(SQLModel, table=True):
     hashed_password: str
     display_name: str | None = None
     created_at: datetime = Field(default_factory=_utc_now)
+    # 会话吊销计数：重置密码时自增，旧令牌因 token_version 不匹配而失效（auth-password-reset）。
+    token_version: int = Field(default=0, sa_column=Column(Integer(), nullable=False, server_default="0"))
     trips: list["TripModel"] = Relationship(back_populates="user")
 
 

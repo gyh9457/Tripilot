@@ -15,3 +15,5 @@ class User:
     display_name: str | None = None
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=_utc_now)
+    # 会话吊销计数：重置密码或主动吊销时自增，使旧 access/refresh 令牌失效。
+    token_version: int = 0

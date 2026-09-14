@@ -11,6 +11,7 @@ from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.user import User
 from src.domain.exceptions import InvalidCredentialsError
 from src.domain.interfaces.auth import PasswordHasher, TokenService
+from src.domain.interfaces.email import EmailSender
 from src.domain.interfaces.job_queue import JobQueue
 from src.domain.interfaces.status_publisher import StatusPublisher
 from src.domain.interfaces.conversation_repository import ConversationRepository
@@ -19,6 +20,7 @@ from src.domain.interfaces.user_repository import UserRepository
 from src.infrastructure.auth.jwt import JWTTokenService
 from src.infrastructure.auth.password import BcryptPasswordHasher
 from src.infrastructure.config import settings
+from src.infrastructure.email.console_email import ConsoleEmailSender
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.jobs.queue import ArqJobQueue
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
@@ -50,12 +52,22 @@ def get_token_service() -> TokenService:
     return JWTTokenService()
 
 
+def get_email_sender() -> EmailSender:
+    return ConsoleEmailSender()
+
+
 def get_auth_use_cases(
     user_repo: UserRepository = Depends(get_user_repository),
     hasher: PasswordHasher = Depends(get_password_hasher),
     tokens: TokenService = Depends(get_token_service),
+    email_sender: EmailSender = Depends(get_email_sender),
 ) -> AuthUseCases:
-    return AuthUseCases(users=user_repo, password_hasher=hasher, token_service=tokens)
+    return AuthUseCases(
+        users=user_repo,
+        password_hasher=hasher,
+        token_service=tokens,
+        email_sender=email_sender,
+    )
 
 
 def get_redis() -> aioredis.Redis:

@@ -2,37 +2,70 @@ import os
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from jose import JWTError, jwt
+from jose import ExpiredSignatureError, JWTError, jwt
 
 from src.domain.exceptions import InvalidTokenError
 
 ALGORITHM = "HS256"
 DEFAULT_SECRET = "dev-secret-change-me"
 
+_INVALID_TYPE = "unexpected token type"
+
 
 class JWTTokenService:
     def __init__(self, secret: str | None = None) -> None:
         self.secret = secret or os.getenv("JWT_SECRET", DEFAULT_SECRET)
 
-    def create_access_token(self, user_id: UUID, minutes: int = 15) -> str:
+    def create_access_token(self, user_id: UUID, token_version: int, minutes: int = 15) -> str:
         exp = datetime.now(timezone.utc) + timedelta(minutes=minutes)
         return jwt.encode(
-            {"sub": str(user_id), "type": "access", "exp": exp},
+            {"sub": str(user_id), "type": "access", "token_version": token_version, "exp": exp},
             self.secret,
             algorithm=ALGORITHM,
         )
 
-    def create_refresh_token(self, user_id: UUID, days: int = 7) -> str:
+    def create_refresh_token(self, user_id: UUID, token_version: int, days: int = 7) -> str:
         exp = datetime.now(timezone.utc) + timedelta(days=days)
         return jwt.encode(
-            {"sub": str(user_id), "type": "refresh", "exp": exp},
+            {"sub": str(user_id), "type": "refresh", "token_version": token_version, "exp": exp},
             self.secret,
             algorithm=ALGORITHM,
         )
 
-    def decode(self, token: str) -> UUID:
+    def create_password_reset_token(self, user_id: UUID, minutes: int = 30) -> str:
+        exp = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+        return jwt.encode(
+            {"sub": str(user_id), "type": "reset", "exp": exp},
+            self.secret,
+            algorithm=ALGORITHM,
+        )
+
+    def decode_password_reset_token(self, token: str) -> UUID:
+        # 过期保留 ExpiredSignatureError，便于路由区分「链接已过期」与「链接无效」。
+        try:
+            payload = jwt.decode(token, self.secret, algorithms=[ALGORITHM])
+        except ExpiredSignatureError:
+            raise
+        except JWTError as exc:
+            raise InvalidTokenError("invalid reset token") from exc
+        if payload.get("type") != "reset":
+            raise InvalidTokenError(_INVALID_TYPE)
+        return UUID(payload["sub"])
+
+    def decode_access_token(self, token: str) -> tuple[UUID, int]:
         try:
             payload = jwt.decode(token, self.secret, algorithms=[ALGORITHM])
         except JWTError as exc:
             raise InvalidTokenError("invalid token") from exc
-        return UUID(payload["sub"])
+        if payload.get("type") != "access":
+            raise InvalidTokenError(_INVALID_TYPE)
+        return UUID(payload["sub"]), int(payload["token_version"])
+
+    def decode_refresh_token(self, token: str) -> tuple[UUID, int]:
+        try:
+            payload = jwt.decode(token, self.secret, algorithms=[ALGORITHM])
+        except JWTError as exc:
+            raise InvalidTokenError("invalid token") from exc
+        if payload.get("type") != "refresh":
+            raise InvalidTokenError(_INVALID_TYPE)
+        return UUID(payload["sub"]), int(payload["token_version"])
