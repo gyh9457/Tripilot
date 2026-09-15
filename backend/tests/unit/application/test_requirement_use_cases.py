@@ -1,4 +1,5 @@
 import json
+import uuid
 from datetime import date
 
 from src.application.use_cases.requirement_use_cases import ParseRequirementUseCase
@@ -57,7 +58,7 @@ async def test_incomplete_parse_raises_on_to_create_params(monkeypatch):
         "想去海边"
     )
 
-    assert parsed.missing_required == ["destination", "date_range"]
+    assert parsed.missing_required == ["destination.city", "date_range.start", "date_range.end"]
     try:
         parsed.to_create_params()
         assert False, "expected IncompleteRequirementError"
@@ -80,6 +81,7 @@ async def test_parsed_result_maps_to_existing_contract(monkeypatch):
         destination=out.destination,
         date_range=out.date_range,
         preferences=out.preferences,
+        conversation_id=uuid.uuid4(),
     )
 
     assert request.destination.city == "上海"

@@ -101,7 +101,7 @@ async def test_intent_inquiry(monkeypatch):
 
     assert parsed.intent == "inquiry"
     assert parsed.destination is None
-    assert parsed.missing_required == ["destination", "date_range"]
+    assert parsed.missing_required == ["destination.city", "date_range.start", "date_range.end"]
 
 
 async def test_intent_off_topic(monkeypatch):
@@ -111,7 +111,7 @@ async def test_intent_off_topic(monkeypatch):
     parsed = await LLMRequirementExtractor().parse("帮我写一段 Python 代码")
 
     assert parsed.intent == "off_topic"
-    assert parsed.missing_required == ["destination", "date_range"]
+    assert parsed.missing_required == ["destination.city", "date_range.start", "date_range.end"]
 
 
 async def test_intent_defaults_to_planning_when_absent(monkeypatch):
@@ -130,7 +130,7 @@ async def test_malformed_output_falls_back_to_planning_intent(monkeypatch):
     parsed = await LLMRequirementExtractor().parse("随便说点什么")
 
     assert parsed.intent == "planning"
-    assert parsed.missing_required == ["destination", "date_range"]
+    assert parsed.missing_required == ["destination.city", "date_range.start", "date_range.end"]
 
 
 async def test_trip_type_merged_into_interests(monkeypatch):
@@ -149,7 +149,7 @@ async def test_ambiguous_requirement_marks_missing(monkeypatch):
 
     assert parsed.destination is None
     assert parsed.date_range is None
-    assert parsed.missing_required == ["destination", "date_range"]
+    assert parsed.missing_required == ["destination.city", "date_range.start", "date_range.end"]
 
 
 async def test_malformed_llm_output_falls_back_to_missing(monkeypatch):
@@ -160,7 +160,7 @@ async def test_malformed_llm_output_falls_back_to_missing(monkeypatch):
 
     assert parsed.destination is None
     assert parsed.date_range is None
-    assert parsed.missing_required == ["destination", "date_range"]
+    assert parsed.missing_required == ["destination.city", "date_range.start", "date_range.end"]
 
 
 async def test_absent_preferences_use_domain_defaults(monkeypatch):
@@ -274,5 +274,5 @@ async def test_failed_merge_without_history_falls_back(monkeypatch):
 
     assert parsed.destination is None
     assert parsed.date_range is None
-    assert parsed.missing_required == ["destination", "date_range"]
+    assert parsed.missing_required == ["destination.city", "date_range.start", "date_range.end"]
     assert parsed.intent == "planning"
