@@ -50,15 +50,18 @@ class LLMRequirementExtractor(RequirementExtractor):
                 destination=None,
                 date_range=None,
                 preferences=TravelPreferences(),
-                missing_required=["destination", "date_range"],
+                missing_required=["destination.city", "date_range.start", "date_range.end"],
                 intent="planning",
             )
 
         destination = None
-        if plan.destination and plan.destination.city and plan.destination.country:
+        if plan.destination and plan.destination.city:
+            # city 为必填项;country 由模型从 city 推断,缺失时按国内行程默认填充,
+            # 不列为用户必答项。绝不因 country 缺失而丢弃已抽到的 city。
+            country = plan.destination.country or "中国"
             destination = Destination(
                 city=plan.destination.city,
-                country=plan.destination.country,
+                country=country,
                 region=plan.destination.region,
             )
 
@@ -83,9 +86,12 @@ class LLMRequirementExtractor(RequirementExtractor):
 
         missing_required: list[str] = []
         if destination is None:
-            missing_required.append("destination")
+            missing_required.append("destination.city")
         if date_range is None:
-            missing_required.append("date_range")
+            if start is None:
+                missing_required.append("date_range.start")
+            if end is None:
+                missing_required.append("date_range.end")
 
         return ParsedRequirement(
             destination=destination,
