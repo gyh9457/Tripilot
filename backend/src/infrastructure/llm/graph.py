@@ -10,7 +10,9 @@
 没有使用 checkpointer,因此状态里可以直接放不可序列化的 Trip 实体。
 """
 
-from typing import Any, TypedDict
+import json
+import logging
+from typing import Any, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -18,15 +20,31 @@ from pydantic import ValidationError
 
 from src.domain.entities.trip import Trip
 from src.infrastructure.llm import client
+from src.infrastructure.llm.mcp_bridge import McpSession, amap_bridge
 from src.infrastructure.llm.prompts import SYSTEM_PROMPT, build_user_prompt
 from src.infrastructure.llm.schemas import TripPlan
 
 MAX_ATTEMPTS = 2
 
+# 工具调用循环步数上限（不消耗 MAX_ATTEMPTS 校验重试预算，见 design D3）。
+MAX_TOOL_STEPS = 8
+
+# 连续「整轮工具调用全部无有效结果」的熔断阈值：达到即停掉工具循环，
+# 让模型直接收尾。否则模型会拿空串反复换姿势重试，把步数跑满（实测最大的无效耗时）。
+MAX_CONSECUTIVE_TOOL_FAILURES = 2
+
+logger = logging.getLogger(__name__)
+
 # 单次回传的错误条数上限,避免异常输出把 prompt 撑爆。
 _MAX_ERRORS_IN_FEEDBACK = 10
 
 _FEEDBACK_HEADER = "\n\n上一次的输出未通过校验,请修正以下问题后重新输出完整的 JSON:\n"
+
+# 熔断后追加给模型的收尾指令：明确「不要再调用工具」。
+_TOOL_FAILURE_NOTICE = (
+    "地图查询工具当前不可用，连续的调用都没有返回有效结果。"
+    "请直接依据你已有的知识和上述对话中已获得的信息，输出完整的 JSON 行程，不要再调用任何工具。"
+)
 
 
 class PlanState(TypedDict):
@@ -57,21 +75,128 @@ def _format_errors(errors: list[str]) -> str:
     return "\n".join(f"{idx}. {msg}" for idx, msg in enumerate(errors[:_MAX_ERRORS_IN_FEEDBACK], 1))
 
 
-async def _generate(state: PlanState) -> dict[str, Any]:
-    prompt = state["user_prompt"]
-    if state["errors"]:
-        prompt += _FEEDBACK_HEADER + _format_errors(state["errors"])
+def _parse_tool_arguments(tool_call: Any) -> dict[str, Any]:
+    """解析模型返回的 tool_call 参数（字符串 JSON 或已结构化）。"""
+    raw = tool_call.function.arguments
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str):
+        if not raw:
+            return {}
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+    return {}
 
-    raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
 
+def _assistant_toolcall_message(message: Any) -> dict:
+    """把含 tool_calls 的助手消息回写为 OpenAI 格式，供工具结果消息挂靠。"""
+    return {
+        "role": "assistant",
+        "content": message.content or "",
+        "tool_calls": [
+            {
+                "id": tc.id,
+                "type": "function",
+                "function": {
+                    "name": tc.function.name,
+                    "arguments": tc.function.arguments
+                    if isinstance(tc.function.arguments, str)
+                    else json.dumps(tc.function.arguments),
+                },
+            }
+            for tc in message.tool_calls
+        ],
+    }
+
+
+async def _run_tool_loop(
+    messages: list[dict], tool_schemas: list[dict], mcp: McpSession
+) -> str:
+    """驱动「模型 → 工具 → 回填」循环，返回最终模型文本。
+
+    受 `MAX_TOOL_STEPS` 约束；达上限仍有 tool_calls 时以当前 content 收尾。
+    连续 `MAX_CONSECUTIVE_TOOL_FAILURES` 轮工具全部无有效结果则熔断：
+    去掉工具后再问一次模型，让它基于已有信息直接收尾。
+    循环发生在单次 `_generate` 内部，不消耗 trip-generation 的校验重试预算。
+    """
+    resp = await client.llm_chat(messages, tools=tool_schemas)
+    steps = 0
+    consecutive_failures = 0
+    while steps < MAX_TOOL_STEPS:
+        message = resp.choices[0].message
+        tool_calls: list[Any] = cast("list[Any]", message.tool_calls) or []
+        if not tool_calls:
+            break
+        messages.append(_assistant_toolcall_message(message))
+        got_result = False
+        for tool_call in tool_calls:
+            arguments = _parse_tool_arguments(tool_call)
+            result = await mcp.call_tool(tool_call.function.name, arguments)
+            if result.strip():
+                got_result = True
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": result,
+                }
+            )
+        consecutive_failures = 0 if got_result else consecutive_failures + 1
+        if consecutive_failures >= MAX_CONSECUTIVE_TOOL_FAILURES:
+            logger.warning(
+                "高德 MCP 连续 %s 轮无有效结果，熔断工具循环，改为纯模型收尾",
+                consecutive_failures,
+            )
+            messages.append({"role": "user", "content": _TOOL_FAILURE_NOTICE})
+            # 不再传 tools，模型无法继续调用工具，只能直接输出
+            resp = await client.llm_chat(messages)
+            break
+        resp = await client.llm_chat(messages, tools=tool_schemas)
+        steps += 1
+    return resp.choices[0].message.content or ""
+
+
+def _pack_result(raw: str, attempts: int) -> dict[str, Any]:
     plan: TripPlan | None = None
     errors: list[str] = []
     try:
         plan = TripPlan.model_validate_json(raw)
     except ValidationError as exc:
         errors = [f"输出不符合约定格式:{msg}" for msg in _validation_messages(exc)]
+    return {"plan": plan, "errors": errors, "attempts": attempts + 1}
 
-    return {"plan": plan, "errors": errors, "attempts": state["attempts"] + 1}
+
+async def _generate(state: PlanState) -> dict[str, Any]:
+    prompt = state["user_prompt"]
+    if state["errors"]:
+        prompt += _FEEDBACK_HEADER + _format_errors(state["errors"])
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": prompt},
+    ]
+
+    try:
+        # 一次生成内复用同一条 MCP 连接：schema 拉取与所有工具调用走同一会话，
+        # 避免每次 call_tool 都重新建连 + initialize（旧实现最大的无效开销）。
+        async with amap_bridge.open_session() as mcp:
+            if mcp is None:
+                # 未配置 key / 连接失败：保持原纯模型行为
+                raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
+                return _pack_result(raw, state["attempts"])
+            tool_schemas = await mcp.list_tools()
+            if not tool_schemas:
+                raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
+                return _pack_result(raw, state["attempts"])
+            content = await _run_tool_loop(messages, tool_schemas, mcp)
+    except Exception:
+        logger.exception("高德 MCP 工具循环异常，降级纯模型")
+        raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
+        return _pack_result(raw, state["attempts"])
+
+    return _pack_result(content, state["attempts"])
 
 
 async def _validate(state: PlanState) -> dict[str, Any]:
