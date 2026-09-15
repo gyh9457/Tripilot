@@ -265,6 +265,8 @@ function ConversationThread({
   const conversationIdRef = useRef<string | null>(conversationId ?? null);
   // 防止 React 18 StrictMode 下 effect 双调用导致重复建会话
   const didInitRef = useRef(false);
+  // 会话在后端已不存在(append 收到 404,如被软删 / 库被重置):置位后停写并提示用户。
+  const [conversationGone, setConversationGone] = useState(false);
 
   const flowState = deriveFlowState({
     hasMessages,
@@ -355,6 +357,14 @@ function ConversationThread({
     streamTripStatus(
       tripId,
       (event) => {
+        if (event.failed) {
+          // 生成失败（含任务被取消/超时）：退出生成态并回查失败消息，
+          // 切到 failed 态（而非永远等待 GENERATED）。SSE 仅推状态，
+          // 失败详情以会话内 GENERATION_FAILED 消息呈现（D8）。
+          controller.abort();
+          void refreshFailureState();
+          return;
+        }
         if (event.status !== 'GENERATED') return;
         // 终态：停止订阅并取回方案（SSE 仅推状态，不携带 days）
         controller.abort();
@@ -450,6 +460,31 @@ function ConversationThread({
         getOffTopicStreak: () => offTopicStreakRef.current,
         getHistory: () => parsedRef.current,
         getConversationId: () => conversationIdRef.current,
+        // append 收到 404:会话在后端已不存在。先清死 id,再异步重建一个新会话,
+        // 回填 ref 与 pending 缓存,使后续写入(含本轮重试)透明落到新会话,用户无感知。
+        // 重建失败才置 conversationGone 提示用户刷新。
+        onConversationLost: async () => {
+          conversationIdRef.current = null;
+          try {
+            sessionStorage.removeItem(PENDING_CONVERSATION_KEY);
+          } catch {
+            // sessionStorage 不可用时忽略,不影响主流程
+          }
+          try {
+            const conv = await api.conversations.create();
+            conversationIdRef.current = conv.id;
+            try {
+              sessionStorage.setItem(PENDING_CONVERSATION_KEY, conv.id);
+            } catch {
+              // sessionStorage 不可用时忽略
+            }
+            notifyConversationsChanged();
+            setConversationGone(false);
+          } catch {
+            // 重建失败:保留失效提示,等用户刷新
+            setConversationGone(true);
+          }
+        },
         onConfirmRequested: (next) => triggerGeneration(next),
       }),
     [triggerGeneration],
@@ -538,6 +573,13 @@ function ConversationThread({
           <div className="mx-auto w-full max-w-2xl rounded-md border border-dashed p-4 text-sm text-muted-foreground">
             <p>{offTopicNotice}</p>
             <p className="mt-1">你可以换种方式描述你的旅行想法。</p>
+          </div>
+        )}
+
+        {conversationGone && (
+          <div className="mx-auto w-full max-w-2xl rounded-md border border-dashed border-destructive/40 p-4 text-sm text-destructive">
+            <p>该会话已在服务端不存在（可能已被删除或服务端数据已重置）。</p>
+            <p className="mt-1">本次对话不再写入历史，刷新页面即可重新开始一段新会话。</p>
           </div>
         )}
 

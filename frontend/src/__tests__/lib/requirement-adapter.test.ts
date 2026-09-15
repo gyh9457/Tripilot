@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '@/lib/api';
 import { createRequirementAdapter, getMissingTokens } from '@/lib/assistant/requirement-adapter';
-import type { ParsedRequirement } from '@/types';
+import { ApiError, type ParsedRequirement } from '@/types';
 
 vi.mock('@/lib/api', () => ({
   api: { trips: { parse: vi.fn() }, conversations: { append: vi.fn() } },
@@ -270,11 +270,50 @@ describe('requirement-adapter (design D7: 对话消息持久化)', () => {
     await collect(adapter, userMessage('可以生成了'));
     expect(appendMock).toHaveBeenCalledTimes(2);
   });
+
+  it('on 404: recreates the conversation and retries the append with the new id', async () => {
+    parseMock.mockResolvedValueOnce(incomplete); // 助手回问 -> 产生 user+assistant 两次写入
+    let id = 'c-dead';
+    const getConversationId = vi.fn(() => id);
+    const onConversationLost = vi.fn().mockImplementation(async () => {
+      id = 'c-new'; // 模拟组件层重建并回填新 id
+    });
+    // 首次写入 404,重建后重试成功;助手消息直接写新 id
+    appendMock
+      .mockRejectedValueOnce(new ApiError('gone', 404, 'not_found'))
+      .mockResolvedValue({ id: 'm', role: 'user', content: '', created_at: '' });
+    const adapter = createRequirementAdapter(handlers({ getConversationId, onConversationLost }));
+
+    await collect(adapter, userMessage('去上海'));
+
+    // 1) 用户消息:首写 404 -> 触发重建 -> 用新 id 重试一次
+    expect(onConversationLost).toHaveBeenCalledTimes(1);
+    expect(appendMock).toHaveBeenNthCalledWith(1, 'c-dead', 'user', '去上海');
+    expect(appendMock).toHaveBeenNthCalledWith(2, 'c-new', 'user', '去上海');
+    // 2) 助手消息:直接写新 id(无 404)
+    expect(appendMock).toHaveBeenNthCalledWith(3, 'c-new', 'assistant', expect.any(String));
+    expect(appendMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('on 404 when recreate fails: degrades silently without retrying', async () => {
+    parseMock.mockResolvedValueOnce(incomplete); // 助手回问 -> 产生 user+assistant 两次写入
+    const getConversationId = vi.fn(() => 'c-dead');
+    const onConversationLost = vi.fn().mockRejectedValue(new Error('recreate failed'));
+    appendMock.mockRejectedValue(new ApiError('gone', 404, 'not_found'));
+    const adapter = createRequirementAdapter(handlers({ getConversationId, onConversationLost }));
+
+    const yielded = await collect(adapter, userMessage('去上海'));
+
+    // 重建失败(自身抛错)被吞掉:不冒泡到 onError,主流程仍产出回复;各失败 append 触发一次重建尝试,无重试
+    expect(yielded).toHaveLength(1);
+    expect(onConversationLost).toHaveBeenCalledTimes(2); // user + assistant 各 404 一次
+    expect(appendMock).toHaveBeenCalledTimes(2); // 两次均 404,无重试
+  });
 });
 
 describe('getMissingTokens', () => {
   it('derives missing slots from current field values, not the snapshot', () => {
-    expect(getMissingTokens(incomplete)).toEqual(['destination', 'date_range']);
+    expect(getMissingTokens(incomplete)).toEqual(['destination.city', 'date_range']);
     expect(getMissingTokens(complete)).toEqual([]);
   });
 });
