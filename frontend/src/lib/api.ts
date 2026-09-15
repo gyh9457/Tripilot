@@ -40,6 +40,8 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export interface TripStatusEvent {
   trip_id: string;
   status: TripStatus;
+  /** 生成失败（含任务被取消/超时）：前端据此切到 failed 态，而非永远等待 GENERATED。 */
+  failed?: boolean;
 }
 
 function parseSseFrame(frame: string): TripStatusEvent | null {

@@ -1,6 +1,6 @@
 import type { ChatModelAdapter, ThreadMessage } from '@assistant-ui/react';
 import { api } from '@/lib/api';
-import type { ParsedRequirement } from '@/types';
+import { type ParsedRequirement, ApiError } from '@/types';
 
 export interface RequirementAdapterHandlers {
   onParsed: (parsed: ParsedRequirement) => void;
@@ -13,6 +13,8 @@ export interface RequirementAdapterHandlers {
   onConfirmRequested?: (parsed: ParsedRequirement) => Promise<{ id: string } | null>;
   /** 返回当前会话 id(用于把对话消息持久化到会话);无会话时返回 null,可选。 */
   getConversationId?: () => string | null;
+  /** 会话在后端已不存在(append 收到 404)时重建会话(清死 id 并回填新 id),可选。可异步。 */
+  onConversationLost?: () => void | Promise<void>;
 }
 
 function lastUserText(messages: readonly ThreadMessage[]): string {
@@ -34,7 +36,7 @@ function lastUserText(messages: readonly ThreadMessage[]): string {
  */
 export function getMissingTokens(parsed: ParsedRequirement): string[] {
   const missing: string[] = [];
-  if (!parsed.destination?.city?.trim()) missing.push('destination');
+  if (!parsed.destination?.city?.trim()) missing.push('destination.city');
   if (!parsed.date_range?.start_date || !parsed.date_range?.end_date) {
     missing.push('date_range');
   }
@@ -56,8 +58,10 @@ function getOptionalMissing(parsed: ParsedRequirement): string[] {
 }
 
 const REQUIRED_PROMPTS: Record<string, string> = {
-  destination: '想去哪个城市？',
+  'destination.city': '想去哪个城市？',
   date_range: '打算什么时候出发、玩几天？',
+  'date_range.start': '打算什么时候出发、玩几天？',
+  'date_range.end': '打算什么时候出发、玩几天？',
 };
 
 /** 待补信息以编号条目呈现（画布页 3 / D3）：Markdown 有序列表，非表单控件。 */
@@ -123,15 +127,40 @@ function buildAssistantMessage(parsed: ParsedRequirement, offTopicStreak: number
 /**
  * 静默追加一条会话消息。写入失败仅记录、不阻断对话主流程(D7):
  * 极端情况下回放可能缺某轮,但记录优先于阻塞主流程。
+ * 会话已不存在(后端 404,如被软删/库被重置)时回调 onConversationLost 重建会话,
+ * 重建成功后用新 id 重试本消息一次,避免静默丢消息;重建失败则降级记录。
  */
 async function appendMessage(
-  conversationId: string,
+  getConversationId: () => string | null,
   role: 'user' | 'assistant',
   content: string,
+  onConversationLost?: () => void | Promise<void>,
 ): Promise<void> {
+  const id = getConversationId();
+  if (!id) return;
   try {
-    await api.conversations.append(conversationId, role, content);
+    await api.conversations.append(id, role, content);
   } catch (err) {
+    if (err instanceof ApiError && err.status === 404 && onConversationLost) {
+      // 会话在后端已不存在:先重建会话(组件层异步建新会话并回填 id),
+      // 成功后用新 id 重试本消息一次,本轮用户/助手消息不丢。
+      // 重建本身失败(如网络抖动)需静默降级,不可冒泡到 run 的 onError 把主流程打断。
+      try {
+        await onConversationLost();
+      } catch {
+        return;
+      }
+      const newId = getConversationId();
+      if (newId && newId !== id) {
+        try {
+          await api.conversations.append(newId, role, content);
+          return;
+        } catch {
+          // 重试仍失败:静默降级,不阻断主流程
+        }
+      }
+      return;
+    }
     console.error('[requirement-adapter] 会话消息写入失败', err);
   }
 }
@@ -150,16 +179,17 @@ export function createRequirementAdapter(
   return {
     async *run({ messages }) {
       const text = lastUserText(messages);
-      const conversationId = handlers.getConversationId?.() ?? null;
+      const getConversationId = handlers.getConversationId ?? (() => null);
       const history = handlers.getHistory ? handlers.getHistory() : null;
       try {
         const parsed = await api.trips.parse({ text, history });
         handlers.onParsed(parsed);
         const streak = handlers.getOffTopicStreak ? handlers.getOffTopicStreak() : 0;
 
-        // 解析成功后,先持久化用户本轮原始输入(D7)
-        if (conversationId) {
-          await appendMessage(conversationId, 'user', text);
+        // 解析成功后,先持久化用户本轮原始输入(D7)。每次 append 实时读 id:
+        // onConversationLost 重建后会话 id 变化时,后续写入(含本轮重试)自动落到新会话。
+        if (getConversationId()) {
+          await appendMessage(getConversationId, 'user', text, handlers.onConversationLost);
         }
 
         const complete = getMissingTokens(parsed).length === 0;
@@ -175,8 +205,8 @@ export function createRequirementAdapter(
             // 此处只回一句「已收到、开始生成」，不声称已生成完毕。
             const reply = '好的，已收到需求，正在为你生成行程…';
             yield { content: [{ type: 'text', text: reply }] };
-            if (conversationId) {
-              await appendMessage(conversationId, 'assistant', reply);
+            if (getConversationId()) {
+              await appendMessage(getConversationId, 'assistant', reply, handlers.onConversationLost);
             }
             return;
           }
@@ -184,8 +214,8 @@ export function createRequirementAdapter(
 
         const reply = buildAssistantMessage(parsed, streak);
         yield { content: [{ type: 'text', text: reply }] };
-        if (conversationId) {
-          await appendMessage(conversationId, 'assistant', reply);
+        if (getConversationId()) {
+          await appendMessage(getConversationId, 'assistant', reply, handlers.onConversationLost);
         }
       } catch (error) {
         handlers.onError(error);
