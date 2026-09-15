@@ -1,11 +1,16 @@
 .PHONY: dev dev-db dev-worker dev-backend dev-frontend install setup test test-backend test-frontend
 
+# 后端只访问国内端点（dashscope / mcp.amap.com）与 localhost，不需要系统 HTTP 代理。
+# 若用户终端导了代理（如 ~/.zshrc 的 Clash 7890）且代理未运行，LLM 调用会 Connection refused。
+# 启动后端/worker 时显式清掉代理环境变量，避免继承失效的代理。
+UNPROXY = env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY
+
 # 启动全部服务（数据库 + Redis + 后端 + worker + 前端）
 dev: dev-db
-	(cd backend && uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000 \
+	(cd backend && $(UNPROXY) uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000 \
 		--ssl-certfile ../certs/localhost.pem \
 		--ssl-keyfile ../certs/localhost-key.pem) & \
-	(cd backend && uv run arq src.infrastructure.jobs.worker.WorkerSettings) & \
+	(cd backend && $(UNPROXY) uv run arq src.infrastructure.jobs.worker.WorkerSettings) & \
 	(cd frontend && npm run dev -- \
 		--experimental-https \
 		--experimental-https-cert ../certs/localhost.pem \
@@ -18,11 +23,11 @@ dev-db:
 
 # 启动后台任务 worker（arq）
 dev-worker:
-	cd backend && uv run arq src.infrastructure.jobs.worker.WorkerSettings
+	cd backend && $(UNPROXY) uv run arq src.infrastructure.jobs.worker.WorkerSettings
 
 # 启动后端 API（https://localhost:8000）
 dev-backend:
-	cd backend && uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000 \
+	cd backend && $(UNPROXY) uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000 \
 		--ssl-certfile ../certs/localhost.pem \
 		--ssl-keyfile ../certs/localhost-key.pem
 
