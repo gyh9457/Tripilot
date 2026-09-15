@@ -49,7 +49,7 @@ _REQUIREMENT_INSTRUCTIONS = """
 
 要求:
 1. 只输出一个 JSON 对象,不要包含任何其他文字、注释或 markdown 代码块。
-2. 目的地(destination)与国家(country)需一并给出;日期区间(date_range)需给出起止日期(YYYY-MM-DD)。
+2. 目的地城市(destination.city)为必填;country 可由 city 推断,缺失时输出 null 即可,系统按国内行程默认填充,无需向用户追问。日期区间(date_range)需给出起止日期(YYYY-MM-DD);用户未给年份时输出当前年份(如"9月16日"输出 2026-09-16)。
 3. 行程类型/主题(如 亲子/商务/放松/蜜月)请并入 interests 列表,不要单独成字段。
 4. intent 字段表示本次输入的意图类别,必须输出以下三值之一:
    - "planning": 用户希望规划/生成一段行程(只要意图是排行程,即便目的地、日期等信息不全也算 planning)。
@@ -62,7 +62,7 @@ _REQUIREMENT_INSTRUCTIONS = """
    - "confirm": 用户确认当前需求无误、可以开始生成行程(如"没问题""就这样""开始排吧")。
    注意:action 描述「操作类型」而非「意图」;即便用户说"没问题",intent 仍应为 planning,不要误标为 inquiry 或 off_topic。若用户只是继续补充且未明确确认,输出 supplement 而非 confirm。
 6. 尽量抽取以下高频信号:同行构成(travelers)、约束(constraints)、必去点(must_visit)。
-7. 若某项必填信息(目的地、日期区间)用户未提供,对应字段输出 null,不得猜测填充默认值。
+7. 若必填信息(destination.city、日期区间)用户未提供,对应字段输出 null,不得猜测填充默认值;country 缺失属正常,输出 null 即可。
 """
 
 REQUIREMENT_SYSTEM_PROMPT = (
