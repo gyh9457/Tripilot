@@ -1,6 +1,6 @@
 import os
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from jose import ExpiredSignatureError
 
@@ -81,12 +81,23 @@ async def login(
 @router.post("/refresh")
 async def refresh(
     request: Request,
+    response: Response,
     auth: AuthUseCases = Depends(get_auth_use_cases),
 ):
     refresh_token = request.cookies.get("refresh_token")
     if not refresh_token:
         raise InvalidCredentialsError("missing refresh token")
-    access = await auth.refresh(refresh_token)
+    try:
+        access = await auth.refresh(refresh_token)
+    except InvalidTokenError:
+        # 失效/被篡改/旧格式令牌：清掉 cookie 强制重新登录，避免反复重试。
+        response = JSONResponse(
+            status_code=401,
+            content={"error": "invalid_token", "message": "会话已失效，请重新登录"},
+        )
+        response.delete_cookie("access_token", path="/api")
+        response.delete_cookie("refresh_token", path="/api/v1/auth")
+        return response
     user = await auth.get_user_from_token(access)
     response = JSONResponse(
         content=UserResponse(
