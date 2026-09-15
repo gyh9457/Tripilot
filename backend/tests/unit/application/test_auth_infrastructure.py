@@ -1,9 +1,9 @@
 import pytest
-from jose import ExpiredSignatureError
+from jose import ExpiredSignatureError, jwt as jose_jwt
 from uuid import uuid4
 
 from src.domain.exceptions import InvalidTokenError
-from src.infrastructure.auth.jwt import JWTTokenService
+from src.infrastructure.auth.jwt import ALGORITHM, JWTTokenService
 from src.infrastructure.auth.password import BcryptPasswordHasher
 
 
@@ -33,6 +33,21 @@ def test_decode_invalid_token_raises():
     svc = JWTTokenService(secret="test-secret")
     with pytest.raises(InvalidTokenError):
         svc.decode_access_token("not-a-valid-token")
+
+
+def test_decode_missing_token_version_raises():
+    # 旧格式令牌（无 token_version 声明）须转成 InvalidTokenError 而非漏出 KeyError(500)。
+    svc = JWTTokenService(secret="test-secret")
+    legacy = jose_jwt.encode(
+        {"sub": str(uuid4()), "type": "refresh"}, svc.secret, algorithm=ALGORITHM
+    )
+    with pytest.raises(InvalidTokenError):
+        svc.decode_refresh_token(legacy)
+    legacy_access = jose_jwt.encode(
+        {"sub": str(uuid4()), "type": "access"}, svc.secret, algorithm=ALGORITHM
+    )
+    with pytest.raises(InvalidTokenError):
+        svc.decode_access_token(legacy_access)
 
 
 def test_decode_token_with_wrong_secret_raises():
