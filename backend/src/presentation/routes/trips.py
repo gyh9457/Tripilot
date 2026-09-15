@@ -155,6 +155,10 @@ async def _status_stream(
                 continue
             payload = json.loads(message["data"])
             yield _sse_event(payload)
+            # 失败事件状态仍是 PLANNING（行程不回翻终态），需单独判 failed 收尾，
+            # 否则流不关闭，未主动断开的订阅端会一直挂着等不到 GENERATED。
+            if payload.get("failed"):
+                return
             if TripStatus(payload["status"]) != TripStatus.PLANNING:
                 return
     finally:
