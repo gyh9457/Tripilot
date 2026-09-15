@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -99,13 +100,17 @@ class TripUseCases:
         try:
             trip = await self.planner.generate(trip)
             trip.status = TripStatus.GENERATED
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
             # 失败不回翻为终态（TripStatus.FAILED 已废弃）。
             # 写 GENERATION_FAILED 消息到所属会话，行程保持 PLANNING。
+            # 同时捕获 CancelledError：arq 任务超时被取消（默认 job_timeout=300s）
+            # 或 worker 重启都会以 CancelledError 中断生成；若不捕获，trip 会永久
+            # 停在有失败消息也没有 GENERATED 的半生成态，前端 SSE 永远等不到
+            # GENERATED → 表现为「卡在生成」。捕获后记录失败，前端可感知并重试。
             await self._write_failure_message(
                 trip, reason=_summarize_exception(exc)
             )
-            await self._publish(trip.id, trip.status)
+            await self._publish(trip.id, trip.status, failed=True)
             return
         await self.trips.save(trip)
         await self._publish(trip.id, trip.status)
@@ -125,9 +130,11 @@ class TripUseCases:
     async def delete_trip(self, trip_id: UUID, user_id: UUID) -> None:
         await self.trips.delete(trip_id, user_id)
 
-    async def _publish(self, trip_id: UUID, status: TripStatus) -> None:
+    async def _publish(
+        self, trip_id: UUID, status: TripStatus, failed: bool = False
+    ) -> None:
         if self.events is not None:
-            await self.events.publish(trip_id, status)
+            await self.events.publish(trip_id, status, failed=failed)
 
     async def _clear_failure_messages(self, conversation_id: UUID) -> None:
         # conversation-native-ui D1：重跑前清除该会话旧 GENERATION_FAILED 消息，
