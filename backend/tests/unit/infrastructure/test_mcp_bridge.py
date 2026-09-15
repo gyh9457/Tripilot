@@ -1,0 +1,249 @@
+"""AmapMcpBridge 单元测试：过滤、降级、超时、鉴权失败（不触网，Fake session）。"""
+
+import asyncio
+import time
+from typing import Any
+
+import pytest
+
+from src.infrastructure.llm import mcp_bridge
+from src.infrastructure.llm.mcp_bridge import AmapMcpBridge
+
+
+class _FakeContent:
+    def __init__(self, text: str) -> None:
+        self.type = "text"
+        self.text = text
+
+
+class _FakeTool:
+    def __init__(self, name: str, description: str = "", schema: dict | None = None) -> None:
+        self.name = name
+        self.description = description
+        self.input_schema = schema or {}
+
+
+class _FakeListResult:
+    def __init__(self, tools: list[_FakeTool]) -> None:
+        self.tools = tools
+
+
+class _FakeCallResult:
+    def __init__(self, text: str, is_error: bool = False) -> None:
+        self.is_error = is_error
+        self.content = [_FakeContent(text)]
+
+
+class _FakeSession:
+    def __init__(
+        self,
+        *,
+        tools: list[_FakeTool] | None = None,
+        call_result: _FakeCallResult | None = None,
+        call_should_sleep: float = 0.0,
+        list_raises: bool = False,
+        call_raises: bool = False,
+    ) -> None:
+        self._tools = tools or []
+        self._call_result = call_result
+        self._call_should_sleep = call_should_sleep
+        self._list_raises = list_raises
+        self._call_raises = call_raises
+        self._call_count = 0
+
+    async def initialize(self) -> None:
+        return None
+
+    async def __aenter__(self) -> "_FakeSession":
+        return self
+
+    async def __aexit__(self, *exc: Any) -> bool:
+        return False
+
+    async def list_tools(self) -> _FakeListResult:
+        if self._list_raises:
+            raise RuntimeError("connection refused")
+        return _FakeListResult(self._tools)
+
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> _FakeCallResult:
+        self._call_count += 1
+        if self._call_raises:
+            raise RuntimeError("auth failed")
+        if self._call_should_sleep:
+            await asyncio.sleep(self._call_should_sleep)
+        return self._call_result
+
+
+def _patch_session(
+    monkeypatch: pytest.MonkeyPatch,
+    session: _FakeSession,
+    *,
+    on_connect: Any = None,
+    client_session_raises: bool = False,
+) -> None:
+    """用 Fake session 替换真实 MCP 连接，避免触网。
+
+    on_connect: 每次建连时回调（用于断言连接复用）。
+    client_session_raises: 让 ClientSession 构造失败（模拟端点不可达）。
+    """
+
+    class _Ctx:
+        def __init__(self, sess: _FakeSession) -> None:
+            self._sess = sess
+
+        async def __aenter__(self):
+            if on_connect is not None:
+                on_connect()
+            return (None, None)
+
+        async def __aexit__(self, *exc: Any) -> bool:
+            return False
+
+    def fake_streamable_http_client(url: str, **kwargs: Any) -> _Ctx:
+        return _Ctx(session)
+
+    def fake_client_session(read_stream: Any, write_stream: Any) -> _FakeSession:
+        if client_session_raises:
+            raise RuntimeError("connection refused")
+        return session
+
+    monkeypatch.setattr(mcp_bridge, "streamable_http_client", fake_streamable_http_client)
+    monkeypatch.setattr(mcp_bridge, "ClientSession", fake_client_session)
+
+
+async def test_list_tools_filters_schema_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = _FakeSession(
+        tools=[
+            _FakeTool("maps_text_search"),
+            _FakeTool("maps_schema_deeplink"),
+            _FakeTool("maps_weather"),
+        ]
+    )
+    _patch_session(monkeypatch, session)
+
+    result = await AmapMcpBridge("key").list_tools()
+
+    assert result is not None
+    names = [t["function"]["name"] for t in result]
+    assert names == ["maps_text_search", "maps_weather"]
+    assert all(t["type"] == "function" for t in result)
+
+
+async def test_list_tools_connection_failure_returns_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = _FakeSession(list_raises=True)
+    _patch_session(monkeypatch, session)
+
+    result = await AmapMcpBridge("key").list_tools()
+
+    assert result is None
+
+
+async def test_call_tool_extracts_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = _FakeSession(call_result=_FakeCallResult("东京站"))
+    _patch_session(monkeypatch, session)
+
+    result = await AmapMcpBridge("key").call_tool("maps_text_search", {"q": "东京"})
+
+    assert result == "东京站"
+
+
+async def test_call_tool_error_result_returns_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = _FakeSession(call_result=_FakeCallResult("boom", is_error=True))
+    _patch_session(monkeypatch, session)
+
+    result = await AmapMcpBridge("key").call_tool("maps_text_search", {})
+
+    assert result == ""
+
+
+async def test_call_tool_timeout_returns_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 缩短超时，让慢调用触发 wait_for 超时
+    monkeypatch.setattr(mcp_bridge, "_CALL_TIMEOUT_SECONDS", 0.05)
+    session = _FakeSession(call_result=_FakeCallResult("late"), call_should_sleep=0.3)
+    _patch_session(monkeypatch, session)
+
+    result = await AmapMcpBridge("key").call_tool("maps_text_search", {})
+
+    assert result == ""
+
+
+async def test_call_tool_auth_failure_returns_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = _FakeSession(call_raises=True)
+    _patch_session(monkeypatch, session)
+
+    result = await AmapMcpBridge("key").call_tool("maps_text_search", {})
+
+    assert result == ""
+
+
+async def test_open_session_reuses_single_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """一次生成内多次工具调用必须共用同一条连接（根治项 1）。"""
+    connects: list[int] = []
+    session = _FakeSession(call_result=_FakeCallResult("鼓浪屿"))
+    _patch_session(monkeypatch, session, on_connect=lambda: connects.append(1))
+
+    bridge = AmapMcpBridge("key")
+    async with bridge.open_session() as mcp:
+        assert mcp is not None
+        assert await mcp.call_tool("maps_text_search", {"q": "a"}) == "鼓浪屿"
+        assert await mcp.call_tool("maps_geo", {"q": "b"}) == "鼓浪屿"
+        assert await mcp.call_tool("maps_weather", {"q": "c"}) == "鼓浪屿"
+
+    assert len(connects) == 1  # 3 次调用只建连 1 次
+
+
+async def test_open_session_unavailable_yields_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    """端点不可达时 yield None，由调用方降级纯模型，不抛异常。"""
+    _patch_session(monkeypatch, _FakeSession(), client_session_raises=True)
+
+    async with AmapMcpBridge("key").open_session() as mcp:
+        assert mcp is None
+
+
+async def test_disabled_key_returns_none_and_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    bridge = AmapMcpBridge(None)  # 未配置 key
+
+    assert await bridge.list_tools() is None
+    assert await bridge.call_tool("maps_text_search", {}) == ""
+    async with bridge.open_session() as mcp:
+        assert mcp is None
+
+
+async def test_call_tool_rate_limiter_throttles_excess(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """连续调用超过免费配额(3/s)时，令牌桶应把后续调用节流到约 1/3s 间隔。"""
+    session = _FakeSession(call_result=_FakeCallResult("ok"))
+    _patch_session(monkeypatch, session)
+
+    bridge = AmapMcpBridge("key")
+    async with bridge.open_session() as mcp:
+        assert mcp is not None
+        await mcp.list_tools()  # 填充 schema 缓存，避免守卫拦截
+        start = time.monotonic()
+        # burst=3，第 4 次调用需等待一个令牌周期(≈1/3s)
+        for _ in range(4):
+            await mcp.call_tool("maps_text_search", {"q": "x"})
+        elapsed = time.monotonic() - start
+    # 前 3 次瞬时，第 4 次被节流约 0.33s；留余量判 ≥0.2s
+    assert elapsed >= 0.2
+
+
+async def test_call_tool_retries_on_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """高德返回 CUQPS 限流错误时，call_tool 应退避重试而非直接返空串；
+    重试耗尽才返回空串，且真实调用次数 = 1 + 重试次数。"""
+    monkeypatch.setattr(mcp_bridge, "_RATE_LIMIT_BACKOFF_BASE", 0.01)  # 加速测试
+    session = _FakeSession(
+        call_result=_FakeCallResult(
+            "API 调用失败：CUQPS_HAS_EXCEEDED_THE_LIMIT", is_error=True
+        )
+    )
+    _patch_session(monkeypatch, session)
+
+    result = await AmapMcpBridge("key").call_tool("maps_text_search", {"q": "x"})
+
+    assert result == ""
+    assert session._call_count == mcp_bridge._RATE_LIMIT_MAX_RETRIES + 1
+

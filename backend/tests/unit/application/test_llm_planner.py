@@ -1,3 +1,4 @@
+import contextlib
 import json
 from datetime import date
 from uuid import uuid4
@@ -7,7 +8,7 @@ import pytest
 from src.domain.entities.trip import Trip, TripStatus
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
-from src.infrastructure.llm import client
+from src.infrastructure.llm import client, mcp_bridge
 from src.infrastructure.llm.graph import ItineraryPlanError
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
 
@@ -48,7 +49,10 @@ def make_trip() -> Trip:
 
 
 def patch_llm(monkeypatch, *responses: str) -> list[str]:
-    """替换 llm_complete,按序返回 responses(最后一次会重复),并记录收到的 user prompt。"""
+    """替换 llm_complete,按序返回 responses(最后一次会重复),并记录收到的 user prompt。
+
+    同时禁用高德 MCP 桥接层（纯模型路径），避免测试环境触网。
+    """
     prompts: list[str] = []
 
     async def fake_complete(system_prompt, user_prompt, *, model=None):
@@ -56,6 +60,14 @@ def patch_llm(monkeypatch, *responses: str) -> list[str]:
         return responses[min(len(prompts) - 1, len(responses) - 1)]
 
     monkeypatch.setattr(client, "llm_complete", fake_complete)
+
+    # 让 open_session 返回 None（无可用会话），_generate 就会走纯模型路径，避免触网。
+    # 注意入口是 open_session 而非 list_tools：工具调用与 schema 拉取都在会话内进行。
+    @contextlib.asynccontextmanager
+    async def fake_open_session():
+        yield None
+
+    monkeypatch.setattr(mcp_bridge.amap_bridge, "open_session", fake_open_session)
     return prompts
 
 
