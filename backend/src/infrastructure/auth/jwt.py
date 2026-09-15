@@ -52,20 +52,28 @@ class JWTTokenService:
             raise InvalidTokenError(_INVALID_TYPE)
         return UUID(payload["sub"])
 
+    def _require_claims(self, payload: dict, expected_type: str) -> tuple[UUID, int]:
+        if payload.get("type") != expected_type:
+            raise InvalidTokenError(_INVALID_TYPE)
+        sub = payload.get("sub")
+        version = payload.get("token_version")
+        if sub is None or version is None:
+            raise InvalidTokenError(_INVALID_TYPE)
+        try:
+            return UUID(sub), int(version)
+        except (ValueError, TypeError) as exc:
+            raise InvalidTokenError(_INVALID_TYPE) from exc
+
     def decode_access_token(self, token: str) -> tuple[UUID, int]:
         try:
             payload = jwt.decode(token, self.secret, algorithms=[ALGORITHM])
         except JWTError as exc:
             raise InvalidTokenError("invalid token") from exc
-        if payload.get("type") != "access":
-            raise InvalidTokenError(_INVALID_TYPE)
-        return UUID(payload["sub"]), int(payload["token_version"])
+        return self._require_claims(payload, "access")
 
     def decode_refresh_token(self, token: str) -> tuple[UUID, int]:
         try:
             payload = jwt.decode(token, self.secret, algorithms=[ALGORITHM])
         except JWTError as exc:
             raise InvalidTokenError("invalid token") from exc
-        if payload.get("type") != "refresh":
-            raise InvalidTokenError(_INVALID_TYPE)
-        return UUID(payload["sub"]), int(payload["token_version"])
+        return self._require_claims(payload, "refresh")
