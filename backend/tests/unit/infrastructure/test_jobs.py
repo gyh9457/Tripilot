@@ -52,6 +52,26 @@ async def test_status_publisher_publishes():
     assert fake.published == [
         (
             f"trip:{trip_id}:status",
-            json.dumps({"trip_id": str(trip_id), "status": "GENERATED"}),
+            json.dumps(
+                {"trip_id": str(trip_id), "status": "GENERATED", "failed": False}
+            ),
+        )
+    ]
+
+
+async def test_status_publisher_publishes_failed_flag():
+    """生成失败（含被取消）时须带 failed=True，前端据此退出「生成中」态。"""
+    fake = FakeRedis()
+    publisher = RedisStatusPublisher(cast(Redis, fake))
+    trip_id = uuid4()
+
+    await publisher.publish(trip_id, TripStatus.PLANNING, failed=True)
+
+    assert fake.published == [
+        (
+            f"trip:{trip_id}:status",
+            json.dumps(
+                {"trip_id": str(trip_id), "status": "PLANNING", "failed": True}
+            ),
         )
     ]

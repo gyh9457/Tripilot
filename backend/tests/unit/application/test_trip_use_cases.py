@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from datetime import date
 from uuid import UUID, uuid4
@@ -137,12 +139,17 @@ class FakeConversationRepository(ConversationRepository):
 class FakePlanner(ItineraryPlanner):
     """FakePlanner 不再设 status（status 由 use case 控制）；仅填 days 或抛异常。"""
 
-    def __init__(self, fail: bool = False):
+    def __init__(self, fail: bool = False, cancel: bool = False):
         self.fail = fail
+        self.cancel = cancel
         self.calls = 0
 
     async def generate(self, trip: Trip) -> Trip:
         self.calls += 1
+        if self.cancel:
+            # arq job_timeout 到期 / worker 重启时生成被取消：
+            # CancelledError 是 BaseException 子类，except Exception 抓不到。
+            raise asyncio.CancelledError()
         if self.fail:
             raise RuntimeError("llm down")
         trip.days = [
@@ -162,9 +169,11 @@ class FakeJobQueue(JobQueue):
 class FakeStatusPublisher(StatusPublisher):
     def __init__(self):
         self.events: list = []
+        self.failed_flags: list = []
 
-    async def publish(self, trip_id, status):
+    async def publish(self, trip_id, status, failed: bool = False):
         self.events.append((trip_id, status))
+        self.failed_flags.append(failed)
 
 
 def make_dest() -> Destination:
@@ -318,6 +327,34 @@ async def test_complete_generation_failure_writes_message_keeps_planning():
     assert msg.type == MessageType.GENERATION_FAILED
     assert msg.conversation_id == conv_id
     assert "llm down" in msg.content
+
+
+async def test_complete_generation_cancelled_writes_failure_and_publishes_failed():
+    """arq 超时取消以 CancelledError 中断：须写失败消息且推 failed 事件。
+
+    否则 trip 停在「无 GENERATED 也无失败回流」的半生成态，前端永远卡在生成。
+    """
+    repo = FakeTripRepository()
+    conv_repo = FakeConversationRepository()
+    events = FakeStatusPublisher()
+    uc = make_uc(repo, FakePlanner(cancel=True), conv_repo=conv_repo, events=events)
+    user_id = uuid4()
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    trip, _ = await uc.create_trip(
+        user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
+    )
+
+    await uc.complete_generation(trip.id, user_id)  # 不应向外抛 CancelledError
+
+    updated = await repo.get_by_id(trip.id, user_id)
+    assert updated is not None
+    assert updated.status == TripStatus.PLANNING
+    assert events.events == [(trip.id, TripStatus.PLANNING)]
+    assert events.failed_flags == [True]
+
+    msgs = conv_repo.messages
+    assert len(msgs) == 1
+    assert msgs[0].type == MessageType.GENERATION_FAILED
 
 
 async def test_complete_generation_skips_non_planning():
