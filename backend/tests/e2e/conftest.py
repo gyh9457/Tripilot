@@ -76,10 +76,12 @@ class FakeStatusPublisher(StatusPublisher):
     def __init__(self, redis):
         self.redis = redis
 
-    async def publish(self, trip_id, status):
+    async def publish(self, trip_id, status, failed: bool = False):
         await self.redis.publish(
             RedisStatusPublisher.channel(trip_id),
-            json.dumps({"trip_id": str(trip_id), "status": status.value}),
+            json.dumps(
+                {"trip_id": str(trip_id), "status": status.value, "failed": failed}
+            ),
         )
 
 
