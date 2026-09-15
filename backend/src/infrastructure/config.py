@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4o-mini"
     llm_api_key: str = ""
 
+    # 高德 MCP（地图工具接入；仅 key，transport 固定为 Streamable HTTP）
+    amap_mcp_key: str | None = None
+
     # Redis（任务队列 + 状态发布）
     redis_url: str = "redis://localhost:6379"
 
