@@ -464,7 +464,9 @@ async def test_delete_trip_soft_delete_hides_from_list():
     )
 
     await uc.delete_trip(created.id, user_id)
-    assert await uc.get_trip(created.id, user_id) is None
+    # 软删后 get_trip 抛 TripNotFoundError（404），与 trip-generation「行程读取过滤软删除」契约一致
+    with pytest.raises(TripNotFoundError):
+        await uc.get_trip(created.id, user_id)
     # 列表不含软删行
     assert await uc.list_trips(user_id) == []
 

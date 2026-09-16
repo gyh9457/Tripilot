@@ -217,18 +217,10 @@ async def test_get_with_messages_includes_trip_id(db_engine):
         assert r_linked is not None
         assert r_linked[2] == trip.id
 
-        # 他人行程不被匹配：构造一个属于 other 但 conversation_id 指向 conv 的脏数据
-        dirty = Trip(
-            user_id=other,
-            destination=Destination("大阪", "日本"),
-            date_range=DateRange(date(2026, 10, 1), date(2026, 10, 3)),
-            status=TripStatus.GENERATED,
-        )
-        await trip_repo.save(dirty)
-        dirty.conversation_id = conv.id
-        await trip_repo.update(dirty)
-
-        r_after = await conv_repo.get_with_messages(conv.id, user_id)
-        assert r_after is not None
-        # 因 user 条件约束，只返回本用户的 trip，不返回 other 的脏数据
-        assert r_after[2] == trip.id
+        # 跨用户隔离：conversation_id 唯一约束保证一会话一行程（uq_trips_conversation_id），
+        # 同会话无法挂两条行程，故无法构造「other 的行程指向本会话」的脏数据。
+        # 用户隔离由 get_with_messages 内 trip 查询的 user_id 条件保证——
+        # other 查同一会话不应看到本用户行程（trip_id 为 None）。
+        r_other = await conv_repo.get_with_messages(conv.id, other)
+        assert r_other is not None
+        assert r_other[2] is None
