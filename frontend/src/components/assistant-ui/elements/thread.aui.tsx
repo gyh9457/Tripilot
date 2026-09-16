@@ -188,6 +188,14 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
           <AuiIf condition={isNewChatView}>
             <Welcome />
           </AuiIf>
+          {/* local：欢迎态建议原本放在输入框下方的 footer 内，且由 composer.isEmpty
+              控制卸载。本项目建议实际来自 ConversationWelcome（视口内），footer 内的
+              ThreadSuggestions 在 s.thread.suggestions 为空时仅占一个 gap-4 的零高节点；
+              输入后它卸载会使 footer 收缩、输入框（footer 首子）随之下移约 16px。
+              移到视口欢迎区与 Welcome 同流后，footer 只剩输入框、高度恒定，不再跳动。 */}
+          <AuiIf condition={(s) => isNewChatView(s) && s.composer.isEmpty}>
+            <ThreadSuggestions />
+          </AuiIf>
           <AuiIf condition={isHistoryLoadingView}>
             <ThreadHistorySkeleton />
           </AuiIf>
@@ -220,9 +228,6 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
         <ThreadScrollToBottom />
         <ThreadFollowupSuggestions />
         <Composer autoFocus={autoFocus} />
-        <AuiIf condition={(s) => isNewChatView(s) && s.composer.isEmpty}>
-          <ThreadSuggestions />
-        </AuiIf>
       </div>
     </ThreadPrimitive.Root>
   );
