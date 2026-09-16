@@ -58,6 +58,7 @@ def make_state() -> dict:
         "plan": None,
         "errors": [],
         "attempts": 0,
+        "messages": None,  # generation-hardening D2：首轮为 None，重试时由 _generate 回写复用
     }
 
 
@@ -262,3 +263,58 @@ async def test_generate_bad_key_falls_back_to_llm_complete(
 
     assert result["plan"] is not None
     assert chat_calls == []
+
+
+async def test_generate_first_round_writes_back_messages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """generation-hardening D2：首轮工具循环后须回写累计 messages（含工具结果），供重试复用。"""
+    tc = [_ToolCall("c1", "maps_text_search", {"q": "东京"})]
+    responses = [_Resp("thinking", tc), _Resp(SAMPLE_JSON)]
+    patch_llm_chat(monkeypatch, responses)
+    mcp = _FakeMcpSession(lambda n, a: "ok")
+    patch_open_session(monkeypatch, mcp)
+
+    result = await _generate(make_state())
+
+    assert result["messages"] is not None
+    # 回写内容含工具结果消息（重试路径依赖它恢复 POI 上下文）
+    assert any(m.get("role") == "tool" for m in result["messages"])
+
+
+async def test_generate_retry_reuses_messages_without_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """generation-hardening D2：校验失败重试复用上一轮 messages、不重跑工具循环。"""
+    prior_messages = [
+        {"role": "system", "content": "s"},
+        {"role": "user", "content": "u"},
+        {"role": "assistant", "content": "", "tool_calls": []},
+        {"role": "tool", "tool_call_id": "c1", "content": '{"found": true}'},
+    ]
+    chat_calls: list[dict] = patch_llm_chat(monkeypatch, [_Resp(SAMPLE_JSON)])
+    mcp = _FakeMcpSession(lambda n, a: "ok")
+    patch_open_session(monkeypatch, mcp)
+
+    state = {
+        "trip": make_trip(),
+        "user_prompt": "u",
+        "plan": None,
+        "errors": ["行程应为 3 天,实际输出了 2 天"],
+        "attempts": 1,
+        "messages": prior_messages,
+    }
+    result = await _generate(state)
+
+    # 未进入工具循环：MCP 未被调用
+    assert mcp.calls == []
+    # 未携带 tools 调用模型
+    assert chat_calls[-1]["tools"] is None
+    # 复用上一轮上下文：请求体含工具结果消息 + 追加的校验错误
+    sent = chat_calls[-1]["messages"]
+    assert sent[0:4] == prior_messages
+    assert sent[-1]["role"] == "user"
+    assert "行程应为 3 天" in sent[-1]["content"]
+    # 重试仍只计一次 attempts 增量
+    assert result["attempts"] == 2
+    assert result["plan"] is not None
