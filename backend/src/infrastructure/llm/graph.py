@@ -27,7 +27,9 @@ from src.infrastructure.llm.schemas import TripPlan
 MAX_ATTEMPTS = 2
 
 # 工具调用循环步数上限（不消耗 MAX_ATTEMPTS 校验重试预算，见 design D3）。
-MAX_TOOL_STEPS = 8
+# generation-hardening D1：8→3，把单次生成耗时压到可控区间；空转步仍由
+# MAX_CONSECUTIVE_TOOL_FAILURES 熔断兜底，本项只收紧「成功多步工具调用」场景。
+MAX_TOOL_STEPS = 3
 
 # 连续「整轮工具调用全部无有效结果」的熔断阈值：达到即停掉工具循环，
 # 让模型直接收尾。否则模型会拿空串反复换姿势重试，把步数跑满（实测最大的无效耗时）。
@@ -53,6 +55,9 @@ class PlanState(TypedDict):
     plan: TripPlan | None
     errors: list[str]
     attempts: int
+    # generation-hardening D2：首轮工具循环结束后回写累计 messages（含工具结果），
+    # 供校验失败重试时复用，避免重跑整轮工具循环。默认 None（首轮）。
+    messages: list[dict] | None
 
 
 class ItineraryPlanError(Exception):
@@ -169,9 +174,24 @@ def _pack_result(raw: str, attempts: int) -> dict[str, Any]:
 
 
 async def _generate(state: PlanState) -> dict[str, Any]:
+    errors = state["errors"]
+
+    # generation-hardening D2：校验失败重试路径。
+    # 复用上一轮已采集的上下文（state["messages"] 含工具结果），仅追加校验错误、
+    # 不带 tools 直接请求模型修正——不再进入 _run_tool_loop 重跑工具循环。
+    # 关键不变量：messages 必须由首轮回写，否则重试会丢失 POI 信息，比现状更差。
+    prior = state["messages"]
+    if prior is not None:
+        feedback = (_FEEDBACK_HEADER + _format_errors(errors)) if errors else ""
+        messages = list(prior)  # 复制，避免就地改 state
+        if feedback:
+            messages.append({"role": "user", "content": feedback})
+        resp = await client.llm_chat(messages)  # 不带 tools → 模型无法再调用工具
+        return _pack_result(resp.choices[0].message.content or "", state["attempts"])
+
     prompt = state["user_prompt"]
-    if state["errors"]:
-        prompt += _FEEDBACK_HEADER + _format_errors(state["errors"])
+    if errors:
+        prompt += _FEEDBACK_HEADER + _format_errors(errors)
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -185,18 +205,27 @@ async def _generate(state: PlanState) -> dict[str, Any]:
             if mcp is None:
                 # 未配置 key / 连接失败：保持原纯模型行为
                 raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
-                return _pack_result(raw, state["attempts"])
+                result = _pack_result(raw, state["attempts"])
+                result["messages"] = messages
+                return result
             tool_schemas = await mcp.list_tools()
             if not tool_schemas:
                 raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
-                return _pack_result(raw, state["attempts"])
+                result = _pack_result(raw, state["attempts"])
+                result["messages"] = messages
+                return result
             content = await _run_tool_loop(messages, tool_schemas, mcp)
     except Exception:
         logger.exception("高德 MCP 工具循环异常，降级纯模型")
         raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
-        return _pack_result(raw, state["attempts"])
+        result = _pack_result(raw, state["attempts"])
+        result["messages"] = messages
+        return result
 
-    return _pack_result(content, state["attempts"])
+    result = _pack_result(content, state["attempts"])
+    # 回写累计 messages（含工具结果），供校验失败重试复用，避免重跑工具循环。
+    result["messages"] = messages
+    return result
 
 
 async def _validate(state: PlanState) -> dict[str, Any]:
@@ -247,6 +276,7 @@ async def plan_itinerary(trip: Trip) -> TripPlan:
             "plan": None,
             "errors": [],
             "attempts": 0,
+            "messages": None,
         }
     )
     if state["plan"] is None or state["errors"]:
