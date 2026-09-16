@@ -1,29 +1,38 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { GENERATION_STAGES, STAGE_INTERVAL_MS } from '@/lib/assistant/flow-state';
+import {
+  GENERATION_STAGES,
+  STAGE_INTERVAL_MS,
+  deriveHonestWaitState,
+} from '@/lib/assistant/flow-state';
 
 /**
  * 生成卡片（conversation-flow-ui D2）：阶段清单 + 进度条 + 可离开说明。
  *
  * 后端不推阶段，阶段由前端按固定节奏近似推进；终态到达时由 `done` 立即置满，
- * 超时则停在最后一阶段的进行中态，不假装完成。界面不显示数字百分比。
+ * 超时则进入「诚实等待态」（generation-hardening D4）：显示「仍在生成 · 已等待 Xs / 预计还需约 Ys」，
+ * 不再假装完成。界面不显示数字百分比。
  */
 export function GenerationProgressCard({
   destination,
   dayCount,
   done = false,
+  createdAt,
 }: {
   destination?: string | null;
   dayCount?: number;
   done?: boolean;
+  createdAt?: string | null;
 }) {
   const [stage, setStage] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     if (done) return;
     const timer = setInterval(() => {
       setStage((current) => (current < GENERATION_STAGES.length - 1 ? current + 1 : current));
+      setNow(Date.now());
     }, STAGE_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [done]);
@@ -32,6 +41,14 @@ export function GenerationProgressCard({
     ? `正在为你规划${destination}${dayCount ? ` ${dayCount} 日` : ''}行程…`
     : '正在为你规划行程…';
   const progress = done ? 100 : (stage / GENERATION_STAGES.length) * 100 + 12.5;
+
+  // generation-hardening D4：阶段走完仍未终态 → 诚实等待态。时间取自后端 created_at。
+  const honest = deriveHonestWaitState({
+    stageIndex: stage,
+    stageCount: GENERATION_STAGES.length,
+    createdAt,
+    now,
+  });
 
   return (
     <div
@@ -78,7 +95,9 @@ export function GenerationProgressCard({
       </div>
 
       <p className="text-xs text-muted-foreground">
-        可以离开页面，完成后在行程列表中可见
+        {honest.waiting && !done
+          ? `仍在生成 · 已等待 ${honest.waitedSeconds}s / 预计还需约 ${honest.estimatedRemainingSeconds}s`
+          : '可以离开页面，完成后在行程列表中可见'}
       </p>
     </div>
   );

@@ -153,6 +153,9 @@ class TripOut(BaseModel):
     # 软删时间戳（trip-generation spec）。非空表示已被软删，
     # 但因仓储已加 deleted_at IS NULL 过滤，正常列表/详情不应见此字段为非空。
     deleted_at: datetime.datetime | None = None
+    # generation-hardening D4：行程创建时间，前端据此算「已等待 Xs」，
+    # 供断线重连首屏直接计算，刷新后时间一致。
+    created_at: datetime.datetime | None = None
 
     @classmethod
     def from_domain(cls, trip: Trip) -> "TripOut":
@@ -196,6 +199,7 @@ class TripOut(BaseModel):
             days=days,
             conversation_id=trip.conversation_id,
             deleted_at=trip.deleted_at,
+            created_at=trip.created_at,
         )
 
 

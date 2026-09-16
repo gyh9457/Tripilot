@@ -56,6 +56,9 @@ export interface Trip {
   conversation_id: string;
   // 软删时间戳透传（后端已过滤）；非空表示已软删。
   deleted_at: string | null;
+  // generation-hardening D4：行程创建时间，前端据此算「已等待 Xs」，
+  // 取后端时间戳而非本地计时，刷新/重连后保持一致。
+  created_at: string | null;
 }
 
 export interface CreateTripRequest {

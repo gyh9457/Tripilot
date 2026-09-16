@@ -589,6 +589,7 @@ function ConversationThread({
             <GenerationProgressCard
               destination={trip?.destination?.city}
               dayCount={trip ? tripDayCount(trip) : undefined}
+              createdAt={trip?.created_at}
             />
           </div>
         )}
