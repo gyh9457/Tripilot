@@ -147,7 +147,15 @@ async def _status_stream(
     try:
         await pubsub.subscribe(channel)
         trip = await trips.get_trip(trip_id, user_id)
-        yield _sse_event({"trip_id": str(trip_id), "status": trip.status.value})
+        # generation-hardening D4：补 created_at，前端据此算「已等待 Xs」，
+        # 刷新/重连后时间戳一致（避免本地计时归零跳变）。
+        yield _sse_event(
+            {
+                "trip_id": str(trip_id),
+                "status": trip.status.value,
+                "created_at": trip.created_at.isoformat() if trip.created_at else None,
+            }
+        )
         if trip.status != TripStatus.PLANNING:
             return
         async for message in pubsub.listen():

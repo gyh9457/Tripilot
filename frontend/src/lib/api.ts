@@ -42,6 +42,8 @@ export interface TripStatusEvent {
   status: TripStatus;
   /** 生成失败（含任务被取消/超时）：前端据此切到 failed 态，而非永远等待 GENERATED。 */
   failed?: boolean;
+  // generation-hardening D4：行程创建时间，前端据其算「已等待 Xs」（与 trip.created_at 同源）。
+  created_at?: string | null;
 }
 
 function parseSseFrame(frame: string): TripStatusEvent | null {

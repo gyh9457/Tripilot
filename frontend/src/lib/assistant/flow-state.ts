@@ -102,3 +102,40 @@ export const GENERATION_STAGES = [
 
 /** 每阶段推进间隔（毫秒），与阶段数相乘即为超时上限。 */
 export const STAGE_INTERVAL_MS = 3_000;
+
+/**
+ * 诚实等待态派生（generation-hardening D4）：阶段清单按节奏走完、但后端行程仍未
+ * 终态（PLANNING）时，展示「仍在生成 · 已等待 Xs / 预计还需约 Ys」，不假装完成。
+ *
+ * - `waiting`：阶段已走到最后一档（即近似进度走完），且仍在生成。
+ * - `waitedSeconds`：依后端 `created_at` 时间戳计算，刷新/重连后保持一致（不取本地计时起点）。
+ * - `estimatedRemainingSeconds`：粗略估算（默认目标 120s - 已等待），显式标「约」、不承诺精确。
+ *
+ * 纯函数：便于单测覆盖「阶段走完 + 未终态 → 诚实等待态」分支；`now` 可注入固定值。
+ */
+export interface HonestWaitState {
+  waiting: boolean;
+  waitedSeconds: number;
+  estimatedRemainingSeconds: number;
+}
+
+export function deriveHonestWaitState(args: {
+  stageIndex: number;
+  stageCount: number;
+  createdAt?: string | null;
+  now?: number;
+  targetSeconds?: number;
+}): HonestWaitState {
+  const waiting = args.stageIndex >= args.stageCount - 1;
+  const now = args.now ?? Date.now();
+  let waitedSeconds = 0;
+  if (args.createdAt) {
+    const started = new Date(args.createdAt).getTime();
+    if (!Number.isNaN(started)) {
+      waitedSeconds = Math.max(0, Math.floor((now - started) / 1000));
+    }
+  }
+  const target = args.targetSeconds ?? 120;
+  const estimatedRemainingSeconds = Math.max(0, target - waitedSeconds);
+  return { waiting, waitedSeconds, estimatedRemainingSeconds };
+}
