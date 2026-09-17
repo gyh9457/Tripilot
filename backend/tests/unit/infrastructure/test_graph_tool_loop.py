@@ -17,6 +17,7 @@ from src.infrastructure.llm.graph import (
     MAX_TOOL_STEPS,
     _generate,
     _run_tool_loop,
+    plan_itinerary,
 )
 
 
@@ -318,3 +319,20 @@ async def test_generate_retry_reuses_messages_without_tools(
     # 重试仍只计一次 attempts 增量
     assert result["attempts"] == 2
     assert result["plan"] is not None
+
+
+async def test_plan_itinerary_returns_plan_and_messages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """trip-cover-image D2：plan_itinerary 须一并返回 messages，供上层抽取封面图。
+
+    否则含工具结果的消息被封死在 LangGraph 内部状态，resolver 无从复用。
+    """
+    patch_llm_chat(monkeypatch, [_Resp(SAMPLE_JSON)])
+    patch_open_session(monkeypatch, _FakeMcpSession(lambda n, a: "ok"))
+
+    plan, messages = await plan_itinerary(make_trip())
+
+    assert len(plan.days) == 3
+    assert messages is not None
+    assert messages[0]["role"] == "system"

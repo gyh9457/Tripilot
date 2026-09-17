@@ -155,3 +155,28 @@ async def test_generate_fails_when_day_count_never_matches(monkeypatch):
 
     assert trip.status == TripStatus.PLANNING
     assert any("1 天" in message for message in exc_info.value.errors)
+
+
+def _three_day_json(first_cover: str | None) -> str:
+    days = [_day(1, "浅草寺"), _day(2, "晴空塔"), _day(3, "上野公园")]
+    if first_cover is not None:
+        days[0]["cover_image"] = first_cover
+    return json.dumps({"days": days}, ensure_ascii=False)
+
+
+async def test_generate_threads_whitelisted_cover_image(monkeypatch):
+    """trip-cover-image：DayPlan.cover_image 经 _to_day 透传到领域 Day。"""
+    patch_llm(monkeypatch, _three_day_json("https://store.is.autonavi.com/showpic/abc"))
+
+    result = await LiteLLMItineraryPlanner().generate(make_trip())
+
+    assert result.days[0].cover_image == "https://store.is.autonavi.com/showpic/abc"
+
+
+async def test_generate_drops_non_whitelisted_cover_image(monkeypatch):
+    """非白名单地址应被 resolver 丢弃，避免加载非法外链。"""
+    patch_llm(monkeypatch, _three_day_json("https://evil.example.com/x.jpg"))
+
+    result = await LiteLLMItineraryPlanner().generate(make_trip())
+
+    assert result.days[0].cover_image is None
