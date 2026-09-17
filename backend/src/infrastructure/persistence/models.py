@@ -60,6 +60,8 @@ class DayModel(SQLModel, table=True):
     trip_id: uuid.UUID = Field(foreign_key="trips.id", index=True)
     day_number: int
     date: date_type | None = None
+    # 日级封面图（trip-cover-image）：地图服务 POI 图片地址，可空。
+    cover_image: str | None = None
     trip: TripModel | None = Relationship(back_populates="days")
     items: list["TripItemModel"] = Relationship(
         back_populates="day",

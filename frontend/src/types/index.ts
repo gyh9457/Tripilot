@@ -39,6 +39,8 @@ export interface Day {
   day_number: number;
   date: string | null;
   items: TripItem[];
+  /** 日级封面图（trip-cover-image）：地图服务图片地址，无图为 null/缺省。 */
+  cover_image?: string | null;
 }
 
 // 行程状态：两态模型（conversation-native-ui D3），对齐后端 TripStatus 枚举。

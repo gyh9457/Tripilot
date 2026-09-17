@@ -30,6 +30,8 @@ class DayPlan(BaseModel):
     day_number: int = 1
     date: str | None = None
     items: list[ItemPlan] = Field(default_factory=list)
+    # 日级封面图（trip-cover-image）：由 planner 写入或生成后处理注入，可空。
+    cover_image: str | None = None
 
 
 class TripPlan(BaseModel):

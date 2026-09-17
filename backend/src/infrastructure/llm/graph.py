@@ -267,8 +267,13 @@ def build_graph() -> CompiledStateGraph[PlanState, None, PlanState, PlanState]:
 _GRAPH = build_graph()
 
 
-async def plan_itinerary(trip: Trip) -> TripPlan:
-    """运行生成图,返回通过校验的 TripPlan;重试用尽仍不通过则抛 ItineraryPlanError。"""
+async def plan_itinerary(trip: Trip) -> tuple[TripPlan, list[dict] | None]:
+    """运行生成图,返回通过校验的 TripPlan 与本轮累计 messages;
+    重试用尽仍不通过则抛 ItineraryPlanError。
+
+    messages 一并返回,供上层(planner.generate)在持久化前抽取封面图复用——
+    否则含工具结果的消息会被封死在 LangGraph 内部状态里,无法在 graph 之外访问。
+    """
     state = await _GRAPH.ainvoke(
         {
             "trip": trip,
@@ -281,4 +286,4 @@ async def plan_itinerary(trip: Trip) -> TripPlan:
     )
     if state["plan"] is None or state["errors"]:
         raise ItineraryPlanError(state["errors"])
-    return state["plan"]
+    return state["plan"], state["messages"]
