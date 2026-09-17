@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 // 把 next/link 降级为普通 <a>，避免 jsdom 触发真实导航
 vi.mock('next/link', () => ({
@@ -86,6 +86,25 @@ describe('PlanDaySection（每日段落 D5/D6）', () => {
   it('无高亮集合时不标注', () => {
     render(<PlanDaySection day={day} />);
     expect(screen.queryByText('（新增）')).toBeNull();
+  });
+  it('有白名单内 cover_image 时渲染外链图（https 归一 + no-referrer）', () => {
+    render(<PlanDaySection day={{ ...day, cover_image: 'http://store.is.autonavi.com/showpic/abc' }} />);
+    const img = screen.getByTestId('plan-day-cover');
+    expect(img).toHaveAttribute('src', 'https://store.is.autonavi.com/showpic/abc');
+    expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
+    expect(img).toHaveAttribute('alt', 'Day 1 封面图');
+    expect(screen.queryByTestId('plan-day-cover-placeholder')).toBeNull();
+  });
+  it('非白名单 cover_image 回退占位、不渲染 img', () => {
+    render(<PlanDaySection day={{ ...day, cover_image: 'https://evil.example.com/x.jpg' }} />);
+    expect(screen.queryByTestId('plan-day-cover')).toBeNull();
+    expect(screen.getByTestId('plan-day-cover-placeholder')).toBeInTheDocument();
+  });
+  it('图片加载失败时回退占位', () => {
+    render(<PlanDaySection day={{ ...day, cover_image: 'https://store.is.autonavi.com/showpic/abc' }} />);
+    fireEvent.error(screen.getByTestId('plan-day-cover'));
+    expect(screen.queryByTestId('plan-day-cover')).toBeNull();
+    expect(screen.getByTestId('plan-day-cover-placeholder')).toBeInTheDocument();
   });
 });
 

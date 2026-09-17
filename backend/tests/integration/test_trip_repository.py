@@ -67,6 +67,28 @@ async def test_save_and_get_roundtrip(db_engine):
         assert time_slot.start == time(9, 0)
 
 
+async def test_save_and_get_roundtrip_preserves_cover_image(db_engine):
+    """trip-cover-image：days.cover_image 写入与读回都要透传（含 null 分支）。"""
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        repo = SQLModelTripRepository(session)
+        user_id = await _make_user(session)
+
+        with_image = make_trip(user_id)
+        with_image.days[0].cover_image = "https://store.is.autonavi.com/showpic/abc"
+        await repo.save(with_image)
+
+        without_image = make_trip(user_id)
+        await repo.save(without_image)
+
+        got = await repo.get_by_id(with_image.id, with_image.user_id)
+        assert got is not None
+        assert got.days[0].cover_image == "https://store.is.autonavi.com/showpic/abc"
+
+        got_none = await repo.get_by_id(without_image.id, without_image.user_id)
+        assert got_none is not None
+        assert got_none.days[0].cover_image is None
+
+
 async def test_get_returns_none_for_other_users_trip(db_engine):
     async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
         repo = SQLModelTripRepository(session)
