@@ -42,6 +42,8 @@ class Day:
     day_number: int = 1
     date: date_type | None = None
     items: list[TripItem] = field(default_factory=list)
+    # 日级封面图（trip-cover-image）：地图服务 POI 图片地址，可空（无图/取图失败）。
+    cover_image: str | None = None
 
 
 @dataclass

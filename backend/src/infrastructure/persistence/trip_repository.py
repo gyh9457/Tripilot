@@ -36,7 +36,13 @@ def _item_to_model(item: TripItem, day_id: UUID) -> TripItemModel:
 
 
 def _day_to_model(day: Day, trip_id: UUID) -> DayModel:
-    model = DayModel(id=day.id, trip_id=trip_id, day_number=day.day_number, date=day.date)
+    model = DayModel(
+        id=day.id,
+        trip_id=trip_id,
+        day_number=day.day_number,
+        date=day.date,
+        cover_image=day.cover_image,
+    )
     model.items = [_item_to_model(i, day.id) for i in day.items]
     return model
 
@@ -83,7 +89,15 @@ def _model_to_trip(model: TripModel) -> Trip:
                     order=im.order,
                 )
             )
-        days.append(Day(id=dm.id, day_number=dm.day_number, date=dm.date, items=items))
+        days.append(
+            Day(
+                id=dm.id,
+                day_number=dm.day_number,
+                date=dm.date,
+                items=items,
+                cover_image=dm.cover_image,
+            )
+        )
     return Trip(
         id=model.id,
         user_id=model.user_id,

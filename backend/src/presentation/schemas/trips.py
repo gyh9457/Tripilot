@@ -140,6 +140,8 @@ class DayOut(BaseModel):
     day_number: int
     date: datetime.date | None = None
     items: list[TripItemOut] = Field(default_factory=list)
+    # 日级封面图（trip-cover-image）：地图服务 POI 图片地址，无图为 null。
+    cover_image: str | None = None
 
 
 class TripOut(BaseModel):
@@ -176,7 +178,13 @@ class TripOut(BaseModel):
                     )
                 )
             days.append(
-                DayOut(id=str(d.id), day_number=d.day_number, date=d.date, items=items)
+                DayOut(
+                    id=str(d.id),
+                    day_number=d.day_number,
+                    date=d.date,
+                    items=items,
+                    cover_image=d.cover_image,
+                )
             )
         return cls(
             id=str(trip.id),

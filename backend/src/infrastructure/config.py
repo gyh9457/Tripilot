@@ -14,6 +14,13 @@ class Settings(BaseSettings):
     # 高德 MCP（地图工具接入；仅 key，transport 固定为 Streamable HTTP）
     amap_mcp_key: str | None = None
 
+    # 封面图（trip-cover-image）：仅接受这些地图图片域名下的 URL，
+    # 既用于生成后从工具结果抽取时过滤，也与前端白名单保持一致。
+    cover_image_allowed_hosts: list[str] = [
+        "store.is.autonavi.com",
+        "vdata.amap.com",
+    ]
+
     # Redis（任务队列 + 状态发布）
     redis_url: str = "redis://localhost:6379"
 

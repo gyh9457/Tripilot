@@ -3,6 +3,7 @@ from datetime import date, time
 from src.domain.entities.trip import Day, Trip, TripItem
 from src.domain.services.itinerary_planner import ItineraryPlanner
 from src.domain.value_objects.time_slot import TimeSlot
+from src.infrastructure.llm.cover_image import CoverImageResolver
 from src.infrastructure.llm.graph import plan_itinerary
 from src.infrastructure.llm.schemas import DayPlan, ItemPlan
 
@@ -42,6 +43,7 @@ def _to_day(raw: DayPlan, day_number: int) -> Day:
         day_number=day_number,
         date=_parse_date(raw.date),
         items=[_to_item(item, idx) for idx, item in enumerate(raw.items, 1)],
+        cover_image=raw.cover_image,
     )
 
 
@@ -50,10 +52,14 @@ class LiteLLMItineraryPlanner(ItineraryPlanner):
         # planner 仅负责按 LLM 输出填充 days；status 翻转由 use case 控制
         # （trip-generation spec，失败不回翻为终态，由 complete_generation 负责）。
         try:
-            plan = await plan_itinerary(trip)
+            plan, messages = await plan_itinerary(trip)
         except Exception:
             # 不再本地设 FAILED（已废弃枚举）；失败翻转移交给 use case 写消息。
             raise
+
+        # LLM 产出后、持久化前解析封面图（trip-cover-image D2）：
+        # 复用生成过程中已采集的工具结果，必要时按日 ≤1 次定向补取。
+        plan = await CoverImageResolver.from_settings().resolve(plan, messages)
 
         trip.days = [_to_day(day, idx) for idx, day in enumerate(plan.days, 1)]
         return trip
