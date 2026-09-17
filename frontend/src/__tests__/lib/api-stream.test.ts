@@ -1,63 +1,65 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { streamTripStatus } from '@/lib/api';
 
-const mockFetch = vi.fn();
-vi.stubGlobal('fetch', mockFetch);
-
-function sseBody(frames: string) {
-  const encoder = new TextEncoder();
-  let sent = false;
-  return {
-    getReader() {
-      return {
-        read: async () => {
-          if (sent) return { done: true, value: undefined };
-          sent = true;
-          return { done: false, value: encoder.encode(frames) };
-        },
-        releaseLock: () => {},
-      };
-    },
-  };
+// 原生 EventSource 在 jsdom/node 下不存在，用最小 mock 替身。
+// 只需覆盖本实现用到的能力：构造时传 url + withCredentials、addEventListener('status')、onerror、close。
+class MockEventSource {
+  static instances: MockEventSource[] = [];
+  url: string;
+  withCredentials: boolean;
+  onerror: (() => void) | null = null;
+  private listeners: Record<string, ((e: { data: string }) => void)[]> = {};
+  constructor(url: string, init?: { withCredentials?: boolean }) {
+    this.url = url;
+    this.withCredentials = init?.withCredentials ?? false;
+    MockEventSource.instances.push(this);
+  }
+  addEventListener(type: string, cb: (e: { data: string }) => void) {
+    (this.listeners[type] ||= []).push(cb);
+  }
+  close() {}
+  emit(type: string, data: string) {
+    this.listeners[type]?.forEach((cb) => cb({ data }));
+  }
 }
+
+vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource);
 
 describe('streamTripStatus', () => {
   beforeEach(() => {
-    mockFetch.mockReset();
+    MockEventSource.instances = [];
   });
 
-  it('parses SSE frames, invokes onEvent per event, and sends credentials', async () => {
-    const frames =
-      'event: status\ndata: {"trip_id":"1","status":"PLANNING"}\n\n' +
-      'event: status\ndata: {"trip_id":"1","status":"GENERATED"}\n\n';
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      body: sseBody(frames),
-      json: async () => ({}),
-    });
-
+  it('parses SSE status frames, invokes onEvent per event, and sends credentials', async () => {
     const statuses: string[] = [];
-    await streamTripStatus('1', (event) => statuses.push(event.status));
+    const controller = new AbortController();
+    const p = streamTripStatus(
+      '1',
+      (event) => statuses.push(event.status),
+      controller.signal,
+    );
+
+    const es = MockEventSource.instances[0];
+    expect(es.url).toContain('/trips/1/stream');
+    expect(es.withCredentials).toBe(true);
+
+    es.emit('status', '{"trip_id":"1","status":"PLANNING"}');
+    es.emit('status', '{"trip_id":"1","status":"GENERATED"}');
+    controller.abort();
+    await p;
 
     expect(statuses).toEqual(['PLANNING', 'GENERATED']);
-    expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/trips/1/stream'),
-      expect.objectContaining({ credentials: 'include' }),
-    );
   });
 
-  it('throws ApiError on non-2xx response', async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      status: 404,
-      json: async () => ({ message: 'Not found', error: 'trip_not_found' }),
-    });
+  it('rejects with ApiError on stream error and prevents silent retry', async () => {
+    const p = streamTripStatus('bad', () => {});
+    const es = MockEventSource.instances[0];
+    es.onerror!();
 
-    await expect(streamTripStatus('bad', () => {})).rejects.toMatchObject({
+    await expect(p).rejects.toMatchObject({
       name: 'ApiError',
-      status: 404,
-      message: 'Not found',
+      status: 0,
+      message: '行程状态流连接失败',
     });
   });
 });

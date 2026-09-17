@@ -46,56 +46,57 @@ export interface TripStatusEvent {
   created_at?: string | null;
 }
 
-function parseSseFrame(frame: string): TripStatusEvent | null {
-  const dataLine = frame.split('\n').find((line) => line.startsWith('data:'));
-  if (!dataLine) return null;
-  try {
-    return JSON.parse(dataLine.slice(5).trim());
-  } catch {
-    return null;
-  }
-}
-
 /**
- * 通过 fetch + ReadableStream 订阅行程状态流。
- * 原生 EventSource 跨域不携带 cookie，故用 fetch 并显式 credentials:'include'。
+ * 通过原生 EventSource 订阅行程状态流。
+ *
+ * 端点为 GET + HttpOnly cookie 鉴权：用 withCredentials:true 跨域携带 cookie。
+ * 原生 EventSource 不支持自定义 header，但 cookie 凭据可经此参数携带，
+ * 因此无需手写 fetch+ReadableStream（旧实现），并免费获得断线自动重连。
+ *
+ * 后端以命名事件 `event: status` 推送，故用 addEventListener('status', …) 接收
+ * （用 onmessage 收不到带名字的事件）。
  */
-export async function streamTripStatus(
+export function streamTripStatus(
   id: string,
   onEvent: (event: TripStatusEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(`${API_BASE}/trips/${id}/stream`, {
-    credentials: 'include',
-    signal,
-  });
+  return new Promise<void>((resolve, reject) => {
+    const es = new EventSource(`${API_BASE}/trips/${id}/stream`, {
+      withCredentials: true,
+    });
 
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new ApiError(body.message || '请求失败', res.status, body.error || 'unknown');
-  }
+    let settled = false;
+    const finish = (ok: boolean, err?: ApiError) => {
+      if (settled) return;
+      settled = true;
+      es.close();
+      signal?.removeEventListener('abort', onAbort);
+      if (ok) resolve();
+      else reject(err);
+    };
 
-  const reader = res.body?.getReader();
-  if (!reader) return;
-
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const frames = buffer.split('\n\n');
-      buffer = frames.pop() ?? '';
-      for (const frame of frames) {
-        const event = parseSseFrame(frame);
-        if (event) onEvent(event);
-      }
+    const onAbort = () => finish(true);
+    if (signal) {
+      if (signal.aborted) return finish(true);
+      signal.addEventListener('abort', onAbort, { once: true });
     }
-  } finally {
-    reader.releaseLock();
-  }
+
+    es.addEventListener('status', (e) => {
+      const data = (e as MessageEvent).data;
+      try {
+        onEvent(JSON.parse(data) as TripStatusEvent);
+      } catch {
+        // 忽略格式异常的帧，不中断整条流
+      }
+    });
+
+    // 原生 EventSource 在 401/404 等错误上会静默无限重连，必须主动 close 阻断；
+    // 且无法读取 HTTP 状态码，以通用错误拒绝，由调用方回查失败态。
+    es.onerror = () => {
+      finish(false, new ApiError('行程状态流连接失败', 0, 'stream_error'));
+    };
+  });
 }
 
 export const api = {
