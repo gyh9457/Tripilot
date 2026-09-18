@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { streamTripStatus } from '@/lib/api';
 
 // 原生 EventSource 在 jsdom/node 下不存在，用最小 mock 替身。
@@ -25,9 +25,26 @@ class MockEventSource {
 
 vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource);
 
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+function stubFetch(status: number, body: unknown = {}) {
+  const mock = vi.fn(async () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  }));
+  vi.stubGlobal('fetch', mock);
+  return mock;
+}
+
 describe('streamTripStatus', () => {
   beforeEach(() => {
     MockEventSource.instances = [];
+    vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('parses SSE status frames, invokes onEvent per event, and sends credentials', async () => {
@@ -51,15 +68,78 @@ describe('streamTripStatus', () => {
     expect(statuses).toEqual(['PLANNING', 'GENERATED']);
   });
 
-  it('rejects with ApiError on stream error and prevents silent retry', async () => {
+  it('rejects with ApiError and closes stream on fatal error (4xx)', async () => {
+    const fetchMock = stubFetch(404, { message: 'not found', error: 'not_found' });
+
     const p = streamTripStatus('bad', () => {});
     const es = MockEventSource.instances[0];
-    es.onerror!();
+    const closeSpy = vi.spyOn(es, 'close');
 
-    await expect(p).rejects.toMatchObject({
-      name: 'ApiError',
-      status: 0,
-      message: '行程状态流连接失败',
+    es.onerror!();
+    await expect(p).rejects.toMatchObject({ name: 'ApiError', status: 404 });
+
+    expect(closeSpy).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/trips/bad'),
+      expect.objectContaining({ credentials: 'include' }),
+    );
+  });
+
+  it('keeps connection alive on transient error (2xx) and lets EventSource reconnect', async () => {
+    stubFetch(200, { id: '1', status: 'PLANNING' });
+
+    const controller = new AbortController();
+    const p = streamTripStatus('1', () => {}, controller.signal);
+    const es = MockEventSource.instances[0];
+    const closeSpy = vi.spyOn(es, 'close');
+
+    es.onerror!();
+    let settled = false;
+    p.then(() => {
+      settled = true;
+    }).catch(() => {
+      settled = true;
     });
+    await tick();
+    await tick();
+
+    expect(settled).toBe(false);
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    // 重连成功后仍能收到事件并正常收口
+    es.emit('status', '{"trip_id":"1","status":"GENERATED"}');
+    controller.abort();
+    await p;
+  });
+
+  it('does not reject on network error (non-fatal), allows reconnect', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    );
+
+    const controller = new AbortController();
+    const p = streamTripStatus('1', () => {}, controller.signal);
+    const es = MockEventSource.instances[0];
+    const closeSpy = vi.spyOn(es, 'close');
+
+    es.onerror!();
+    let settled = false;
+    p.then(() => {
+      settled = true;
+    }).catch(() => {
+      settled = true;
+    });
+    await tick();
+    await tick();
+
+    expect(settled).toBe(false);
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    es.emit('status', '{"trip_id":"1","status":"GENERATED"}');
+    controller.abort();
+    await p;
   });
 });
