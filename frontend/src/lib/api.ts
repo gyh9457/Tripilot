@@ -91,10 +91,31 @@ export function streamTripStatus(
       }
     });
 
-    // 原生 EventSource 在 401/404 等错误上会静默无限重连，必须主动 close 阻断；
-    // 且无法读取 HTTP 状态码，以通用错误拒绝，由调用方回查失败态。
+    // 原生 EventSource 在连接失败时会自动重连，但 401/404 等致命错误也会触发
+    // onerror 并无限重连，须区分处理：
+    //   - 探活 api.trips.get(id) 返回 4xx（无权限 / 行程不存在）→ 致命，close + reject；
+    //   - 探活成功（行程存在且已鉴权，哪怕仍 PLANNING）→ 瞬时断连，不 close，交由原生重连；
+    //   - 探活抛网络 / 5xx 异常 → 无法判定为致命，同样交由原生重连。
+    let probing = false;
+    const handleStreamError = async () => {
+      if (settled || probing) return;
+      probing = true;
+      try {
+        await api.trips.get(id);
+        // 行程存在且已鉴权：错误为瞬时断连，保留连接交由原生 EventSource 自动重连。
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+          finish(false, err);
+          return;
+        }
+        // 非致命异常（网络错误 / 5xx）：不关闭，交由原生重连。
+      } finally {
+        probing = false;
+      }
+    };
     es.onerror = () => {
-      finish(false, new ApiError('行程状态流连接失败', 0, 'stream_error'));
+      void handleStreamError();
     };
   });
 }
