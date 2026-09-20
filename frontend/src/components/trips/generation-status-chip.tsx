@@ -29,10 +29,7 @@ export function GenerationStatusChip({
       )}
     >
       {state === 'generating' && (
-        <span
-          aria-hidden
-          className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-primary"
-        />
+        <span aria-hidden className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-primary" />
       )}
       {CHIP_TEXT[state]}
     </span>

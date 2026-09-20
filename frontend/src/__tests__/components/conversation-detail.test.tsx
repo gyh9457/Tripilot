@@ -22,7 +22,12 @@ const sample = {
   updated_at: '',
   messages: [
     { id: 'm1', role: 'user', content: '下周末带娃去上海玩两天', created_at: '' },
-    { id: 'm2', role: 'assistant', content: '帮你确认一下：上海 · 2026-09-05 至 2026-09-07（3 天）', created_at: '' },
+    {
+      id: 'm2',
+      role: 'assistant',
+      content: '帮你确认一下：上海 · 2026-09-05 至 2026-09-07（3 天）',
+      created_at: '',
+    },
   ],
   trip_id: null,
 };

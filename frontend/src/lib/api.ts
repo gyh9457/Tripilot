@@ -26,11 +26,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new ApiError(
-      body.message || '请求失败',
-      res.status,
-      body.error || 'unknown',
-    );
+    throw new ApiError(body.message || '请求失败', res.status, body.error || 'unknown');
   }
 
   if (res.status === 204) return undefined as T;
@@ -132,10 +128,8 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    logout: () =>
-      request<void>('/auth/logout', { method: 'POST' }),
-    me: () =>
-      request<User>('/auth/refresh', { method: 'POST' }),
+    logout: () => request<void>('/auth/logout', { method: 'POST' }),
+    me: () => request<User>('/auth/refresh', { method: 'POST' }),
     forgotPassword: (email: string) =>
       request<void>('/auth/forgot-password', {
         method: 'POST',
@@ -153,7 +147,11 @@ export const api = {
       // conversation-native-ui D3：缺失 conversation_id 时发出前拦截，不调后端（避免 400）。
       if (!data.conversation_id) {
         return Promise.reject(
-          new ApiError('conversation_id is required to create a trip', 400, 'conversation_required'),
+          new ApiError(
+            'conversation_id is required to create a trip',
+            400,
+            'conversation_required',
+          ),
         );
       }
       return request<Trip>('/trips', {
@@ -166,8 +164,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    delete: (id: string) =>
-      request<void>(`/trips/${id}`, { method: 'DELETE' }),
+    delete: (id: string) => request<void>(`/trips/${id}`, { method: 'DELETE' }),
   },
   conversations: {
     create: () =>
@@ -187,7 +184,6 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify({ title }),
       }),
-    delete: (id: string) =>
-      request<void>(`/conversations/${id}`, { method: 'DELETE' }),
+    delete: (id: string) => request<void>(`/conversations/${id}`, { method: 'DELETE' }),
   },
 };

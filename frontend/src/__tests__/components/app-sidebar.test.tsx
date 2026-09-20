@@ -63,9 +63,7 @@ describe('AppSidebar', () => {
 
   it('无会话时呈现空态文案', async () => {
     render(<AppSidebar />);
-    expect(
-      await screen.findByText('还没有会话，点击「新建会话」开始规划'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('还没有会话，点击「新建会话」开始规划')).toBeInTheDocument();
   });
 
   it('点击「＋ 新建会话」触发创建', async () => {

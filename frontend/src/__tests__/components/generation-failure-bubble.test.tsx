@@ -6,9 +6,7 @@ import { GenerationFailureBubble } from '@/components/trips/generation-failure-b
 
 describe('GenerationFailureBubble', () => {
   it('渲染失败标签与失败内容（D4 错误态呈现）', () => {
-    render(
-      <GenerationFailureBubble message={{ id: 'm-1', content: 'LLM 返回异常' }} />,
-    );
+    render(<GenerationFailureBubble message={{ id: 'm-1', content: 'LLM 返回异常' }} />);
     expect(screen.getByText('生成失败')).toBeDefined();
     expect(screen.getByText('LLM 返回异常')).toBeDefined();
   });
@@ -20,12 +18,7 @@ describe('GenerationFailureBubble', () => {
 
   it('传 onRetry 时点击触发回调', async () => {
     const onRetry = vi.fn();
-    render(
-      <GenerationFailureBubble
-        message={{ id: 'm-1', content: '失败' }}
-        onRetry={onRetry}
-      />,
-    );
+    render(<GenerationFailureBubble message={{ id: 'm-1', content: '失败' }} onRetry={onRetry} />);
     await userEvent.click(screen.getByText('重试生成'));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

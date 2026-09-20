@@ -189,9 +189,7 @@ export function ConversationListItem({
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent>
           <DialogTitle>删除会话</DialogTitle>
-          <DialogDescription>
-            删除后无法恢复，会话内的对话记录将一并移除。
-          </DialogDescription>
+          <DialogDescription>删除后无法恢复，会话内的对话记录将一并移除。</DialogDescription>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteOpen(false)}>
               取消

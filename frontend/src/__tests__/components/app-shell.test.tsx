@@ -5,7 +5,10 @@ import { AppShell } from '@/components/layout/app-shell';
 
 // app-sidebar-ui 5.1：覆盖外壳行为——未登录不呈现侧边栏 / 已登录呈现会话列表侧边栏 /
 // 全站只呈现一个侧边栏 / 认证页不呈现侧边栏。
-let authState: { user: { id: string; display_name?: string; email?: string } | null; isLoading: boolean };
+let authState: {
+  user: { id: string; display_name?: string; email?: string } | null;
+  isLoading: boolean;
+};
 let currentPath = '/';
 
 const listMock = vi.hoisted(() => ({ list: vi.fn() }));
@@ -65,9 +68,7 @@ describe('AppShell', () => {
     expect(screen.queryByText('我的行程')).not.toBeInTheDocument();
     expect(screen.queryByText('规划中')).not.toBeInTheDocument();
     // 空态文案（api 返回空列表）
-    expect(
-      await screen.findByText('还没有会话，点击「新建会话」开始规划'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('还没有会话，点击「新建会话」开始规划')).toBeInTheDocument();
   });
 
   it('renders exactly one sidebar (no nested conversation sidebar)', () => {
@@ -85,7 +86,10 @@ describe('AppShell', () => {
   it.each<string>(['/login', '/register'])(
     'renders no sidebar on %s even when logged in',
     (path) => {
-      authState = { user: { id: 'u-1', display_name: '郭彦昊', email: 'u@x.com' }, isLoading: false };
+      authState = {
+        user: { id: 'u-1', display_name: '郭彦昊', email: 'u@x.com' },
+        isLoading: false,
+      };
       currentPath = path;
       render(
         <AppShell>

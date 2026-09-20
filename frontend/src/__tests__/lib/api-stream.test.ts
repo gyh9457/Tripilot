@@ -50,11 +50,7 @@ describe('streamTripStatus', () => {
   it('parses SSE status frames, invokes onEvent per event, and sends credentials', async () => {
     const statuses: string[] = [];
     const controller = new AbortController();
-    const p = streamTripStatus(
-      '1',
-      (event) => statuses.push(event.status),
-      controller.signal,
-    );
+    const p = streamTripStatus('1', (event) => statuses.push(event.status), controller.signal);
 
     const es = MockEventSource.instances[0];
     expect(es.url).toContain('/trips/1/stream');

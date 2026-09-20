@@ -209,9 +209,7 @@ describe('ConversationInput', () => {
     });
     render(<ConversationInput conversationId="c-existing" readOnly />);
     // readOnly 走 ConversationDetail：不挂载 assistant-ui 的 Thread/composer
-    await waitFor(() =>
-      expect(screen.queryByPlaceholderText(PLACEHOLDER)).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByPlaceholderText(PLACEHOLDER)).toBeNull());
     // 只读视图通过会话详情接口拉取行程(trip_id)
     expect(mockApi.getConv).toHaveBeenCalledWith('c-existing');
     // 纯行程视图:无关联行程时提示尚未生成,不渲染对话回放(无 composer)

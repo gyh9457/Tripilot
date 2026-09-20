@@ -14,7 +14,9 @@ function userMessage(text: string) {
   return {
     role: 'user',
     content: [{ type: 'text', text }],
-  } as unknown as Parameters<ReturnType<typeof createRequirementAdapter>['run']>[0]['messages'][number];
+  } as unknown as Parameters<
+    ReturnType<typeof createRequirementAdapter>['run']
+  >[0]['messages'][number];
 }
 
 function full(overrides: Partial<ParsedRequirement> = {}): ParsedRequirement {

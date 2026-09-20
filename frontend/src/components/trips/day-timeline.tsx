@@ -27,9 +27,7 @@ export function DayTimeline({ day }: { day: Day }) {
             <TripItemCard item={item} />
           </div>
         ))}
-        {day.items.length === 0 && (
-          <p className="text-sm text-muted-foreground">暂无安排</p>
-        )}
+        {day.items.length === 0 && <p className="text-sm text-muted-foreground">暂无安排</p>}
       </div>
     </div>
   );

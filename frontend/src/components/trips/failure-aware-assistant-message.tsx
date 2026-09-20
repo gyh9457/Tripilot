@@ -19,7 +19,9 @@ export function FailureAwareAssistantMessage({
   retrying?: boolean;
 }) {
   const messageType = useAuiState(
-    (s) => (s.message.metadata as { custom?: { messageType?: string } } | null)?.custom?.messageType ?? null,
+    (s) =>
+      (s.message.metadata as { custom?: { messageType?: string } } | null)?.custom?.messageType ??
+      null,
   );
   const text = useAuiState((s) => {
     const parts = s.message.parts;

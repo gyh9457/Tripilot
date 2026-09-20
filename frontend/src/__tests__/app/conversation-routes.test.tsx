@@ -6,7 +6,9 @@ vi.mock('@/components/trips/conversation-input', () => ({
   ConversationInput: () => <div data-testid="conversation-input" />,
 }));
 vi.mock('@/components/layout/auth-guard', () => ({
-  AuthGuard: ({ children }: { children: React.ReactNode }) => <div data-testid="auth-guard">{children}</div>,
+  AuthGuard: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="auth-guard">{children}</div>
+  ),
 }));
 vi.mock('next/navigation', () => ({
   redirect: vi.fn((to: string) => {
