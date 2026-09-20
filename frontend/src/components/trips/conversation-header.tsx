@@ -1,5 +1,8 @@
 import Link from 'next/link';
-import { GenerationStatusChip, type GenerationChipState } from '@/components/trips/generation-status-chip';
+import {
+  GenerationStatusChip,
+  type GenerationChipState,
+} from '@/components/trips/generation-status-chip';
 import type { FlowState } from '@/lib/assistant/flow-state';
 
 /** 会话头部标题 → 状态标识的映射；空态不渲染本组件。 */

@@ -49,7 +49,10 @@ export function getMissingTokens(parsed: ParsedRequirement): string[] {
  */
 const OPTIONAL_PROMPTS: Array<{ empty: (p: ParsedRequirement) => boolean; text: string }> = [
   { empty: (p) => p.travelers.length === 0, text: '几个人一起？' },
-  { empty: (p) => p.preferences.interests.length === 0, text: '有没有特别喜欢的类型（美食 / 文化 / 自然）？' },
+  {
+    empty: (p) => p.preferences.interests.length === 0,
+    text: '有没有特别喜欢的类型（美食 / 文化 / 自然）？',
+  },
   { empty: (p) => !p.preferences.budget_level, text: '预算大概多少？' },
 ];
 
@@ -173,15 +176,14 @@ async function appendMessage(
  * 对话消息持久化(D7):解析成功后先追加用户原始输入,确定 AI 回复文本后再追加
  * 助手回复;无 conversationId 时整体跳过写入,写入失败静默降级。
  */
-export function createRequirementAdapter(
-  handlers: RequirementAdapterHandlers,
-): ChatModelAdapter {
+export function createRequirementAdapter(handlers: RequirementAdapterHandlers): ChatModelAdapter {
   return {
     async *run({ messages }) {
       const text = lastUserText(messages);
       const getConversationId = handlers.getConversationId ?? (() => null);
       const history = handlers.getHistory ? handlers.getHistory() : null;
       try {
+        // 解析用户输入
         const parsed = await api.trips.parse({ text, history });
         handlers.onParsed(parsed);
         const streak = handlers.getOffTopicStreak ? handlers.getOffTopicStreak() : 0;
@@ -206,7 +208,12 @@ export function createRequirementAdapter(
             const reply = '好的，已收到需求，正在为你生成行程…';
             yield { content: [{ type: 'text', text: reply }] };
             if (getConversationId()) {
-              await appendMessage(getConversationId, 'assistant', reply, handlers.onConversationLost);
+              await appendMessage(
+                getConversationId,
+                'assistant',
+                reply,
+                handlers.onConversationLost,
+              );
             }
             return;
           }
@@ -220,9 +227,7 @@ export function createRequirementAdapter(
       } catch (error) {
         handlers.onError(error);
         yield {
-          content: [
-            { type: 'text', text: '没能理解这段需求，换种说法试试。' },
-          ],
+          content: [{ type: 'text', text: '没能理解这段需求，换种说法试试。' }],
         };
       }
     },

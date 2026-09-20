@@ -27,17 +27,35 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
 describe('deriveFlowState', () => {
   it('empty: 无消息', () => {
     expect(
-      deriveFlowState({ hasMessages: false, trip: null, hasFailure: false, generating: false, hasPlan: false }),
+      deriveFlowState({
+        hasMessages: false,
+        trip: null,
+        hasFailure: false,
+        generating: false,
+        hasPlan: false,
+      }),
     ).toBe('empty');
   });
   it('clarifying: 有消息但无行程', () => {
     expect(
-      deriveFlowState({ hasMessages: true, trip: null, hasFailure: false, generating: false, hasPlan: false }),
+      deriveFlowState({
+        hasMessages: true,
+        trip: null,
+        hasFailure: false,
+        generating: false,
+        hasPlan: false,
+      }),
     ).toBe('clarifying');
   });
   it('generated: 已取回方案', () => {
     expect(
-      deriveFlowState({ hasMessages: true, trip: makeTrip(), hasFailure: false, generating: false, hasPlan: true }),
+      deriveFlowState({
+        hasMessages: true,
+        trip: makeTrip(),
+        hasFailure: false,
+        generating: false,
+        hasPlan: true,
+      }),
     ).toBe('generated');
   });
   it('generating: 有进行中的生成任务', () => {
@@ -53,7 +71,13 @@ describe('deriveFlowState', () => {
   });
   it('failed: 有失败消息且无进行中生成', () => {
     expect(
-      deriveFlowState({ hasMessages: true, trip: makeTrip(), hasFailure: true, generating: false, hasPlan: false }),
+      deriveFlowState({
+        hasMessages: true,
+        trip: makeTrip(),
+        hasFailure: true,
+        generating: false,
+        hasPlan: false,
+      }),
     ).toBe('failed');
   });
   it('generating: 兜底 PLANNING 无方案（含重入续订）', () => {
@@ -74,7 +98,9 @@ describe('tripDayCount', () => {
     expect(tripDayCount(makeTrip())).toBe(3);
   });
   it('非法区间返回 0', () => {
-    expect(tripDayCount(makeTrip({ date_range: { start_date: '2026-09-07', end_date: '2026-09-05' } }))).toBe(0);
+    expect(
+      tripDayCount(makeTrip({ date_range: { start_date: '2026-09-07', end_date: '2026-09-05' } })),
+    ).toBe(0);
   });
 });
 
@@ -86,7 +112,9 @@ describe('deriveConversationTitle', () => {
     expect(deriveConversationTitle(makeTrip())).toBe('上海 3 日游');
   });
   it('无城市名回退「新对话」', () => {
-    expect(deriveConversationTitle(makeTrip({ destination: { city: '', country: '' } }))).toBe('新对话');
+    expect(deriveConversationTitle(makeTrip({ destination: { city: '', country: '' } }))).toBe(
+      '新对话',
+    );
   });
   it('无行程但有首条消息时回退到消息文本', () => {
     expect(deriveConversationTitle(null, '去东京玩 5 天')).toBe('去东京玩 5 天');
@@ -95,9 +123,12 @@ describe('deriveConversationTitle', () => {
     expect(deriveConversationTitle(null, '一'.repeat(50))).toBe('一'.repeat(30) + '…');
   });
   it('有行程但无城市名时优先回退到消息文本', () => {
-    expect(deriveConversationTitle(makeTrip({ destination: { city: '', country: '' } }), '去东京玩 5 天')).toBe(
-      '去东京玩 5 天',
-    );
+    expect(
+      deriveConversationTitle(
+        makeTrip({ destination: { city: '', country: '' } }),
+        '去东京玩 5 天',
+      ),
+    ).toBe('去东京玩 5 天');
   });
 });
 
@@ -124,7 +155,12 @@ describe('diffHighlightedItemIds', () => {
   });
   it('高亮本次新增条目', () => {
     const prev = [day([{ id: 'i-1', name: 'A' }])];
-    const next = [day([{ id: 'i-1', name: 'A' }, { id: 'i-2', name: 'B' }])];
+    const next = [
+      day([
+        { id: 'i-1', name: 'A' },
+        { id: 'i-2', name: 'B' },
+      ]),
+    ];
     expect(diffHighlightedItemIds(prev, next)).toEqual(new Set(['i-2']));
   });
   it('时间有调整的条目也计入高亮', () => {

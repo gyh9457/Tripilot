@@ -26,9 +26,7 @@ export function GenerationFailureBubble({
       className="rounded-2xl px-4 py-3 text-sm"
       style={{ backgroundColor: FAILURE_BG, color: FAILURE_TEXT }}
     >
-      <span className="rounded-full bg-white/70 px-2 py-0.5 text-xs font-medium">
-        生成失败
-      </span>
+      <span className="rounded-full bg-white/70 px-2 py-0.5 text-xs font-medium">生成失败</span>
       <p className="mt-2 whitespace-pre-wrap">{message.content}</p>
       {onRetry && (
         // 单个行内文本按钮（D4 唯一的交互控件例外）

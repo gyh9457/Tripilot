@@ -1,3 +1,3 @@
-"use client"
+'use client';
 
-export { Toaster } from "./toast"
+export { Toaster } from './toast';

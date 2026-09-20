@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  normalizeCoverUrl,
-  isAllowedCoverUrl,
-  resolveCoverSrc,
-} from '@/lib/cover-image';
+import { normalizeCoverUrl, isAllowedCoverUrl, resolveCoverSrc } from '@/lib/cover-image';
 
 describe('normalizeCoverUrl', () => {
   it('http 归一为 https', () => {

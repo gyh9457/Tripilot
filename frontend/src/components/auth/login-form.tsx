@@ -49,9 +49,7 @@ export function LoginForm() {
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-              {error}
-            </div>
+            <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>
           )}
           <div className="space-y-2">
             <Label htmlFor="email">邮箱</Label>
@@ -79,7 +77,10 @@ export function LoginForm() {
             {loading ? '登录中...' : '登录'}
           </Button>
           <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <Link href="/forgot-password" className="underline underline-offset-4 hover:text-primary">
+            <Link
+              href="/forgot-password"
+              className="underline underline-offset-4 hover:text-primary"
+            >
               忘记密码？
             </Link>
             <Link href="/register" className="underline underline-offset-4 hover:text-primary">

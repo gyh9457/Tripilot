@@ -20,7 +20,11 @@ export default function ResetPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-muted/50 px-4">
       {/* useSearchParams 需 Suspense 边界，否则静态预渲染阶段会报错 */}
       <Suspense
-        fallback={<div className="w-full max-w-md rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">加载中...</div>}
+        fallback={
+          <div className="w-full max-w-md rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">
+            加载中...
+          </div>
+        }
       >
         <ResetPasswordView />
       </Suspense>

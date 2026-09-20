@@ -49,7 +49,10 @@ const day: Day = {
 describe('GenerationStatusChip（五态状态标识 D8）', () => {
   it('三态均以 data-state 呈现', () => {
     const { rerender } = render(<GenerationStatusChip state="generating" />);
-    expect(screen.getByTestId('generation-status-chip')).toHaveAttribute('data-state', 'generating');
+    expect(screen.getByTestId('generation-status-chip')).toHaveAttribute(
+      'data-state',
+      'generating',
+    );
     rerender(<GenerationStatusChip state="generated" />);
     expect(screen.getByTestId('generation-status-chip')).toHaveAttribute('data-state', 'generated');
     rerender(<GenerationStatusChip state="failed" />);
@@ -65,7 +68,9 @@ describe('ConversationHeader（会话头部 D7）', () => {
     expect(link).toHaveAttribute('href', '/conversations/c-1?readonly=1');
   });
   it('生成中 / 失败时隐藏「查看行程」', () => {
-    const { rerender } = render(<ConversationHeader title="上海 3 日游" state="generating" conversationId="c-1" />);
+    const { rerender } = render(
+      <ConversationHeader title="上海 3 日游" state="generating" conversationId="c-1" />,
+    );
     expect(screen.queryByText('查看行程 →')).toBeNull();
     rerender(<ConversationHeader title="上海 3 日游" state="failed" conversationId="c-1" />);
     expect(screen.queryByText('查看行程 →')).toBeNull();
@@ -88,7 +93,9 @@ describe('PlanDaySection（每日段落 D5/D6）', () => {
     expect(screen.queryByText('（新增）')).toBeNull();
   });
   it('有白名单内 cover_image 时渲染外链图（https 归一 + no-referrer）', () => {
-    render(<PlanDaySection day={{ ...day, cover_image: 'http://store.is.autonavi.com/showpic/abc' }} />);
+    render(
+      <PlanDaySection day={{ ...day, cover_image: 'http://store.is.autonavi.com/showpic/abc' }} />,
+    );
     const img = screen.getByTestId('plan-day-cover');
     expect(img).toHaveAttribute('src', 'https://store.is.autonavi.com/showpic/abc');
     expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
@@ -101,7 +108,9 @@ describe('PlanDaySection（每日段落 D5/D6）', () => {
     expect(screen.getByTestId('plan-day-cover-placeholder')).toBeInTheDocument();
   });
   it('图片加载失败时回退占位', () => {
-    render(<PlanDaySection day={{ ...day, cover_image: 'https://store.is.autonavi.com/showpic/abc' }} />);
+    render(
+      <PlanDaySection day={{ ...day, cover_image: 'https://store.is.autonavi.com/showpic/abc' }} />,
+    );
     fireEvent.error(screen.getByTestId('plan-day-cover'));
     expect(screen.queryByTestId('plan-day-cover')).toBeNull();
     expect(screen.getByTestId('plan-day-cover-placeholder')).toBeInTheDocument();

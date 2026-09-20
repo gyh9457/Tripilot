@@ -138,7 +138,13 @@ describe('api client', () => {
         ok: true,
         status: 201,
         json: () =>
-          Promise.resolve({ id: 'c-1', user_id: 'u-1', title: '新会话', created_at: '', updated_at: '' }),
+          Promise.resolve({
+            id: 'c-1',
+            user_id: 'u-1',
+            title: '新会话',
+            created_at: '',
+            updated_at: '',
+          }),
       });
       const { api } = await import('@/lib/api');
       await api.conversations.create();
@@ -165,8 +171,7 @@ describe('api client', () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: () =>
-          Promise.resolve({ id: 'c-1', messages: [], trip_id: null }),
+        json: () => Promise.resolve({ id: 'c-1', messages: [], trip_id: null }),
       });
       const { api } = await import('@/lib/api');
       await api.conversations.get('c-1');
@@ -180,8 +185,7 @@ describe('api client', () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 201,
-        json: () =>
-          Promise.resolve({ id: 'm-1', role: 'user', content: 'hi', created_at: '' }),
+        json: () => Promise.resolve({ id: 'm-1', role: 'user', content: 'hi', created_at: '' }),
       });
       const { api } = await import('@/lib/api');
       await api.conversations.append('c-1', 'user', 'hi');

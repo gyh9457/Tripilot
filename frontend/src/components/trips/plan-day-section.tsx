@@ -53,9 +53,7 @@ export function PlanDaySection({
               key={item.id}
               data-highlighted={highlighted || undefined}
               className={
-                highlighted
-                  ? 'text-[13px] font-bold text-primary'
-                  : 'text-[13px] text-foreground'
+                highlighted ? 'text-[13px] font-bold text-primary' : 'text-[13px] text-foreground'
               }
             >
               {item.start_time && (
@@ -69,9 +67,7 @@ export function PlanDaySection({
             </li>
           );
         })}
-        {day.items.length === 0 && (
-          <li className="text-[13px] text-muted-foreground">暂无安排</li>
-        )}
+        {day.items.length === 0 && <li className="text-[13px] text-muted-foreground">暂无安排</li>}
       </ol>
     </section>
   );

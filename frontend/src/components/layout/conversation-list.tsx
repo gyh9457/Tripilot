@@ -48,12 +48,8 @@ export function ConversationList({ onCurrentEmptyChange }: ConversationListProps
   }, []);
 
   const router = useRouter();
-  const currentId = pathname.startsWith('/conversations/')
-    ? pathname.split('/')[2]
-    : null;
-  const currentConv = currentId
-    ? conversations.find((c) => c.id === currentId)
-    : undefined;
+  const currentId = pathname.startsWith('/conversations/') ? pathname.split('/')[2] : null;
+  const currentConv = currentId ? conversations.find((c) => c.id === currentId) : undefined;
   // 初始新会话：当前正处于某会话视图，且该会话尚无首条用户消息
   // （后端 _derive_title 将标题回退为「新对话」）。此时再点「新建会话」无意义。
   const currentIsEmptyNew = !!currentConv && currentConv.title === '新对话';

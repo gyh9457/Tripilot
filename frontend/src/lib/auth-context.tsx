@@ -19,7 +19,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    api.auth.me()
+    api.auth
+      .me()
       .then((userData) => setUser(userData))
       .catch(() => setUser(null))
       .finally(() => setIsLoading(false));

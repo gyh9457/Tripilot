@@ -22,7 +22,8 @@ export function TripItemCard({ item }: { item: TripItem }) {
           )}
           {item.location && (
             <p className="mt-1 text-xs text-muted-foreground">
-              📍 {typeof item.location === 'object' && item.location !== null
+              📍{' '}
+              {typeof item.location === 'object' && item.location !== null
                 ? (item.location as Record<string, string>).address || JSON.stringify(item.location)
                 : ''}
             </p>

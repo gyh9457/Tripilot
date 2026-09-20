@@ -16,15 +16,13 @@ import { FailureAwareAssistantMessage } from '@/components/trips/failure-aware-a
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, streamTripStatus } from '@/lib/api';
 import { notifyConversationsChanged } from '@/lib/conversations-store';
-import {
-  ApiError,
-  ConversationMessage,
-  CreateTripRequest,
-  Day,
-  ParsedRequirement,
-  Trip,
-} from '@/types';
+import { ApiError, CreateTripRequest, Day, ParsedRequirement, Trip } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
+import {
+  firstUserMessageText,
+  hasFailureMessage,
+  toThreadMessages,
+} from '@/lib/conversation-message-utils';
 import {
   deriveConversationTitle,
   deriveFlowState,
@@ -50,7 +48,8 @@ const COMPOSER_PLACEHOLDER: Record<FlowState, string> = {
 };
 
 const OFF_TOPIC_SOFT_GUIDE = '我专注旅行规划。如果你要出行，告诉我目的地和日期，我来帮你规划。';
-const OFF_TOPIC_BOUNDARY = '我是旅行规划助手，只处理与出行、行程相关的问题。需要我帮你规划一段行程吗？';
+const OFF_TOPIC_BOUNDARY =
+  '我是旅行规划助手，只处理与出行、行程相关的问题。需要我帮你规划一段行程吗？';
 
 // 会话级存储中记录的"尚未发言"空会话 id(D2):刷新同一标签页仍有效,
 // 创建行程后清除(该会话不再是空的)。换标签页/设备仍会新建,残留量可接受。
@@ -82,36 +81,13 @@ export function ConversationInput({ conversationId, readOnly = false }: Conversa
   return <ConversationSession conversationId={conversationId} />;
 }
 
-/** 从初始消息中萃取首条用户消息文本，作为「有对话但未生成行程」时的会话标题（与侧边栏同源）。 */
-function firstUserMessageText(messages: ThreadMessageLike[]): string | undefined {
-  const msg = messages.find((m) => m.role === 'user');
-  const content = msg?.content;
-  if (!content) return undefined;
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) {
-    return content
-      .map((part) => {
-        if (typeof part === 'string') return part;
-        if (part && typeof part === 'object' && 'text' in part) {
-          return (part as { text?: unknown }).text;
-        }
-        return '';
-      })
-      .filter((t): t is string => typeof t === 'string')
-      .join('');
-  }
-  return undefined;
-}
-
 function ConversationWelcome() {
   return (
     <div className="aui-thread-welcome-root mb-6 flex flex-col items-center px-4 text-center">
       <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary-soft text-2xl font-bold text-primary">
         T
       </div>
-      <h1 className="mt-6 text-[28px] font-bold leading-tight text-foreground">
-        今天想去哪儿？
-      </h1>
+      <h1 className="mt-6 text-[28px] font-bold leading-tight text-foreground">今天想去哪儿？</h1>
       <p className="mt-2 text-[15px] text-muted-foreground">
         告诉我目的地、天数、偏好，我来帮你规划行程
       </p>
@@ -131,22 +107,6 @@ function ConversationWelcome() {
   );
 }
 
-/** 服务端会话消息 → assistant-ui 初始消息（续聊时注入历史，D2）。 */
-function toThreadMessages(messages: ConversationMessage[]): ThreadMessageLike[] {
-  return messages.map((m) => ({
-    role: m.role,
-    content: [{ type: 'text' as const, text: m.content }],
-    id: m.id,
-    createdAt: m.created_at ? new Date(m.created_at) : undefined,
-    // 语义类型透传到消息 metadata，供失败气泡渲染（D4）消费。
-    metadata: { custom: { messageType: m.type ?? null } },
-  }));
-}
-
-function hasFailureMessage(messages: ConversationMessage[]): boolean {
-  return messages.some((m) => m.type === 'GENERATION_FAILED');
-}
-
 /** 当前订阅中的生成任务（D5）：id + 递增 token，token 变化用于重跑时重建订阅。 */
 interface ActiveGeneration {
   tripId: string;
@@ -159,9 +119,7 @@ interface ActiveGeneration {
  * 使重新进入会话也能按行程状态恢复呈现（D2/4.7）。
  */
 function ConversationSession({ conversationId }: { conversationId?: string }) {
-  const [history, setHistory] = useState<ThreadMessageLike[] | null>(
-    conversationId ? null : [],
-  );
+  const [history, setHistory] = useState<ThreadMessageLike[] | null>(conversationId ? null : []);
   const [initialTrip, setInitialTrip] = useState<Trip | null>(null);
   const [initialFailure, setInitialFailure] = useState(false);
   const [historyError, setHistoryError] = useState('');
@@ -513,9 +471,7 @@ function ConversationThread({
   const planSection = generatedPlan ? (
     <div className="flex flex-col gap-6 pb-6">
       {isRefinement && (
-        <p className="text-center text-[13px] text-muted-foreground">
-          ··· 以上为之前的对话 ···
-        </p>
+        <p className="text-center text-[13px] text-muted-foreground">··· 以上为之前的对话 ···</p>
       )}
       <p className="text-[15px] font-medium text-foreground">
         好的，{generatedPlan.destination.city}

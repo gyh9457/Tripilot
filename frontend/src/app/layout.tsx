@@ -1,16 +1,16 @@
-import type { Metadata } from "next";
-import { AuthProvider } from "@/lib/auth-context";
-import { AppShell } from "@/components/layout/app-shell";
-import { Toaster } from "@/components/ui/toaster";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import "./globals.css";
+import type { Metadata } from 'next';
+import { AuthProvider } from '@/lib/auth-context';
+import { AppShell } from '@/components/layout/app-shell';
+import { Toaster } from '@/components/ui/toaster';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import './globals.css';
 
 export const metadata: Metadata = {
-  title: "Tripilot",
-  description: "AI 旅行行程规划助手",
+  title: 'Tripilot',
+  description: 'AI 旅行行程规划助手',
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="zh-CN" className="h-full antialiased">
       <head>
