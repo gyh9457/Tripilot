@@ -80,7 +80,6 @@ async def create_trip(
 @router.post("/parse", response_model=ParsedRequirementOut, status_code=200)
 async def parse_requirement(
     body: ParseRequirementRequest,
-    current_user: User = Depends(get_current_user),
     parse_use_cases: ParseRequirementUseCase = Depends(get_requirement_use_cases),
 ) -> ParsedRequirementOut:
     parsed = await parse_use_cases.parse(
