@@ -159,4 +159,3 @@ Docker Compose 增加 `observability` profile 下的 Jaeger all-in-one，接收 
 - SSE：Redis carrier 与 delivery link 断言。
 - 安全：敏感哨兵值在导出 span、attributes、events 中全量不存在。
 - fail-open：无 exporter、exporter 抛错或无上下文时业务测试仍通过。
-

@@ -74,4 +74,3 @@ def set_generation_attributes(span, stats: GenerationTelemetry) -> None:
     span.set_attribute("tripilot.retry.count", stats.retries)
     if stats.has_cost:
         span.set_attribute("tripilot.gen_ai.cost.usd", stats.cost_usd)
-
