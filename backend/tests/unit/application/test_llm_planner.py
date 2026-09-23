@@ -59,7 +59,15 @@ def patch_llm(monkeypatch, *responses: str) -> list[str]:
         prompts.append(user_prompt)
         return responses[min(len(prompts) - 1, len(responses) - 1)]
 
+    async def fake_chat(messages, *, tools=None, model=None):
+        prompts.append(messages[-1]["content"])
+        content = responses[min(len(prompts) - 1, len(responses) - 1)]
+        message = type("Msg", (), {"content": content, "tool_calls": []})()
+        choice = type("Choice", (), {"message": message})()
+        return type("Resp", (), {"choices": [choice]})()
+
     monkeypatch.setattr(client, "llm_complete", fake_complete)
+    monkeypatch.setattr(client, "llm_chat", fake_chat)
 
     # 让 open_session 返回 None（无可用会话），_generate 就会走纯模型路径，避免触网。
     # 注意入口是 open_session 而非 list_tools：工具调用与 schema 拉取都在会话内进行。
