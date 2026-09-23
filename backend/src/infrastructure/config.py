@@ -24,6 +24,12 @@ class Settings(BaseSettings):
     # Redis（任务队列 + 状态发布）
     redis_url: str = "redis://localhost:6379"
 
+    # OpenTelemetry（默认关闭；启用后通过 OTLP/HTTP 导出）
+    otel_enabled: bool = False
+    otel_exporter_otlp_endpoint: str = "http://localhost:4318/v1/traces"
+    otel_environment: str = "development"
+    otel_sample_ratio: float = 1.0
+
     # 前端基址：用于拼接密码重置链接。本地前端经 mkcert 自签 https，默认须 https 否则链接不可达；
     # 生产由 env 覆盖。
     frontend_url: str = "https://localhost:3000"

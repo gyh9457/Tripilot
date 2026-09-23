@@ -17,6 +17,8 @@ import logging
 import re
 from urllib.parse import urlparse
 
+from opentelemetry import trace
+
 from src.infrastructure.config import settings
 from src.infrastructure.llm.mcp_bridge import amap_bridge
 from src.infrastructure.llm.schemas import DayPlan, TripPlan
@@ -45,7 +47,7 @@ class CoverImageResolver:
         self._supplement_tool = supplement_tool
 
     @classmethod
-    def from_settings(cls) -> "CoverImageResolver":
+    def from_settings(cls) -> CoverImageResolver:
         return cls(settings.cover_image_allowed_hosts)
 
     # --- 公开入口 ---
@@ -122,7 +124,11 @@ class CoverImageResolver:
                     return None
                 result = await mcp.call_tool(self._supplement_tool, {"keywords": poi_name})
         except Exception:
-            logger.warning("封面图定向补取失败: poi=%s", poi_name, exc_info=True)
+            trace.get_current_span().add_event(
+                "degradation",
+                {"from": "mcp_cover_image", "to": "placeholder", "reason": "tool_error"},
+            )
+            logger.warning("封面图定向补取失败，降级占位图")
             return None
         if not result:
             return None
