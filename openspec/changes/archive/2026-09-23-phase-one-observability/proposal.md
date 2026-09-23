@@ -30,4 +30,3 @@ Tripilot 的行程生成跨越 FastAPI、PostgreSQL、ARQ、Worker、LangGraph�
 - **状态流**：Redis 状态消息增加 trace carrier；现有前端所依赖的状态字段保持兼容。
 - **开发环境**：Docker Compose 增加可选的 Jaeger 服务，不改变默认数据库与 Redis 启动行为。
 - **数据层**：不增加业务表或数据库迁移，不把 trace 数据或 `trace_id` 写入 Tripilot PostgreSQL。
-
