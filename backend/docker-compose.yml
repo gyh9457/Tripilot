@@ -14,5 +14,11 @@ services:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+  jaeger:
+    image: jaegertracing/jaeger:2.21.0
+    profiles: ["observability"]
+    ports:
+      - "16686:16686"
+      - "4318:4318"
 volumes:
   pgdata:
