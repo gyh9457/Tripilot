@@ -77,7 +77,7 @@ make dev
 ### 分别启动（需要时）
 
 ```bash
-make dev          # 全部启动
+make dev          # 全部启动（含 Jaeger 可观测性）
 make dev-db       # 仅 PostgreSQL
 make dev-backend  # 仅后端 API（https://localhost:8000）
 make dev-frontend # 仅前端（https://localhost:3000）
@@ -219,3 +219,23 @@ presentation  →  application  →  domain  ←  infrastructure
 1. **Server Component 认证**：`trips/page.tsx` 和 `trips/[id]/page.tsx` 的服务端 fetch 无法携带浏览器 Cookie，列表页和详情页的部分数据加载需改为客户端 fetch 或通过 `cookies()` 转发。
 2. **Cookie secure 标志**：当前可通过 `COOKIE_SECURE` 环境变量控制（默认 `true`，HTTPS）。切换到 HTTP 开发时将 `COOKIE_SECURE` 设为 `false`。
 3. **CSRF**：Cookie 认证存在 CSRF 风险，`samesite="lax"` 已缓解大部分场景，后续可考虑添加 CSRF Token。
+
+## 本地链路追踪
+
+第一阶段可观测性通过 OpenTelemetry OTLP/HTTP 导出 trace。本地查看器 Jaeger 使用
+内存存储，仅用于开发与验收，容器重启后数据会丢失。`make dev` 默认启动 Jaeger
+并为 API 与 Worker 启用 trace 导出。
+
+```bash
+make dev-observability # 只启动 Jaeger
+```
+
+`backend/.env.example` 默认启用导出：
+
+```env
+OTEL_ENABLED=true
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces
+```
+
+启动 API 与 Worker 后访问 <http://localhost:16686>。可以直接输入响应头
+`X-Trace-Id` 打开 trace，或在 Search 页使用 span tag `trip.id=<trip_id>` 查询。
