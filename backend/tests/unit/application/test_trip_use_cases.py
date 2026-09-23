@@ -1,8 +1,8 @@
 import asyncio
-
-import pytest
 from datetime import date
 from uuid import UUID, uuid4
+
+import pytest
 
 from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.conversation import (
@@ -280,7 +280,17 @@ async def test_create_trip_with_other_users_conversation_raises():
         )
 
 
-async def test_complete_generation_success_flips_to_generated():
+async def test_complete_generation_success_flips_to_generated(monkeypatch):
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    import src.application.use_cases.trip_use_cases as use_case_module
+
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr(use_case_module, "tracer", provider.get_tracer("test"))
     repo = FakeTripRepository()
     conv_repo = FakeConversationRepository()
     events = FakeStatusPublisher()
@@ -299,6 +309,12 @@ async def test_complete_generation_success_flips_to_generated():
     assert len(updated.days) == 1
     assert events.events == [(trip.id, TripStatus.GENERATED)]
     assert conv_repo.messages == []  # 成功不写失败消息
+    spans = {span.name: span for span in exporter.get_finished_spans()}
+    assert {"trip.generation", "trip.persist"} <= spans.keys()
+    generation_attributes = spans["trip.generation"].attributes
+    assert generation_attributes is not None
+    assert generation_attributes["trip.id"] == str(trip.id)
+    assert generation_attributes["tripilot.llm.call_count"] == 0
 
 
 async def test_complete_generation_failure_writes_message_keeps_planning():

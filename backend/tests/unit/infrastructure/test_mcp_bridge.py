@@ -71,6 +71,7 @@ class _FakeSession:
             raise RuntimeError("auth failed")
         if self._call_should_sleep:
             await asyncio.sleep(self._call_should_sleep)
+        assert self._call_result is not None
         return self._call_result
 
 
@@ -140,13 +141,17 @@ async def test_list_tools_connection_failure_returns_none(
     assert result is None
 
 
-async def test_call_tool_extracts_text(monkeypatch: pytest.MonkeyPatch) -> None:
-    session = _FakeSession(call_result=_FakeCallResult("东京站"))
+async def test_call_tool_extracts_text_without_logging_result(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    sensitive_result = "sensitive-tool-result"
+    session = _FakeSession(call_result=_FakeCallResult(sensitive_result))
     _patch_session(monkeypatch, session)
 
     result = await AmapMcpBridge("key").call_tool("maps_text_search", {"q": "东京"})
 
-    assert result == "东京站"
+    assert result == sensitive_result
+    assert sensitive_result not in caplog.text
 
 
 async def test_call_tool_error_result_returns_empty(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -246,4 +251,3 @@ async def test_call_tool_retries_on_rate_limit(monkeypatch: pytest.MonkeyPatch) 
 
     assert result == ""
     assert session._call_count == mcp_bridge._RATE_LIMIT_MAX_RETRIES + 1
-
