@@ -2,10 +2,15 @@ import json
 from uuid import UUID
 
 import redis.asyncio as aioredis
+from opentelemetry import trace
+from opentelemetry.trace import SpanKind, Status, StatusCode
 
 from src.domain.entities.trip import TripStatus
 from src.domain.interfaces.status_publisher import StatusPublisher
 from src.infrastructure.config import settings
+from src.infrastructure.observability.tracing import TRIP_ID, inject_trace_context
+
+tracer = trace.get_tracer(__name__)
 
 
 class RedisStatusPublisher(StatusPublisher):
@@ -19,9 +24,28 @@ class RedisStatusPublisher(StatusPublisher):
     async def publish(
         self, trip_id: UUID, status: TripStatus, failed: bool = False
     ) -> None:
-        await self._redis.publish(
-            self.channel(trip_id),
-            json.dumps(
-                {"trip_id": str(trip_id), "status": status.value, "failed": failed}
-            ),
-        )
+        with tracer.start_as_current_span(
+            "publish trip.status",
+            kind=SpanKind.PRODUCER,
+            record_exception=False,
+            attributes={
+                "messaging.system": "redis",
+                "messaging.destination.name": "trip:{trip_id}:status",
+                "messaging.operation.type": "send",
+                TRIP_ID: str(trip_id),
+            },
+        ) as span:
+            payload: dict[str, object] = {
+                "trip_id": str(trip_id),
+                "status": status.value,
+                "failed": failed,
+            }
+            carrier = inject_trace_context()
+            if carrier:
+                payload["trace"] = carrier
+            try:
+                await self._redis.publish(self.channel(trip_id), json.dumps(payload))
+            except Exception:
+                span.set_attribute("error.type", "redis")
+                span.set_status(Status(StatusCode.ERROR))
+                raise

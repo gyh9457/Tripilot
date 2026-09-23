@@ -16,6 +16,7 @@ from typing import Any, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from opentelemetry import trace
 from pydantic import ValidationError
 
 from src.domain.entities.trip import Trip
@@ -23,6 +24,7 @@ from src.infrastructure.llm import client
 from src.infrastructure.llm.mcp_bridge import McpSession, amap_bridge
 from src.infrastructure.llm.prompts import SYSTEM_PROMPT, build_user_prompt
 from src.infrastructure.llm.schemas import TripPlan
+from src.infrastructure.observability.generation import record_retry
 
 MAX_ATTEMPTS = 2
 
@@ -36,6 +38,7 @@ MAX_TOOL_STEPS = 3
 MAX_CONSECUTIVE_TOOL_FAILURES = 2
 
 logger = logging.getLogger(__name__)
+tracer = trace.get_tracer(__name__)
 
 # 单次回传的错误条数上限,避免异常输出把 prompt 撑爆。
 _MAX_ERRORS_IN_FEEDBACK = 10
@@ -150,6 +153,10 @@ async def _run_tool_loop(
             )
         consecutive_failures = 0 if got_result else consecutive_failures + 1
         if consecutive_failures >= MAX_CONSECUTIVE_TOOL_FAILURES:
+            trace.get_current_span().add_event(
+                "circuit_breaker.open",
+                {"component": "mcp", "reason": "consecutive_empty_results"},
+            )
             logger.warning(
                 "高德 MCP 连续 %s 轮无有效结果，熔断工具循环，改为纯模型收尾",
                 consecutive_failures,
@@ -173,6 +180,7 @@ def _pack_result(raw: str, attempts: int) -> dict[str, Any]:
     return {"plan": plan, "errors": errors, "attempts": attempts + 1}
 
 
+@tracer.start_as_current_span("langgraph.generate", record_exception=False)
 async def _generate(state: PlanState) -> dict[str, Any]:
     errors = state["errors"]
 
@@ -182,6 +190,10 @@ async def _generate(state: PlanState) -> dict[str, Any]:
     # 关键不变量：messages 必须由首轮回写，否则重试会丢失 POI 信息，比现状更差。
     prior = state["messages"]
     if prior is not None:
+        record_retry()
+        trace.get_current_span().add_event(
+            "retry", {"component": "langgraph", "reason": "validation"}
+        )
         feedback = (_FEEDBACK_HEADER + _format_errors(errors)) if errors else ""
         messages = list(prior)  # 复制，避免就地改 state
         if feedback:
@@ -204,19 +216,31 @@ async def _generate(state: PlanState) -> dict[str, Any]:
         async with amap_bridge.open_session() as mcp:
             if mcp is None:
                 # 未配置 key / 连接失败：保持原纯模型行为
+                trace.get_current_span().add_event(
+                    "degradation",
+                    {"from": "mcp", "to": "llm", "reason": "unavailable"},
+                )
                 raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
                 result = _pack_result(raw, state["attempts"])
                 result["messages"] = messages
                 return result
             tool_schemas = await mcp.list_tools()
             if not tool_schemas:
+                trace.get_current_span().add_event(
+                    "degradation",
+                    {"from": "mcp", "to": "llm", "reason": "no_tools"},
+                )
                 raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
                 result = _pack_result(raw, state["attempts"])
                 result["messages"] = messages
                 return result
             content = await _run_tool_loop(messages, tool_schemas, mcp)
     except Exception:
-        logger.exception("高德 MCP 工具循环异常，降级纯模型")
+        logger.warning("高德 MCP 工具循环异常，降级纯模型")
+        trace.get_current_span().add_event(
+            "degradation",
+            {"from": "mcp", "to": "llm", "reason": "tool_loop_error"},
+        )
         raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
         result = _pack_result(raw, state["attempts"])
         result["messages"] = messages
@@ -228,6 +252,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
     return result
 
 
+@tracer.start_as_current_span("langgraph.validate", record_exception=False)
 async def _validate(state: PlanState) -> dict[str, Any]:
     plan = state["plan"]
     if plan is None:
@@ -243,6 +268,7 @@ async def _validate(state: PlanState) -> dict[str, Any]:
         if not day.items:
             errors.append(f"第 {idx} 天没有任何安排,请至少安排 1 个地点")
 
+    trace.get_current_span().set_attribute("tripilot.validation.error_count", len(errors))
     return {"errors": errors}
 
 
@@ -274,16 +300,17 @@ async def plan_itinerary(trip: Trip) -> tuple[TripPlan, list[dict] | None]:
     messages 一并返回,供上层(planner.generate)在持久化前抽取封面图复用——
     否则含工具结果的消息会被封死在 LangGraph 内部状态里,无法在 graph 之外访问。
     """
-    state = await _GRAPH.ainvoke(
-        {
-            "trip": trip,
-            "user_prompt": build_user_prompt(trip),
-            "plan": None,
-            "errors": [],
-            "attempts": 0,
-            "messages": None,
-        }
-    )
+    with tracer.start_as_current_span("langgraph.invoke", record_exception=False):
+        state = await _GRAPH.ainvoke(
+            {
+                "trip": trip,
+                "user_prompt": build_user_prompt(trip),
+                "plan": None,
+                "errors": [],
+                "attempts": 0,
+                "messages": None,
+            }
+        )
     if state["plan"] is None or state["errors"]:
         raise ItineraryPlanError(state["errors"])
     return state["plan"], state["messages"]

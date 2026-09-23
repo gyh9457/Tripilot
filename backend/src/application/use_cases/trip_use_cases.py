@@ -1,6 +1,9 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
+
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 
 from src.domain.entities.conversation import Message, MessageRole, MessageType
 from src.domain.entities.trip import Trip, TripStatus
@@ -9,10 +12,6 @@ from src.domain.exceptions import (
     ConversationRequiredError,
     TripNotFoundError,
 )
-
-
-def _utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 from src.domain.interfaces.conversation_repository import ConversationRepository
 from src.domain.interfaces.job_queue import JobQueue
 from src.domain.interfaces.status_publisher import StatusPublisher
@@ -21,6 +20,18 @@ from src.domain.services.itinerary_planner import ItineraryPlanner
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
+from src.infrastructure.observability.errors import classify_error
+from src.infrastructure.observability.generation import (
+    generation_telemetry,
+    set_generation_attributes,
+)
+from src.infrastructure.observability.tracing import TRIP_ID
+
+tracer = trace.get_tracer(__name__)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class TripUseCases:
@@ -92,28 +103,41 @@ class TripUseCases:
         return trip, True
 
     async def complete_generation(self, trip_id: UUID, user_id: UUID) -> None:
-        trip = await self.trips.get_by_id(trip_id, user_id)
-        if trip is None or trip.status != TripStatus.PLANNING:
-            # 已生成或已被软删则直接放弃幂等重入；
-            # 不在 PLANNING 状态调用本函数视为调用方 bug，直接吞掉 + 出版。
-            return
-        try:
-            trip = await self.planner.generate(trip)
-            trip.status = TripStatus.GENERATED
-        except (Exception, asyncio.CancelledError) as exc:
-            # 失败不回翻为终态（TripStatus.FAILED 已废弃）。
-            # 写 GENERATION_FAILED 消息到所属会话，行程保持 PLANNING。
-            # 同时捕获 CancelledError：arq 任务超时被取消（默认 job_timeout=300s）
-            # 或 worker 重启都会以 CancelledError 中断生成；若不捕获，trip 会永久
-            # 停在有失败消息也没有 GENERATED 的半生成态，前端 SSE 永远等不到
-            # GENERATED → 表现为「卡在生成」。捕获后记录失败，前端可感知并重试。
-            await self._write_failure_message(
-                trip, reason=_summarize_exception(exc)
-            )
-            await self._publish(trip.id, trip.status, failed=True)
-            return
-        await self.trips.save(trip)
-        await self._publish(trip.id, trip.status)
+        with tracer.start_as_current_span(
+            "trip.generation",
+            attributes={TRIP_ID: str(trip_id)},
+            record_exception=False,
+        ) as span, generation_telemetry() as stats:
+            trip = await self.trips.get_by_id(trip_id, user_id)
+            if trip is None or trip.status != TripStatus.PLANNING:
+                span.set_attribute("tripilot.generation.skipped", True)
+                return
+            try:
+                trip = await self.planner.generate(trip)
+                trip.status = TripStatus.GENERATED
+            except (Exception, asyncio.CancelledError) as exc:
+                error_type = classify_error(exc)
+                span.set_attribute("error.type", error_type)
+                span.set_status(Status(StatusCode.ERROR))
+                await self._write_failure_message(
+                    trip, reason=_summarize_exception(exc)
+                )
+                await self._publish(trip.id, trip.status, failed=True)
+                set_generation_attributes(span, stats)
+                return
+            with tracer.start_as_current_span(
+                "trip.persist",
+                attributes={TRIP_ID: str(trip.id)},
+                record_exception=False,
+            ) as persist_span:
+                try:
+                    await self.trips.save(trip)
+                except Exception:
+                    persist_span.set_attribute("error.type", "database")
+                    persist_span.set_status(Status(StatusCode.ERROR))
+                    raise
+            await self._publish(trip.id, trip.status)
+            set_generation_attributes(span, stats)
 
     async def list_trips(self, user_id: UUID) -> list[Trip]:
         return await self.trips.list_by_user(user_id)

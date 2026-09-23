@@ -20,14 +20,19 @@ import asyncio
 import contextlib
 import logging
 import time
-from typing import Any, AsyncIterator
+from collections.abc import AsyncIterator
+from typing import Any
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 
 from src.infrastructure.config import settings
+from src.infrastructure.observability.generation import record_mcp_call, record_retry
 
 logger = logging.getLogger(__name__)
+tracer = trace.get_tracer(__name__)
 # arq 的 default_log_config 只把 `arq` logger 配成 INFO，应用内 `src.*` logger 仍继承
 # root 默认级别 WARNING，导致本模块的 INFO 成功日志被过滤、终端看不到。这里显式挂
 # 一个 handler + INFO 级别，保证在 dev / worker 中都能看到高德调用日志（不污染其他 logger）。
@@ -120,14 +125,13 @@ def _extract_text(result: Any, name: str = "") -> str:
             # 限流需退避重试，用异常把信号传到 call_tool，而不是当作「失败」返回空串
             # 被熔断逻辑快速跳走。
             logger.warning(
-                "高德 MCP 返回限流错误: %s | %s",
-                name, (body or "<无错误体>")[:800],
+                "高德 MCP 返回限流错误: %s",
+                name,
             )
             raise _AmapRateLimitError(body or "<无错误体>")
         logger.warning(
-            "高德 MCP 工具返回错误结果: %s | %s",
+            "高德 MCP 工具返回错误结果: %s",
             name,
-            (body or "<无错误体>")[:800],
         )
         return ""
     parts: list[str] = []
@@ -178,16 +182,21 @@ class McpSession:
         """返回 OpenAI tools 格式 schema；命中进程内缓存时不再请求服务端。"""
         if self._cache.value is not None:
             return self._cache.value
-        try:
-            result = await asyncio.wait_for(
-                self._session.list_tools(), timeout=_CONNECT_TIMEOUT_SECONDS
-            )
-        except asyncio.TimeoutError:
-            logger.warning("高德 MCP 获取工具列表超时(%ss)", _CONNECT_TIMEOUT_SECONDS)
-            return None
-        except Exception:
-            logger.exception("高德 MCP 获取工具列表失败，降级纯模型")
-            return None
+        with tracer.start_as_current_span("mcp.list_tools", record_exception=False) as span:
+            try:
+                result = await asyncio.wait_for(
+                    self._session.list_tools(), timeout=_CONNECT_TIMEOUT_SECONDS
+                )
+            except TimeoutError:
+                span.set_attribute("error.type", "mcp_timeout")
+                span.set_status(Status(StatusCode.ERROR))
+                logger.warning("高德 MCP 获取工具列表超时(%ss)", _CONNECT_TIMEOUT_SECONDS)
+                return None
+            except Exception:
+                span.set_attribute("error.type", "mcp_transport")
+                span.set_status(Status(StatusCode.ERROR))
+                logger.warning("高德 MCP 获取工具列表失败，降级纯模型")
+                return None
         schemas = _to_schemas(result)
         self._cache.value = schemas
         return schemas
@@ -204,6 +213,15 @@ class McpSession:
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> str:
         """在已建立的连接上执行工具；限流时退避重试，其他失败/超时返回空串（模型兜底）。"""
+        record_mcp_call()
+        with tracer.start_as_current_span(
+            "mcp.call_tool",
+            attributes={"tripilot.mcp.tool.name": name},
+            record_exception=False,
+        ) as span:
+            return await self._call_tool(span, name, arguments)
+
+    async def _call_tool(self, span, name: str, arguments: dict[str, Any]) -> str:
         missing = self._missing_required(name, arguments)
         if missing:
             logger.warning(
@@ -224,7 +242,9 @@ class McpSession:
                 # _extract_text 遇限流错误会抛 _AmapRateLimitError，须在同一 try 内
                 # 才能被下面的退避重试捕获，而不是冒泡成「失败」被熔断逻辑跳过。
                 text = _extract_text(result, name)
-            except asyncio.TimeoutError:
+            except TimeoutError:
+                span.set_attribute("error.type", "mcp_timeout")
+                span.set_status(Status(StatusCode.ERROR))
                 logger.warning(
                     "高德 MCP 工具调用超时(%ss)，模型兜底: %s",
                     _CALL_TIMEOUT_SECONDS,
@@ -232,6 +252,11 @@ class McpSession:
                 )
                 return ""
             except _AmapRateLimitError:
+                record_retry()
+                span.add_event(
+                    "retry",
+                    {"component": "mcp", "reason": "rate_limited", "attempt": attempt + 1},
+                )
                 # 高德按秒窗口限流：退避后重试，而不是当作「失败」立即返空串
                 # （否则会被连续失败熔断逻辑当掉、模型直接收尾拿不到数据）。
                 delay = _RATE_LIMIT_BACKOFF_BASE * (2 ** attempt)
@@ -242,14 +267,15 @@ class McpSession:
                 await asyncio.sleep(delay)
                 continue
             except Exception:
-                # 带堆栈，否则排查时只能看到一行 warning、无法判断失败原因。
-                logger.exception("高德 MCP 工具调用失败，模型兜底: %s", name)
+                span.set_attribute("error.type", "mcp_transport")
+                span.set_status(Status(StatusCode.ERROR))
+                logger.warning("高德 MCP 工具调用失败，模型兜底: %s", name)
                 return ""
             if text.strip():
-                # 成功也打印结果，便于确认 planner 实际拿到了什么、排查空结果。
-                preview = text if len(text) <= 800 else text[:800] + " …(已截断)"
-                logger.info("高德 MCP 工具调用成功: %s | %s", name, preview)
+                logger.info("高德 MCP 工具调用成功: %s", name)
             return text
+        span.set_attribute("error.type", "mcp_rate_limited")
+        span.set_status(Status(StatusCode.ERROR))
         logger.warning("高德 MCP 限流重试耗尽，模型兜底: %s", name)
         return ""
 
@@ -276,7 +302,7 @@ class AmapMcpBridge:
             session = await asyncio.wait_for(
                 self._open(stack), timeout=_CONNECT_TIMEOUT_SECONDS
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             logger.warning(
                 "高德 MCP 建立连接超时(%ss)，降级纯模型", _CONNECT_TIMEOUT_SECONDS
             )
@@ -284,7 +310,7 @@ class AmapMcpBridge:
             yield None
             return
         except Exception:
-            logger.exception("高德 MCP 建立连接失败，降级纯模型")
+            logger.warning("高德 MCP 建立连接失败，降级纯模型")
             await stack.aclose()
             yield None
             return

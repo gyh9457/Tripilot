@@ -1,11 +1,12 @@
 import json
 from collections.abc import AsyncIterator
-from datetime import date, time
 from uuid import UUID
 
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
+from opentelemetry import trace
+from opentelemetry.trace import Link, SpanKind
 
 from src.application.use_cases.requirement_use_cases import ParseRequirementUseCase
 from src.application.use_cases.trip_use_cases import TripUseCases
@@ -16,6 +17,7 @@ from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
 from src.domain.value_objects.time_slot import TimeSlot
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
+from src.infrastructure.observability.tracing import TRIP_ID, extract_trace_context
 from src.presentation.dependencies import (
     get_current_user,
     get_redis,
@@ -25,13 +27,18 @@ from src.presentation.dependencies import (
 from src.presentation.schemas.trips import (
     CreateTripRequest,
     DayOut,
-    ParseRequirementRequest,
     ParsedRequirementOut,
+    ParseRequirementRequest,
     TripOut,
     UpdateTripRequest,
 )
 
 router = APIRouter(prefix="/trips", tags=["trips"])
+tracer = trace.get_tracer(__name__)
+
+
+def _set_trip_id(trip_id: UUID) -> None:
+    trace.get_current_span().set_attribute(TRIP_ID, str(trip_id))
 
 
 def _day_from_out(d: DayOut) -> Day:
@@ -59,21 +66,26 @@ async def create_trip(
     trips: TripUseCases = Depends(get_trip_use_cases),
 ) -> TripOut:
     # conversation-native-ui D1：创建 upsert —— 同会话已存在行程返回 200，新建返回 201。
-    trip, created = await trips.create_trip(
-        current_user.id,
-        Destination(
-            city=body.destination.city,
-            country=body.destination.country,
-            region=body.destination.region,
-        ),
-        DateRange(
-            start_date=body.date_range.start_date,
-            end_date=body.date_range.end_date,
-        ),
-        TravelPreferences(**body.preferences.model_dump()),
-        conversation_id=body.conversation_id,
-    )
+    with tracer.start_as_current_span(
+        "trip.create", record_exception=False
+    ) as create_span:
+        trip, created = await trips.create_trip(
+            current_user.id,
+            Destination(
+                city=body.destination.city,
+                country=body.destination.country,
+                region=body.destination.region,
+            ),
+            DateRange(
+                start_date=body.date_range.start_date,
+                end_date=body.date_range.end_date,
+            ),
+            TravelPreferences(**body.preferences.model_dump()),
+            conversation_id=body.conversation_id,
+        )
+        create_span.set_attribute(TRIP_ID, str(trip.id))
     response.status_code = 201 if created else 200
+    _set_trip_id(trip.id)
     return TripOut.from_domain(trip)
 
 
@@ -102,6 +114,7 @@ async def get_trip(
     current_user: User = Depends(get_current_user),
     trips: TripUseCases = Depends(get_trip_use_cases),
 ) -> TripOut:
+    _set_trip_id(trip_id)
     trip = await trips.get_trip(trip_id, current_user.id)
     return TripOut.from_domain(trip)
 
@@ -113,6 +126,7 @@ async def update_trip(
     current_user: User = Depends(get_current_user),
     trips: TripUseCases = Depends(get_trip_use_cases),
 ) -> TripOut:
+    _set_trip_id(trip_id)
     trip = await trips.get_trip(trip_id, current_user.id)
     if body.status is not None:
         trip.status = TripStatus(body.status)
@@ -128,6 +142,7 @@ async def delete_trip(
     current_user: User = Depends(get_current_user),
     trips: TripUseCases = Depends(get_trip_use_cases),
 ) -> None:
+    _set_trip_id(trip_id)
     await trips.delete_trip(trip_id, current_user.id)
 
 
@@ -161,7 +176,25 @@ async def _status_stream(
             if message["type"] != "message":
                 continue
             payload = json.loads(message["data"])
-            yield _sse_event(payload)
+            remote_context = extract_trace_context(payload.get("trace"))
+            remote_span_context = trace.get_current_span(
+                remote_context
+            ).get_span_context()
+            links = [Link(remote_span_context)] if remote_span_context.is_valid else []
+            with tracer.start_as_current_span(
+                "deliver trip.status",
+                kind=SpanKind.CONSUMER,
+                links=links,
+                attributes={
+                    "messaging.system": "redis",
+                    "messaging.operation.type": "process",
+                    TRIP_ID: str(trip_id),
+                },
+            ):
+                event = _sse_event(
+                    {key: value for key, value in payload.items() if key != "trace"}
+                )
+            yield event
             # 失败事件状态仍是 PLANNING（行程不回翻终态），需单独判 failed 收尾，
             # 否则流不关闭，未主动断开的订阅端会一直挂着等不到 GENERATED。
             if payload.get("failed"):
@@ -179,6 +212,7 @@ async def stream_trip_status(
     trips: TripUseCases = Depends(get_trip_use_cases),
     redis: aioredis.Redis = Depends(get_redis),
 ) -> StreamingResponse:
+    _set_trip_id(trip_id)
     await trips.get_trip(trip_id, current_user.id)  # 404 if not owner
     return StreamingResponse(
         _status_stream(trip_id, current_user.id, trips, redis),
