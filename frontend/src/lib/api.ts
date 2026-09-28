@@ -4,6 +4,7 @@ import {
   ConversationDetail,
   ConversationMessage,
   ConversationSummary,
+  ConversationTurn,
   CreateTripRequest,
   ParsedRequirement,
   ParseRequirementRequest,
@@ -167,6 +168,13 @@ export const api = {
     delete: (id: string) => request<void>(`/trips/${id}`, { method: 'DELETE' }),
   },
   conversations: {
+    turn: (id: string, messageId: string, text: string) =>
+      request<ConversationTurn>(`/conversations/${id}/turns`, {
+        method: 'POST',
+        body: JSON.stringify({ message_id: messageId, text }),
+      }),
+    retryGeneration: (id: string) =>
+      request<Trip>(`/conversations/${id}/generation/retry`, { method: 'POST' }),
     create: () =>
       request<ConversationSummary>('/conversations', {
         method: 'POST',

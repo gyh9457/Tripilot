@@ -85,7 +85,13 @@ export interface ParsedRequirement {
 
 export interface ParseRequirementRequest {
   text: string;
-  history?: ParsedRequirement | null;
+}
+
+export interface ConversationTurn {
+  parsed: ParsedRequirement;
+  user_message: ConversationMessage;
+  assistant_message: ConversationMessage;
+  trip: Trip | null;
 }
 
 export interface ConversationSummary {
