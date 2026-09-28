@@ -4,7 +4,7 @@ import datetime
 from datetime import date, time
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.domain.entities.trip import Trip, TripStatus
 from src.domain.value_objects.date_range import DateRange
@@ -120,8 +120,8 @@ class ParsedRequirementOut(BaseModel):
 
 
 class ParseRequirementRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     text: str
-    history: ParsedRequirementOut | None = None
 
 
 class TripItemOut(BaseModel):

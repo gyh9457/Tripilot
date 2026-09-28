@@ -20,9 +20,11 @@ from opentelemetry import trace
 from pydantic import ValidationError
 
 from src.domain.entities.trip import Trip
+from src.domain.services.text_redaction import redact_sensitive
+from src.domain.value_objects.planning_context import PlanningContext
 from src.infrastructure.llm import client
 from src.infrastructure.llm.mcp_bridge import McpSession, amap_bridge
-from src.infrastructure.llm.prompts import SYSTEM_PROMPT, build_user_prompt
+from src.infrastructure.llm.prompts import SYSTEM_PROMPT, build_context_messages, build_user_prompt
 from src.infrastructure.llm.schemas import TripPlan
 from src.infrastructure.observability.generation import record_retry
 
@@ -61,6 +63,7 @@ class PlanState(TypedDict):
     # generation-hardening D2：首轮工具循环结束后回写累计 messages（含工具结果），
     # 供校验失败重试时复用，避免重跑整轮工具循环。默认 None（首轮）。
     messages: list[dict] | None
+    context: PlanningContext | None
 
 
 class ItineraryPlanError(Exception):
@@ -98,20 +101,30 @@ def _parse_tool_arguments(tool_call: Any) -> dict[str, Any]:
     return {}
 
 
+def _redact_tool_arguments(value: Any) -> Any:
+    if isinstance(value, str):
+        return redact_sensitive(value)[0]
+    if isinstance(value, dict):
+        return {key: _redact_tool_arguments(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_redact_tool_arguments(item) for item in value]
+    return value
+
+
 def _assistant_toolcall_message(message: Any) -> dict:
     """把含 tool_calls 的助手消息回写为 OpenAI 格式，供工具结果消息挂靠。"""
     return {
         "role": "assistant",
-        "content": message.content or "",
+        "content": redact_sensitive(message.content or "")[0],
         "tool_calls": [
             {
                 "id": tc.id,
                 "type": "function",
                 "function": {
                     "name": tc.function.name,
-                    "arguments": tc.function.arguments
+                    "arguments": redact_sensitive(tc.function.arguments)[0]
                     if isinstance(tc.function.arguments, str)
-                    else json.dumps(tc.function.arguments),
+                    else json.dumps(_redact_tool_arguments(tc.function.arguments)),
                 },
             }
             for tc in message.tool_calls
@@ -140,8 +153,8 @@ async def _run_tool_loop(
         messages.append(_assistant_toolcall_message(message))
         got_result = False
         for tool_call in tool_calls:
-            arguments = _parse_tool_arguments(tool_call)
-            result = await mcp.call_tool(tool_call.function.name, arguments)
+            arguments = _redact_tool_arguments(_parse_tool_arguments(tool_call))
+            result, _ = redact_sensitive(await mcp.call_tool(tool_call.function.name, arguments))
             if result.strip():
                 got_result = True
             messages.append(
@@ -205,10 +218,12 @@ async def _generate(state: PlanState) -> dict[str, Any]:
     if errors:
         prompt += _FEEDBACK_HEADER + _format_errors(errors)
 
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": prompt},
-    ]
+    context = state.get("context")
+    messages = (build_context_messages(SYSTEM_PROMPT, context, trip=state["trip"])
+                if context is not None else [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": prompt},
+                ])
 
     try:
         # 一次生成内复用同一条 MCP 连接：schema 拉取与所有工具调用走同一会话，
@@ -220,7 +235,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
                     "degradation",
                     {"from": "mcp", "to": "llm", "reason": "unavailable"},
                 )
-                raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
+                raw = (await client.llm_chat(messages)).choices[0].message.content or "" if context is not None else await client.llm_complete(SYSTEM_PROMPT, prompt)
                 result = _pack_result(raw, state["attempts"])
                 result["messages"] = messages
                 return result
@@ -230,7 +245,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
                     "degradation",
                     {"from": "mcp", "to": "llm", "reason": "no_tools"},
                 )
-                raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
+                raw = (await client.llm_chat(messages)).choices[0].message.content or "" if context is not None else await client.llm_complete(SYSTEM_PROMPT, prompt)
                 result = _pack_result(raw, state["attempts"])
                 result["messages"] = messages
                 return result
@@ -241,7 +256,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
             "degradation",
             {"from": "mcp", "to": "llm", "reason": "tool_loop_error"},
         )
-        raw = await client.llm_complete(SYSTEM_PROMPT, prompt)
+        raw = (await client.llm_chat(messages)).choices[0].message.content or "" if context is not None else await client.llm_complete(SYSTEM_PROMPT, prompt)
         result = _pack_result(raw, state["attempts"])
         result["messages"] = messages
         return result
@@ -293,7 +308,7 @@ def build_graph() -> CompiledStateGraph[PlanState, None, PlanState, PlanState]:
 _GRAPH = build_graph()
 
 
-async def plan_itinerary(trip: Trip) -> tuple[TripPlan, list[dict] | None]:
+async def plan_itinerary(trip: Trip, context: PlanningContext | None = None) -> tuple[TripPlan, list[dict] | None]:
     """运行生成图,返回通过校验的 TripPlan 与本轮累计 messages;
     重试用尽仍不通过则抛 ItineraryPlanError。
 
@@ -309,6 +324,7 @@ async def plan_itinerary(trip: Trip) -> tuple[TripPlan, list[dict] | None]:
                 "errors": [],
                 "attempts": 0,
                 "messages": None,
+                "context": context,
             }
         )
     if state["plan"] is None or state["errors"]:

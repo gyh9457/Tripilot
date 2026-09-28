@@ -30,6 +30,12 @@ class ConversationRepository(ABC):
         """追加消息并持久化；非所有者或会话不存在返回 None（映射 404）。"""
 
     @abstractmethod
+    async def append_message_once(
+        self, conversation_id: UUID, user_id: UUID, message: Message
+    ) -> Message | None:
+        """按消息 ID 幂等追加；实现必须保证并发插入的原子性。"""
+
+    @abstractmethod
     async def get_by_id(self, conversation_id: UUID, user_id: UUID) -> "Conversation | None":
         """按 id 与归属用户取会话（软删会话视为不存在）；供重命名前校验。"""
 

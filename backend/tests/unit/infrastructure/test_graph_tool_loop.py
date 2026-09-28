@@ -11,6 +11,7 @@ import pytest
 from src.domain.entities.trip import Trip
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
+from src.domain.value_objects.planning_context import ContextMessage, PlanningContext
 from src.infrastructure.llm import client, mcp_bridge
 from src.infrastructure.llm.graph import (
     MAX_CONSECUTIVE_TOOL_FAILURES,
@@ -161,6 +162,33 @@ async def test_tool_loop_runs_and_returns_final(monkeypatch: pytest.MonkeyPatch)
     # 助手 tool_calls 消息与工具结果消息均已回填
     assert any(m.get("role") == "tool" for m in messages)
     assert any(m.get("role") == "assistant" and m.get("tool_calls") for m in messages)
+
+
+async def test_tool_arguments_and_results_redact_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = [_ToolCall("c1", "maps_text_search", {"keywords": "东京 a@example.com"})]
+    patch_llm_chat(monkeypatch, [_Resp("thinking", calls), _Resp(SAMPLE_JSON)])
+    mcp = _FakeMcpSession(lambda _name, _args: "Bearer aaa.bbb.ccc")
+    messages = [{"role": "user", "content": "东京"}]
+    await _run_tool_loop(messages, [{}], mcp)
+    assert "a@example.com" not in str(mcp.calls)
+    assert "a@example.com" not in str(messages)
+    assert "aaa.bbb.ccc" not in str(messages)
+
+
+async def test_context_pure_model_fallback_retains_history_and_trip(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = patch_llm_chat(monkeypatch, [_Resp(SAMPLE_JSON)])
+    patch_open_session(monkeypatch, None)
+    state = make_state()
+    state["context"] = PlanningContext(
+        history=(ContextMessage("user", "去东京"),),
+        latest_user_text="第二天改室内活动",
+        trip_summary={"days": [{"day_number": 2, "items": [{"name": "高尾山"}]}]},
+    )
+    result = await _generate(state)
+    assert result["plan"] is not None
+    assert calls[0]["tools"] is None
+    assert [m["role"] for m in calls[0]["messages"]] == ["system", "system", "system", "user", "user"]
+    assert "高尾山" in calls[0]["messages"][1]["content"]
 
 
 async def test_tool_loop_respects_max_steps(monkeypatch: pytest.MonkeyPatch) -> None:

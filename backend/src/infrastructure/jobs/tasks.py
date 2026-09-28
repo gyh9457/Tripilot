@@ -5,6 +5,7 @@ from opentelemetry import trace
 from opentelemetry.trace import SpanKind, Status, StatusCode
 
 from src.application.use_cases.trip_use_cases import TripUseCases
+from src.domain.value_objects.planning_context import PlanningContext
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
 from src.infrastructure.observability.tracing import TRIP_ID, extract_trace_context
@@ -20,6 +21,7 @@ async def generate_itinerary(
     trip_id: str,
     user_id: str,
     trace_carrier: dict[str, str] | None = None,
+    context: PlanningContext | None = None,
 ) -> None:
     parent = extract_trace_context(trace_carrier)
     with tracer.start_as_current_span(
@@ -46,7 +48,7 @@ async def generate_itinerary(
                     events=RedisStatusPublisher(),
                     conversations=SQLModelConversationRepository(session),
                 )
-                await uc.complete_generation(UUID(trip_id), UUID(user_id))
+                await uc.complete_generation(UUID(trip_id), UUID(user_id), context)
         except Exception:
             span.set_attribute("error.type", "internal")
             span.set_status(Status(StatusCode.ERROR))

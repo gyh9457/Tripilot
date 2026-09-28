@@ -17,6 +17,11 @@ class ConversationNotFoundError(DomainError):
     code = "conversation_not_found"
 
 
+class ConversationMessageConflictError(DomainError):
+    http_status = 409
+    code = "conversation_message_conflict"
+
+
 class ConversationRequiredError(DomainError):
     # 行程创建未携带 conversation_id：行程不能脱离会话独立存在（trip-generation spec）。
     # 应用层防御性抛错；正常路径由 presentation 层 Pydantic 必填校验先于 use case 拦截。

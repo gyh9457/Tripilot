@@ -20,6 +20,7 @@ from src.domain.services.itinerary_planner import ItineraryPlanner
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
+from src.domain.value_objects.planning_context import PlanningContext
 from src.infrastructure.observability.errors import classify_error
 from src.infrastructure.observability.generation import (
     generation_telemetry,
@@ -56,6 +57,7 @@ class TripUseCases:
         date_range: DateRange,
         preferences: TravelPreferences,
         conversation_id: UUID,
+        context: PlanningContext | None = None,
     ) -> tuple[Trip, bool]:
         # 行程不能脱离会话独立存在（trip-generation spec）。
         # 应用层防御性拦截：通常 presentation 层 Pydantic 已拦截 None，
@@ -86,7 +88,10 @@ class TripUseCases:
             await self._clear_failure_messages(conversation_id)
             await self.trips.save(existing)  # merge 按 PK 更新；days 由 worker 重填
             if self.queue is not None:
-                await self.queue.enqueue_trip_generation(existing.id, user_id)
+                if context is None:
+                    await self.queue.enqueue_trip_generation(existing.id, user_id)
+                else:
+                    await self.queue.enqueue_trip_generation(existing.id, user_id, context)
             return existing, False
 
         trip = Trip(
@@ -99,10 +104,14 @@ class TripUseCases:
 
         await self.trips.save(trip)  # 状态默认 TripStatus.PLANNING
         if self.queue is not None:
-            await self.queue.enqueue_trip_generation(trip.id, user_id)
+            if context is None:
+                await self.queue.enqueue_trip_generation(trip.id, user_id)
+            else:
+                await self.queue.enqueue_trip_generation(trip.id, user_id, context)
         return trip, True
 
-    async def complete_generation(self, trip_id: UUID, user_id: UUID) -> None:
+    async def complete_generation(self, trip_id: UUID, user_id: UUID,
+                                  context: PlanningContext | None = None) -> None:
         with tracer.start_as_current_span(
             "trip.generation",
             attributes={TRIP_ID: str(trip_id)},
@@ -112,8 +121,21 @@ class TripUseCases:
             if trip is None or trip.status != TripStatus.PLANNING:
                 span.set_attribute("tripilot.generation.skipped", True)
                 return
+            if context is not None:
+                if trip.conversation_id is None or self.conversations is None or await self.conversations.get_with_messages(trip.conversation_id, user_id) is None:
+                    span.set_attribute("tripilot.generation.skipped", True)
+                    return
+                for name, value in {
+                    "history_used": context.history_used,
+                    "message_count": context.message_count,
+                    "trip_included": context.trip_included,
+                    "truncated": context.truncated,
+                    "character_count": context.character_count,
+                    "redaction_count": context.redaction_count,
+                }.items():
+                    span.set_attribute(f"tripilot.context.{name}", value)
             try:
-                trip = await self.planner.generate(trip)
+                trip = await self.planner.generate(trip) if context is None else await self.planner.generate(trip, context)
                 trip.status = TripStatus.GENERATED
             except (Exception, asyncio.CancelledError) as exc:
                 error_type = classify_error(exc)

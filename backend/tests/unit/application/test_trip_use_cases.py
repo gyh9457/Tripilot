@@ -107,6 +107,12 @@ class FakeConversationRepository(ConversationRepository):
         self._msgs.append(message)
         return message
 
+    async def append_message_once(self, conversation_id, user_id, message: Message):
+        existing = next((m for m in self._msgs if m.id == message.id), None)
+        if existing is not None:
+            return existing if existing.conversation_id == conversation_id else None
+        return await self.append_message(conversation_id, user_id, message)
+
     @property
     def messages(self) -> list[Message]:
         return list(self._msgs)

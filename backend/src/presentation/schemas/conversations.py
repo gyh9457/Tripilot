@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.domain.entities.conversation import (
     TITLE_MAX_LENGTH,
@@ -12,6 +12,7 @@ from src.domain.entities.conversation import (
     Message,
     MessageRole,
 )
+from src.presentation.schemas.trips import ParsedRequirementOut, TripOut
 
 
 class ConversationCreate(BaseModel):
@@ -71,6 +72,7 @@ class MessageOut(BaseModel):
     role: str
     content: str
     created_at: datetime
+    type: str | None = None
 
     @classmethod
     def from_domain(cls, message) -> "MessageOut":
@@ -79,7 +81,30 @@ class MessageOut(BaseModel):
             role=message.role.value,
             content=message.content,
             created_at=message.created_at,
+            # Public conversation contract uses enum names (e.g. GENERATION_FAILED);
+            # persistence keeps the lowercase enum value.
+            type=message.type.name if message.type else None,
         )
+
+
+class TurnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message_id: UUID
+    text: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("text")
+    @classmethod
+    def _nonblank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("text must not be blank")
+        return value
+
+
+class TurnResponse(BaseModel):
+    parsed: ParsedRequirementOut
+    user_message: MessageOut
+    assistant_message: MessageOut
+    trip: TripOut | None = None
 
 
 class ConversationDetail(BaseModel):

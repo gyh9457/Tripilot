@@ -16,6 +16,23 @@ from src.infrastructure.persistence.trip_repository import SQLModelTripRepositor
 from tests.integration.sql_count import count_selects
 
 
+async def test_append_message_once_is_idempotent_and_owned(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        repo = SQLModelConversationRepository(session)
+        user_id = await _make_user(session)
+        conv = await repo.create(Conversation(user_id=user_id))
+        message = Message(conversation_id=conv.id, role=MessageRole.USER, content="去东京")
+        first = await repo.append_message_once(conv.id, user_id, message)
+        second = await repo.append_message_once(conv.id, user_id, message)
+        assert first is not None and second is not None
+        assert first.id == second.id
+        detail = await repo.get_with_messages(conv.id, user_id)
+        assert detail is not None
+        assert [m.id for m in detail[1]] == [message.id]
+        assert await repo.append_message_once(conv.id, uuid4(), Message(id=message.id,
+            conversation_id=conv.id, content="foreign")) is None
+
+
 async def _make_user(session: AsyncSession) -> UUID:
     user_id = uuid4()
     session.add(
@@ -219,8 +236,6 @@ async def test_get_with_messages_includes_trip_id(db_engine):
 
         # 跨用户隔离：conversation_id 唯一约束保证一会话一行程（uq_trips_conversation_id），
         # 同会话无法挂两条行程，故无法构造「other 的行程指向本会话」的脏数据。
-        # 用户隔离由 get_with_messages 内 trip 查询的 user_id 条件保证——
-        # other 查同一会话不应看到本用户行程（trip_id 为 None）。
+        # 用户隔离必须在会话查询处生效，非所有者连消息也不可读取。
         r_other = await conv_repo.get_with_messages(conv.id, other)
-        assert r_other is not None
-        assert r_other[2] is None
+        assert r_other is None
