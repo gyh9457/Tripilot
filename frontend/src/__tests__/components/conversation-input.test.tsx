@@ -8,6 +8,8 @@ const push = vi.fn();
 const mockApi = vi.hoisted(() => ({
   parse: vi.fn(),
   createTrip: vi.fn(),
+  turn: vi.fn(),
+  retryGeneration: vi.fn(),
   createConv: vi.fn(),
   append: vi.fn(),
   list: vi.fn(),
@@ -37,6 +39,8 @@ vi.mock('@/lib/api', () => ({
       get: mockApi.getTrip,
     },
     conversations: {
+      turn: mockApi.turn,
+      retryGeneration: mockApi.retryGeneration,
       create: mockApi.createConv,
       append: mockApi.append,
       list: mockApi.list,
@@ -80,6 +84,8 @@ describe('ConversationInput', () => {
     push.mockReset();
     mockApi.parse.mockReset();
     mockApi.createTrip.mockReset();
+    mockApi.turn.mockReset();
+    mockApi.retryGeneration.mockReset();
     mockApi.createConv.mockReset();
     mockApi.append.mockReset();
     mockApi.list.mockReset();
@@ -100,6 +106,16 @@ describe('ConversationInput', () => {
       conversation_id: 'c-1',
       deleted_at: null,
     });
+    mockApi.turn.mockImplementation(async (_id: string, _messageId: string, text: string) => ({
+      parsed: text === '可以生成了' ? completeConfirm : complete,
+      user_message: { id: 'u-1', role: 'user', content: text, created_at: '' },
+      assistant_message: { id: 'a-1', role: 'assistant', content: '已记录', created_at: '' },
+      trip: text === '可以生成了' ? {
+        id: 'trip-xyz', status: 'PLANNING', conversation_id: 'c-1', deleted_at: null,
+        destination: complete.destination, date_range: complete.date_range,
+        preferences: complete.preferences, days: [],
+      } : null,
+    }));
     mockApi.streamTripStatus.mockResolvedValue(undefined);
     sessionStorage.clear();
   });
@@ -111,11 +127,12 @@ describe('ConversationInput', () => {
     expect(screen.getByText(/告诉我目的地、天数、偏好/)).toBeInTheDocument();
   });
 
-  it('triggers parse when a message is submitted', async () => {
-    mockApi.parse.mockResolvedValueOnce(complete);
+  it('submits a server-owned turn when a message is submitted', async () => {
     render(<ConversationInput />);
     await submit('下周末带娃去上海玩两天');
-    await waitFor(() => expect(mockApi.parse).toHaveBeenCalled());
+    await waitFor(() => expect(mockApi.turn).toHaveBeenCalled());
+    expect(mockApi.parse).not.toHaveBeenCalled();
+    expect(mockApi.append).not.toHaveBeenCalled();
   });
 
   it('生成行程后停留在会话内显示进度，不跳离（G1/D5）', async () => {
@@ -123,7 +140,8 @@ describe('ConversationInput', () => {
     render(<ConversationInput />);
     await submit('可以生成了');
 
-    await waitFor(() => expect(mockApi.createTrip).toHaveBeenCalled());
+    await waitFor(() => expect(mockApi.turn).toHaveBeenCalled());
+    expect(mockApi.createTrip).not.toHaveBeenCalled();
     // 不应自动跳转离开会话
     expect(push).not.toHaveBeenCalled();
     // 创建后订阅状态流以等待终态
@@ -197,6 +215,28 @@ describe('ConversationInput', () => {
     await waitFor(() => expect(mockApi.getConv).toHaveBeenCalledWith('c-existing'));
     // 续聊模式下不应新建会话
     expect(mockApi.createConv).not.toHaveBeenCalled();
+  });
+
+  it('刷新后生成失败可仅凭会话 ID 重试，不依赖内存需求', async () => {
+    mockApi.getConv.mockResolvedValueOnce({
+      id: 'c-existing', user_id: 'u-1', created_at: '', updated_at: '', trip_id: 't-old',
+      messages: [
+        { id: 'u-old', role: 'user', content: '去东京', type: null, created_at: '' },
+        { id: 'f-old', role: 'assistant', content: '生成失败', type: 'GENERATION_FAILED', created_at: '' },
+      ],
+    });
+    const planning = {
+      id: 't-old', status: 'PLANNING', conversation_id: 'c-existing', deleted_at: null,
+      destination: { city: '东京', country: '日本' },
+      date_range: { start_date: '2026-10-01', end_date: '2026-10-05' },
+      preferences: { interests: [], budget_level: 'medium', pace: 'moderate' }, days: [],
+    };
+    mockApi.getTrip.mockResolvedValueOnce(planning);
+    mockApi.retryGeneration.mockResolvedValueOnce(planning);
+    render(<ConversationInput conversationId="c-existing" />);
+    await userEvent.setup().click(await screen.findByRole('button', { name: '重试生成' }));
+    await waitFor(() => expect(mockApi.retryGeneration).toHaveBeenCalledWith('c-existing'));
+    expect(mockApi.createTrip).not.toHaveBeenCalled();
   });
 
   it('readOnly 模式下渲染只读行程视图且不挂载 assistant-ui runtime', async () => {

@@ -16,7 +16,7 @@ import { FailureAwareAssistantMessage } from '@/components/trips/failure-aware-a
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, streamTripStatus } from '@/lib/api';
 import { notifyConversationsChanged } from '@/lib/conversations-store';
-import { ApiError, CreateTripRequest, Day, ParsedRequirement, Trip } from '@/types';
+import { ApiError, Day, Trip } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
 import {
   firstUserMessageText,
@@ -46,10 +46,6 @@ const COMPOSER_PLACEHOLDER: Record<FlowState, string> = {
   failed: '说说你的想法，或让我继续优化…',
   generated: '说说你的想法，或让我继续优化…',
 };
-
-const OFF_TOPIC_SOFT_GUIDE = '我专注旅行规划。如果你要出行，告诉我目的地和日期，我来帮你规划。';
-const OFF_TOPIC_BOUNDARY =
-  '我是旅行规划助手，只处理与出行、行程相关的问题。需要我帮你规划一段行程吗？';
 
 // 会话级存储中记录的"尚未发言"空会话 id(D2):刷新同一标签页仍有效,
 // 创建行程后清除(该会话不再是空的)。换标签页/设备仍会新建,残留量可接受。
@@ -200,10 +196,7 @@ function ConversationThread({
   initialTrip: Trip | null;
   initialFailure: boolean;
 }) {
-  const [parsed, setParsed] = useState<ParsedRequirement | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
-  const [offTopicNotice, setOffTopicNotice] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   // 生成任务：创建或重试后置位，驱动状态流订阅（G1/D5）
   const [activeGeneration, setActiveGeneration] = useState<ActiveGeneration | null>(null);
   const [trip, setTrip] = useState<Trip | null>(initialTrip);
@@ -215,16 +208,11 @@ function ConversationThread({
   // 上一版方案快照（D6）：仅在本会话内触发生成时记录，用于微调回显的高亮比对。
   const previousDaysRef = useRef<Day[] | null>(null);
   const runTokenRef = useRef(0);
-  // 连续离题轮次,用 ref 以便适配器在同一次 run 内同步读取(状态更新在该 tick 不可见)
-  const offTopicStreakRef = useRef(0);
-  // 累积需求的最新值,用 ref 供适配器透传历史(异步生成器闭包捕获的是旧 state)
-  const parsedRef = useRef<ParsedRequirement | null>(null);
   // 当前会话 id:续聊模式下由路由锁定;新建模式下挂载时复用或创建(D2/D7)
   const conversationIdRef = useRef<string | null>(conversationId ?? null);
   // 防止 React 18 StrictMode 下 effect 双调用导致重复建会话
   const didInitRef = useRef(false);
-  // 会话在后端已不存在(append 收到 404,如被软删 / 库被重置):置位后停写并提示用户。
-  const [conversationGone, setConversationGone] = useState(false);
+  const conversationInitRef = useRef<Promise<string | null> | null>(null);
 
   const flowState = deriveFlowState({
     hasMessages,
@@ -250,10 +238,10 @@ function ConversationThread({
     }
     if (didInitRef.current) return;
     didInitRef.current = true;
-    (async () => {
+    conversationInitRef.current = (async () => {
       let id = sessionStorage.getItem(PENDING_CONVERSATION_KEY);
       // 复用前先校验：会话可能已被软删 / 库被重置 / 切换账号，旧 id 失效会致后续写入全部 404。
-      // 任何取回失败都回落到新建，避免长期持有死 id（参见后端 append_message 的 owner+未删过滤）。
+      // 任何取回失败都回落到新建，避免长期持有死 id。
       if (id) {
         try {
           await api.conversations.get(id);
@@ -275,6 +263,7 @@ function ConversationThread({
         notifyConversationsChanged();
       }
       conversationIdRef.current = id;
+      return id;
     })();
   }, [conversationId]);
 
@@ -345,120 +334,50 @@ function ConversationThread({
     };
   }, [activeGeneration]);
 
-  /**
-   * 触发行程生成（创建 or 重试，依赖后端 upsert）。
-   * 持有会话 id（续聊模式由路由锁定，新建模式由 init effect 建立）。
-   */
-  const triggerGeneration = useCallback(
-    async (requirement: ParsedRequirement) => {
-      const destination = requirement.destination;
-      const dateRange = requirement.date_range;
-      if (!destination || !dateRange) return null;
-      const currentConversationId = conversationIdRef.current;
-      if (!currentConversationId) {
-        setParseError('会话尚未就绪，请稍后重试。');
-        return null;
-      }
-      const payload: CreateTripRequest = {
-        destination,
-        date_range: dateRange,
-        preferences: requirement.preferences,
-        conversation_id: currentConversationId,
-      };
-      setSubmitting(true);
-      try {
-        const created = await api.trips.create(payload);
-        // 不跳离会话（G1）：进度与方案内联呈现。
-        runTokenRef.current += 1;
-        // 记录上一版方案用于微调比对（D6）：首次生成时无上一版
-        previousDaysRef.current = generatedPlan?.days ?? null;
-        setGeneratedPlan(null);
-        setHasFailure(false);
-        setParseError(null);
-        setTrip({ ...created, status: 'PLANNING' });
-        setActiveGeneration({ tripId: created.id, token: runTokenRef.current });
-        sessionStorage.removeItem(PENDING_CONVERSATION_KEY);
-        return { id: created.id };
-      } catch (err) {
-        setParseError(err instanceof ApiError ? err.message : '生成失败，请重试');
-        return null;
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [generatedPlan],
-  );
-
   const adapter = useMemo(
     () =>
       createRequirementAdapter({
-        onParsed: (next) => {
+        onTurn: (turn) => {
           setHasMessages(true);
           setParseError(null);
-          if (next.intent === 'off_topic') {
-            offTopicStreakRef.current += 1;
-            setOffTopicNotice(
-              offTopicStreakRef.current >= 2 ? OFF_TOPIC_BOUNDARY : OFF_TOPIC_SOFT_GUIDE,
-            );
-          } else {
-            offTopicStreakRef.current = 0;
-            setOffTopicNotice(null);
+          if (turn.trip?.status === 'PLANNING') {
+            previousDaysRef.current = generatedPlan?.days ?? null;
+            setGeneratedPlan(null);
+            setHasFailure(false);
+            setTrip(turn.trip);
+            runTokenRef.current += 1;
+            setActiveGeneration({ tripId: turn.trip.id, token: runTokenRef.current });
+            sessionStorage.removeItem(PENDING_CONVERSATION_KEY);
           }
-          parsedRef.current = next;
-          setParsed(next);
         },
         onError: () => {
           setHasMessages(true);
-          offTopicStreakRef.current = 0;
-          setOffTopicNotice(null);
-          setParsed(null);
-          parsedRef.current = null;
           setParseError('没能理解这段需求，换种说法试试。');
         },
-        getOffTopicStreak: () => offTopicStreakRef.current,
-        getHistory: () => parsedRef.current,
-        getConversationId: () => conversationIdRef.current,
-        // append 收到 404:会话在后端已不存在。先清死 id,再异步重建一个新会话,
-        // 回填 ref 与 pending 缓存,使后续写入(含本轮重试)透明落到新会话,用户无感知。
-        // 重建失败才置 conversationGone 提示用户刷新。
-        onConversationLost: async () => {
-          conversationIdRef.current = null;
-          try {
-            sessionStorage.removeItem(PENDING_CONVERSATION_KEY);
-          } catch {
-            // sessionStorage 不可用时忽略,不影响主流程
-          }
-          try {
-            const conv = await api.conversations.create();
-            conversationIdRef.current = conv.id;
-            try {
-              sessionStorage.setItem(PENDING_CONVERSATION_KEY, conv.id);
-            } catch {
-              // sessionStorage 不可用时忽略
-            }
-            notifyConversationsChanged();
-            setConversationGone(false);
-          } catch {
-            // 重建失败:保留失效提示,等用户刷新
-            setConversationGone(true);
-          }
-        },
-        onConfirmRequested: (next) => triggerGeneration(next),
+        getConversationId: async () =>
+          conversationIdRef.current ?? (await conversationInitRef.current),
       }),
-    [triggerGeneration],
+    [generatedPlan],
   );
 
-  // 行内重试：用当前已解析需求重新走 upsert（D1 + D4）。无解析时禁用。
+  // 行内重试只提交会话 ID，需求与 Trip 从服务端恢复。
   const retryingRef = useRef(false);
   const retry = useCallback(async () => {
-    if (!parsedRef.current || retryingRef.current) return;
+    const id = conversationIdRef.current;
+    if (!id || retryingRef.current) return;
     retryingRef.current = true;
     try {
-      await triggerGeneration(parsedRef.current);
+      const retried = await api.conversations.retryGeneration(id);
+      setHasFailure(false);
+      setTrip(retried);
+      runTokenRef.current += 1;
+      setActiveGeneration({ tripId: retried.id, token: runTokenRef.current });
+    } catch (err) {
+      setParseError(err instanceof ApiError ? err.message : '重试失败，请稍后再试。');
     } finally {
       retryingRef.current = false;
     }
-  }, [triggerGeneration]);
+  }, []);
 
   const runtime = useLocalRuntime(adapter, { initialMessages });
 
@@ -525,19 +444,6 @@ function ConversationThread({
           </div>
         )}
 
-        {offTopicNotice && (
-          <div className="mx-auto w-full max-w-2xl rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-            <p>{offTopicNotice}</p>
-            <p className="mt-1">你可以换种方式描述你的旅行想法。</p>
-          </div>
-        )}
-
-        {conversationGone && (
-          <div className="mx-auto w-full max-w-2xl rounded-md border border-dashed border-destructive/40 p-4 text-sm text-destructive">
-            <p>该会话已在服务端不存在（可能已被删除或服务端数据已重置）。</p>
-            <p className="mt-1">本次对话不再写入历史，刷新页面即可重新开始一段新会话。</p>
-          </div>
-        )}
 
         {/* 生成进度（页 4）：内容高度有限，留在滚动容器外不影响消息视口 */}
         {flowState === 'generating' && (
