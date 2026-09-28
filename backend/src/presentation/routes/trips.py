@@ -94,9 +94,7 @@ async def parse_requirement(
     body: ParseRequirementRequest,
     parse_use_cases: ParseRequirementUseCase = Depends(get_requirement_use_cases),
 ) -> ParsedRequirementOut:
-    parsed = await parse_use_cases.parse(
-        body.text, body.history.to_domain() if body.history else None
-    )
+    parsed = await parse_use_cases.parse(body.text)
     return ParsedRequirementOut.from_domain(parsed)
 
 

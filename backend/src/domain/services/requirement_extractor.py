@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 
+from src.domain.value_objects.planning_context import PlanningContext
 from src.domain.value_objects.requirement import ParsedRequirement
 
 
@@ -12,5 +13,6 @@ class RequirementExtractor(ABC):
 
     @abstractmethod
     async def parse(
-        self, text: str, history: ParsedRequirement | None = None
+        self, text: str, history: ParsedRequirement | None = None, *,
+        context: PlanningContext | None = None,
     ) -> ParsedRequirement: ...

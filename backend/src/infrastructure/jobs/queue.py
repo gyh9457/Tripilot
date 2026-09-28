@@ -6,6 +6,7 @@ from opentelemetry import trace
 from opentelemetry.trace import SpanKind, Status, StatusCode
 
 from src.domain.interfaces.job_queue import JobQueue
+from src.domain.value_objects.planning_context import PlanningContext
 from src.infrastructure.config import settings
 from src.infrastructure.observability.tracing import TRIP_ID, inject_trace_context
 
@@ -22,7 +23,8 @@ async def _get_pool() -> ArqRedis:
 
 
 class ArqJobQueue(JobQueue):
-    async def enqueue_trip_generation(self, trip_id: UUID, user_id: UUID) -> None:
+    async def enqueue_trip_generation(self, trip_id: UUID, user_id: UUID,
+                                      context: PlanningContext | None = None) -> None:
         with tracer.start_as_current_span(
             "enqueue generate_itinerary",
             kind=SpanKind.PRODUCER,
@@ -37,9 +39,8 @@ class ArqJobQueue(JobQueue):
             try:
                 carrier = inject_trace_context()
                 pool = await _get_pool()
-                await pool.enqueue_job(
-                    "generate_itinerary", str(trip_id), str(user_id), carrier
-                )
+                args = ("generate_itinerary", str(trip_id), str(user_id), carrier)
+                await pool.enqueue_job(*args, context) if context is not None else await pool.enqueue_job(*args)
             except Exception:
                 span.set_attribute("error.type", "queue")
                 span.set_status(Status(StatusCode.ERROR))

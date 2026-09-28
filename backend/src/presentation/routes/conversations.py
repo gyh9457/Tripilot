@@ -2,10 +2,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
 
+from src.application.use_cases.conversation_turn_use_case import SubmitConversationTurnUseCase
 from src.application.use_cases.conversation_use_cases import ConversationUseCases
 from src.domain.entities.conversation import MessageRole, derive_title
 from src.domain.entities.user import User
 from src.presentation.dependencies import (
+    get_conversation_turn_use_case,
     get_conversation_use_cases,
     get_current_user,
 )
@@ -16,9 +18,37 @@ from src.presentation.schemas.conversations import (
     ConversationSummary,
     MessageCreate,
     MessageOut,
+    TurnRequest,
+    TurnResponse,
 )
+from src.presentation.schemas.trips import ParsedRequirementOut, TripOut
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
+
+
+@router.post("/{conversation_id}/turns", response_model=TurnResponse)
+async def submit_turn(
+    conversation_id: UUID,
+    body: TurnRequest,
+    current_user: User = Depends(get_current_user),
+    turns: SubmitConversationTurnUseCase = Depends(get_conversation_turn_use_case),
+) -> TurnResponse:
+    result = await turns.submit(conversation_id, current_user.id, body.message_id, body.text)
+    return TurnResponse(
+        parsed=ParsedRequirementOut.from_domain(result.parsed),
+        user_message=MessageOut.from_domain(result.user_message),
+        assistant_message=MessageOut.from_domain(result.assistant_message),
+        trip=TripOut.from_domain(result.trip) if result.trip else None,
+    )
+
+
+@router.post("/{conversation_id}/generation/retry", response_model=TripOut)
+async def retry_generation(
+    conversation_id: UUID,
+    current_user: User = Depends(get_current_user),
+    turns: SubmitConversationTurnUseCase = Depends(get_conversation_turn_use_case),
+) -> TripOut:
+    return TripOut.from_domain(await turns.retry_generation(conversation_id, current_user.id))
 
 
 @router.post("", response_model=ConversationSummary, status_code=201)

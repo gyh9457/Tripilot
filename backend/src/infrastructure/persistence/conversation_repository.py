@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, func, update as sa_update
+from sqlalchemy import delete, func
+from sqlalchemy import update as sa_update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import select
+from sqlmodel import col, select
 
 from src.domain.entities.conversation import (
     Conversation,
@@ -157,7 +159,7 @@ class SQLModelConversationRepository(ConversationRepository):
         msg_result = await self.session.execute(
             select(MessageModel)
             .where(MessageModel.conversation_id == conversation_id)
-            .order_by(MessageModel.created_at.asc())  # type: ignore[attr-defined]
+            .order_by(MessageModel.created_at.asc(), MessageModel.id.asc())  # type: ignore[attr-defined]
         )
         messages = [_model_to_message(m) for m in msg_result.scalars().all()]
 
@@ -190,6 +192,37 @@ class SQLModelConversationRepository(ConversationRepository):
         self.session.add(_message_to_model(message))
         await self.session.commit()
         return message
+
+    async def append_message_once(
+        self, conversation_id: UUID, user_id: UUID, message: Message
+    ) -> Message | None:
+        conv_result = await self.session.execute(
+            select(ConversationModel).where(
+                ConversationModel.id == conversation_id,
+                ConversationModel.user_id == user_id,
+                ConversationModel.deleted_at.is_(None),  # type: ignore[attr-defined]
+            )
+        )
+        conv = conv_result.scalar_one_or_none()
+        if conv is None:
+            return None
+        statement = pg_insert(MessageModel).values(
+            id=message.id, conversation_id=conversation_id,
+            role=message.role.value, content=message.content,
+            type=message.type.value if message.type else None,
+            created_at=message.created_at,
+        ).on_conflict_do_nothing(index_elements=["id"])
+        await self.session.execute(statement)
+        result = await self.session.execute(select(MessageModel).where(MessageModel.id == message.id))
+        stored = result.scalar_one()
+        if stored.conversation_id != conversation_id:
+            # Never return another conversation's text, even for a colliding UUID.
+            await self.session.rollback()
+            return None
+        domain_message = _model_to_message(stored)
+        conv.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        await self.session.commit()
+        return domain_message
 
     async def get_by_id(
         self, conversation_id: UUID, user_id: UUID
@@ -234,8 +267,8 @@ class SQLModelConversationRepository(ConversationRepository):
         # conversation-native-ui D1：重跑前清除该会话旧的失败消息，避免成功后端气泡残留。
         await self.session.execute(
             delete(MessageModel).where(
-                MessageModel.conversation_id == conversation_id,
-                MessageModel.type == message_type.value,
+                col(MessageModel.conversation_id) == conversation_id,
+                col(MessageModel.type) == message_type.value,
             )
         )
         await self.session.commit()

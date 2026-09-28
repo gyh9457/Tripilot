@@ -131,6 +131,8 @@ async def test_delete_trip_soft_delete_hides(client):
 async def test_trip_requires_auth(client):
     cookies = await _register_and_cookies(client)
     conv_id = await _new_conversation(client, cookies)
+    # httpx retains login cookies in its client jar; clear them to test an anonymous call.
+    client.cookies.clear()
     resp = await client.post(
         "/api/v1/trips", json=_create_payload(conv_id)
     )

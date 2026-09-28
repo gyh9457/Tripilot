@@ -1,5 +1,6 @@
 import json
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from datetime import date
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -10,22 +11,28 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.use_cases.auth_use_cases import AuthUseCases
+from src.application.use_cases.conversation_turn_use_case import SubmitConversationTurnUseCase
 from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.trip import Day, TripItem, TripStatus
 from src.domain.interfaces.email import EmailSender
 from src.domain.interfaces.job_queue import JobQueue
 from src.domain.interfaces.status_publisher import StatusPublisher
 from src.domain.services.itinerary_planner import ItineraryPlanner
+from src.domain.value_objects.date_range import DateRange
+from src.domain.value_objects.destination import Destination
+from src.domain.value_objects.preferences import TravelPreferences
+from src.domain.value_objects.requirement import ParsedRequirement
 from src.infrastructure.auth.jwt import JWTTokenService
 from src.infrastructure.auth.password import BcryptPasswordHasher
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
-from src.infrastructure.persistence.database import get_session
 from src.infrastructure.persistence.conversation_repository import SQLModelConversationRepository
+from src.infrastructure.persistence.database import get_session
 from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
 from src.infrastructure.persistence.user_repository import SQLModelUserRepository
 from src.presentation.app import create_app
 from src.presentation.dependencies import (
     get_auth_use_cases,
+    get_conversation_turn_use_case,
     get_redis,
     get_trip_use_cases,
 )
@@ -40,6 +47,8 @@ class TestClient(AsyncClient):
 
     queue: "FakeJobQueue"
     redis: Any
+    email_sender: "FakeEmailSender"
+    turn_extractor: "FakeTurnExtractor"
 
     async def __aenter__(self) -> "TestClient":
         await super().__aenter__()
@@ -48,7 +57,7 @@ class TestClient(AsyncClient):
 
 class FakePlanner(ItineraryPlanner):
     # 不再设 status（由 use case.complete_generation 翻转）；仅填 days。
-    async def generate(self, trip):
+    async def generate(self, trip, context=None):
         trip.days = [
             Day(
                 day_number=1,
@@ -61,15 +70,37 @@ class FakePlanner(ItineraryPlanner):
 class FakeJobQueue(JobQueue):
     def __init__(self):
         self.jobs: list = []
-        self.completer: Callable[[UUID, UUID], Awaitable[None]] | None = None
+        self.completer: Callable[[UUID, UUID, Any], Awaitable[None]] | None = None
 
-    async def enqueue_trip_generation(self, trip_id, user_id):
-        self.jobs.append((trip_id, user_id))
+    async def enqueue_trip_generation(self, trip_id, user_id, context=None):
+        self.jobs.append((trip_id, user_id, context))
 
     async def flush(self) -> None:
         assert self.completer is not None
-        for trip_id, user_id in self.jobs:
-            await self.completer(trip_id, user_id)
+        for trip_id, user_id, context in self.jobs:
+            await self.completer(trip_id, user_id, context)
+
+
+class FakeTurnExtractor:
+    def __init__(self):
+        self.contexts = []
+
+    async def parse(self, text, history=None, *, context=None):
+        assert context is not None
+        self.contexts.append(context)
+        planning = " ".join([*(m.content for m in context.history if m.role == "user"), text])
+        destination = Destination("东京", "日本") if "东京" in planning else None
+        date_range = DateRange(date(2026, 10, 1), date(2026, 10, 5)) if "5 天" in planning else None
+        return ParsedRequirement(
+            destination=destination,
+            date_range=date_range,
+            preferences=TravelPreferences(budget_level="medium"),
+            travelers=["两个人"] if "两个人" in planning else [],
+            constraints=["不要迪士尼"] if "迪士尼" in planning else [],
+            missing_required=(["destination.city"] if destination is None else []) +
+                             (["date_range"] if date_range is None else []),
+            action="confirm" if "生成" in text else "revise" if "换" in text else "supplement",
+        )
 
 
 class FakeStatusPublisher(StatusPublisher):
@@ -102,14 +133,17 @@ async def client(db_engine) -> AsyncGenerator["TestClient", None]:
     publisher = FakeStatusPublisher(redis)
     email_sender = FakeEmailSender()
 
-    async def complete(trip_id, user_id):
+    turn_extractor = FakeTurnExtractor()
+
+    async def complete(trip_id, user_id, context=None):
         async with factory() as session:
             uc = TripUseCases(
                 trips=SQLModelTripRepository(session),
                 planner=FakePlanner(),
                 events=publisher,
+                conversations=SQLModelConversationRepository(session),
             )
-            await uc.complete_generation(trip_id, user_id)
+            await uc.complete_generation(trip_id, user_id, context)
 
     queue.completer = complete
 
@@ -137,14 +171,22 @@ async def client(db_engine) -> AsyncGenerator["TestClient", None]:
     def override_redis():
         return redis
 
+    def override_turn_uc(session: AsyncSession = Depends(get_session)):
+        return SubmitConversationTurnUseCase(
+            SQLModelConversationRepository(session), SQLModelTripRepository(session),
+            turn_extractor, override_trip_uc(session),
+        )
+
     app.dependency_overrides[get_session] = override_get_session
     app.dependency_overrides[get_auth_use_cases] = override_auth_uc
     app.dependency_overrides[get_trip_use_cases] = override_trip_uc
     app.dependency_overrides[get_redis] = override_redis
+    app.dependency_overrides[get_conversation_turn_use_case] = override_turn_uc
 
     transport = ASGITransport(app=app)
     async with TestClient(transport=transport, base_url="http://test") as c:
         c.queue = queue
         c.redis = redis
         c.email_sender = email_sender
+        c.turn_extractor = turn_extractor
         yield c
