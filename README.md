@@ -193,7 +193,7 @@ presentation  →  application  →  domain  ←  infrastructure
 依赖方向：外层依赖内层，domain 层不依赖任何外部库。
 
 - **domain** — 核心业务对象：Trip、User、Day、TripItem，以及 Repository 接口
-- **application** — 用例编排：AuthUseCases、TripUseCases
+- **application** — 用例编排：AuthUseCases、TripUseCases；会话规划轮次按当前用户加载持久化消息与关联 Trip，构造受限上下文并统一记录、解析和生成
 - **infrastructure** — 技术实现：SQLModel 持久化、JWT 认证、LiteLLM 客户端
 - **presentation** — FastAPI 路由、Pydantic schemas、依赖注入
 
@@ -213,6 +213,23 @@ presentation  →  application  →  domain  ←  infrastructure
 - 后端使用 **httpOnly Cookie** 传递 JWT，登录/注册后 Set-Cookie
 - 前端 Client Components 通过 `credentials: 'include'` 自动携带 Cookie
 - 前端通过 AuthContext（`AuthProvider` + `useAuth`）管理认证状态
+
+### 会话上下文感知的行程规划
+
+规划对话使用 `POST /api/v1/conversations/{conversation_id}/turns`，请求体为
+`{"message_id":"<UUID>","text":"下个月去东京"}`。同一次请求的网络重试应复用
+`message_id`；同 ID 不同文本返回 409。响应包含服务端解析的 `parsed`、已保存的
+`user_message`/`assistant_message`，以及生成时的 `trip`（否则为 `null`）。客户端
+不提交历史、结构化需求或 Trip 摘要；会话与 Trip 均按当前登录用户校验。旧
+`POST /trips/parse` 仅用于无状态单轮解析，不接受 `history`；会话 UI 不再调用它，
+也不再分别 append 消息和 create Trip。
+
+刷新或重新进入会话后，服务端会从该会话已保存的规划消息恢复需求；已有 Trip 时，
+用目的地、日期、偏好及按天排列的项目名称/时间作为修改基线。生成失败后调用
+`POST /api/v1/conversations/{conversation_id}/generation/retry`，无需请求体；后端从
+该会话和 Trip 重新构造输入。规划历史最多保留最近 12 条、共 8,000 字符，单条
+最多 2,000 字符；更早的细节可能被裁剪。本版没有跨会话长期记忆或严格的数据库
+与 Redis 跨进程 exactly-once 保证。
 
 ## 已知问题
 
@@ -239,3 +256,6 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces
 
 启动 API 与 Worker 后访问 <http://localhost:16686>。可以直接输入响应头
 `X-Trace-Id` 打开 trace，或在 Search 页使用 span tag `trip.id=<trip_id>` 查询。
+会话轮次与生成 span 还提供 `tripilot.context.history_used`、`message_count`、
+`trip_included`、`truncated`、`character_count` 和 `redaction_count` 等布尔/数值属性；
+不会记录 Prompt、消息正文、行程全文或认证信息。
