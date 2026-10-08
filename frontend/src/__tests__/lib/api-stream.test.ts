@@ -64,6 +64,19 @@ describe('streamTripStatus', () => {
     expect(statuses).toEqual(['PLANNING', 'GENERATED']);
   });
 
+  it('delivers typed progress frames without exposing partial trip data', async () => {
+    const stages: string[] = [];
+    const controller = new AbortController();
+    const p = streamTripStatus('1', () => {}, controller.signal, (event) => stages.push(event.stage));
+    MockEventSource.instances[0].emit('progress', JSON.stringify({
+      trip_id: '1', run_id: 'run', stage: 'validating', seq: 3,
+      occurred_at: '2026-01-01T00:00:00Z',
+    }));
+    controller.abort();
+    await p;
+    expect(stages).toEqual(['validating']);
+  });
+
   it('rejects with ApiError and closes stream on fatal error (4xx)', async () => {
     const fetchMock = stubFetch(404, { message: 'not found', error: 'not_found' });
 

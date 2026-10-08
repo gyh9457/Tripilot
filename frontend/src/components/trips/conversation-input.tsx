@@ -11,12 +11,14 @@ import { Thread } from '@/components/assistant-ui/elements/thread.aui';
 import { ConversationDetail } from '@/components/conversations/conversation-detail';
 import { ConversationHeader } from '@/components/trips/conversation-header';
 import { GenerationProgressCard } from '@/components/trips/generation-progress-card';
+import { GenerationFailureBubble } from '@/components/trips/generation-failure-bubble';
 import { PlanDaySection } from '@/components/trips/plan-day-section';
 import { FailureAwareAssistantMessage } from '@/components/trips/failure-aware-assistant-message';
 import { Skeleton } from '@/components/ui/skeleton';
-import { api, streamTripStatus } from '@/lib/api';
+import { api, streamTripStatus, type TripProgressEvent } from '@/lib/api';
+import { acceptProgress } from '@/lib/generation-progress';
 import { notifyConversationsChanged } from '@/lib/conversations-store';
-import { ApiError, Day, Trip } from '@/types';
+import { ApiError, ConversationMessage, Day, Trip } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
 import {
   firstUserMessageText,
@@ -199,11 +201,14 @@ function ConversationThread({
   const [parseError, setParseError] = useState<string | null>(null);
   // 生成任务：创建或重试后置位，驱动状态流订阅（G1/D5）
   const [activeGeneration, setActiveGeneration] = useState<ActiveGeneration | null>(null);
+  const [generationProgress, setGenerationProgress] = useState<TripProgressEvent | null>(null);
+  const generationProgressRef = useRef<TripProgressEvent | null>(null);
   const [trip, setTrip] = useState<Trip | null>(initialTrip);
   const [generatedPlan, setGeneratedPlan] = useState<Trip | null>(
     initialTrip?.status === 'GENERATED' ? initialTrip : null,
   );
   const [hasFailure, setHasFailure] = useState(initialFailure);
+  const [liveFailure, setLiveFailure] = useState<Pick<ConversationMessage, 'id' | 'content'> | null>(null);
   const [hasMessages, setHasMessages] = useState(initialMessages.length > 0);
   // 上一版方案快照（D6）：仅在本会话内触发生成时记录，用于微调回显的高亮比对。
   const previousDaysRef = useRef<Day[] | null>(null);
@@ -283,7 +288,9 @@ function ConversationThread({
     if (!currentConversationId) return;
     try {
       const detail = await api.conversations.get(currentConversationId);
-      if (hasFailureMessage(detail.messages)) {
+      const failure = detail.messages.find((message) => message.type === 'GENERATION_FAILED');
+      if (failure) {
+        setLiveFailure(failure);
         setHasFailure(true);
         setActiveGeneration(null);
       }
@@ -291,6 +298,13 @@ function ConversationThread({
       // 回查失败不阻断对话
     }
   }, []);
+
+  const finishFailedGeneration = useCallback(() => {
+    setLiveFailure({ id: 'generation-failed', content: '行程生成失败，请重试。' });
+    setHasFailure(true);
+    setActiveGeneration(null);
+    void refreshFailureState();
+  }, [refreshFailureState]);
 
   /**
    * 生成中订阅该 trip 的状态流（D5）：终态 GENERATED 时停订并拉取全量方案内联呈现，
@@ -309,7 +323,7 @@ function ConversationThread({
           // 切到 failed 态（而非永远等待 GENERATED）。SSE 仅推状态，
           // 失败详情以会话内 GENERATION_FAILED 消息呈现（D8）。
           controller.abort();
-          void refreshFailureState();
+          finishFailedGeneration();
           return;
         }
         if (event.status !== 'GENERATED') return;
@@ -324,6 +338,17 @@ function ConversationThread({
           .catch(() => setParseError('行程已生成，但加载详情失败，请刷新重试。'));
       },
       controller.signal,
+      (event) => {
+        if (controller.signal.aborted || event.trip_id !== tripId) return;
+        const accepted = acceptProgress(generationProgressRef.current, event);
+        if (accepted === generationProgressRef.current) return;
+        generationProgressRef.current = accepted;
+        setGenerationProgress(accepted);
+        if (accepted.stage === 'failed') {
+          controller.abort();
+          finishFailedGeneration();
+        }
+      },
     ).catch(() => {
       // 订阅失败/中断：回查会话，判断是否已写入失败消息并退出生成态
       void refreshFailureState();
@@ -332,7 +357,7 @@ function ConversationThread({
     return () => {
       controller.abort();
     };
-  }, [activeGeneration]);
+  }, [activeGeneration, finishFailedGeneration, refreshFailureState]);
 
   const adapter = useMemo(
     () =>
@@ -344,7 +369,10 @@ function ConversationThread({
             previousDaysRef.current = generatedPlan?.days ?? null;
             setGeneratedPlan(null);
             setHasFailure(false);
+            setLiveFailure(null);
             setTrip(turn.trip);
+            setGenerationProgress(null);
+            generationProgressRef.current = null;
             runTokenRef.current += 1;
             setActiveGeneration({ tripId: turn.trip.id, token: runTokenRef.current });
             sessionStorage.removeItem(PENDING_CONVERSATION_KEY);
@@ -369,7 +397,10 @@ function ConversationThread({
     try {
       const retried = await api.conversations.retryGeneration(id);
       setHasFailure(false);
+      setLiveFailure(null);
       setTrip(retried);
+      setGenerationProgress(null);
+      generationProgressRef.current = null;
       runTokenRef.current += 1;
       setActiveGeneration({ tripId: retried.id, token: runTokenRef.current });
     } catch (err) {
@@ -410,6 +441,11 @@ function ConversationThread({
       )}
     </div>
   ) : null;
+  const failureSection = flowState === 'failed' && liveFailure ? (
+    <div className="pb-6">
+      <GenerationFailureBubble message={liveFailure} onRetry={retry} />
+    </div>
+  ) : null;
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -431,7 +467,7 @@ function ConversationThread({
                 AssistantMessage: () => <FailureAwareAssistantMessage onRetry={retry} />,
                 composerPlaceholder: COMPOSER_PLACEHOLDER[flowState],
                 composerDisabled: flowState === 'generating',
-                afterMessages: planSection,
+                afterMessages: planSection ?? failureSection,
               }}
             />
           </div>
@@ -452,6 +488,7 @@ function ConversationThread({
               destination={trip?.destination?.city}
               dayCount={trip ? tripDayCount(trip) : undefined}
               createdAt={trip?.created_at}
+              progress={generationProgress?.trip_id === activeGeneration?.tripId ? generationProgress : null}
             />
           </div>
         )}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ParsedRequirement } from '@/types';
 
@@ -149,9 +149,64 @@ describe('ConversationInput', () => {
       'trip-xyz',
       expect.any(Function),
       expect.anything(),
+      expect.any(Function),
     );
     // 立刻呈现生成进度（D5：不再有"行程已生成 + 查看完整行程按钮"卡片）
     expect(await screen.findByText(/正在为你规划/)).toBeInTheDocument();
+  });
+
+  it('进度失败帧使当前会话退出等待并显示可重试的失败消息', async () => {
+    let onProgress: ((event: { trip_id: string; run_id: string; stage: string; seq: number; occurred_at: string }) => void) | undefined;
+    mockApi.streamTripStatus.mockImplementationOnce(
+      (_tripId: string, _onStatus: unknown, _signal: unknown, callback: typeof onProgress) => {
+        onProgress = callback;
+        return new Promise<void>(() => {});
+      },
+    );
+    mockApi.getConv.mockResolvedValue({
+      id: 'c-1', user_id: 'u-1', created_at: '', updated_at: '', trip_id: 'trip-xyz',
+      messages: [
+        { id: 'f-1', role: 'assistant', content: '生成失败，请重试', type: 'GENERATION_FAILED', created_at: '' },
+      ],
+    });
+    render(<ConversationInput />);
+    await submit('可以生成了');
+    await waitFor(() => expect(onProgress).toBeDefined());
+
+    act(() => {
+      onProgress!({
+        trip_id: 'trip-xyz', run_id: '0199d1a4-01ac-7000-8000-000000000001',
+        stage: 'failed', seq: 4, occurred_at: new Date().toISOString(),
+      });
+    });
+
+    expect(await screen.findByText('生成失败，请重试')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '重试生成' })).toBeInTheDocument();
+    expect(screen.queryByTestId('generation-progress-card')).not.toBeInTheDocument();
+  });
+
+  it('失败消息回查暂时不可用时也退出生成等待', async () => {
+    let onProgress: ((event: { trip_id: string; run_id: string; stage: string; seq: number; occurred_at: string }) => void) | undefined;
+    mockApi.streamTripStatus.mockImplementationOnce(
+      (_tripId: string, _onStatus: unknown, _signal: unknown, callback: typeof onProgress) => {
+        onProgress = callback;
+        return new Promise<void>(() => {});
+      },
+    );
+    mockApi.getConv.mockRejectedValue(new Error('temporary outage'));
+    render(<ConversationInput />);
+    await submit('可以生成了');
+    await waitFor(() => expect(onProgress).toBeDefined());
+
+    act(() => {
+      onProgress!({
+        trip_id: 'trip-xyz', run_id: '0199d1a4-01ac-7000-8000-000000000001',
+        stage: 'failed', seq: 4, occurred_at: new Date().toISOString(),
+      });
+    });
+
+    await waitFor(() => expect(screen.queryByTestId('generation-progress-card')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: '重试生成' })).toBeInTheDocument();
   });
 
   it('状态流到达终态 GENERATED 后内联渲染方案与回程链接（spec）', async () => {

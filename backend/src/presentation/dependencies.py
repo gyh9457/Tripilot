@@ -23,6 +23,7 @@ from src.infrastructure.auth.password import BcryptPasswordHasher
 from src.infrastructure.config import settings
 from src.infrastructure.email.console_email import ConsoleEmailSender
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
+from src.infrastructure.jobs.progress import RedisGenerationProgress
 from src.infrastructure.jobs.queue import ArqJobQueue
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
 from src.infrastructure.llm.requirement_parser import LLMRequirementExtractor
@@ -77,7 +78,7 @@ def get_redis() -> aioredis.Redis:
 
 
 def get_job_queue() -> JobQueue:
-    return ArqJobQueue()
+    return ArqJobQueue(RedisGenerationProgress())
 
 
 def get_status_publisher(redis: aioredis.Redis = Depends(get_redis)) -> StatusPublisher:

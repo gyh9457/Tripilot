@@ -17,6 +17,7 @@ from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
 from src.domain.value_objects.time_slot import TimeSlot
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
+from src.infrastructure.jobs.progress import RedisGenerationProgress
 from src.infrastructure.observability.tracing import TRIP_ID, extract_trace_context
 from src.presentation.dependencies import (
     get_current_user,
@@ -148,6 +149,10 @@ def _sse_event(data: dict) -> str:
     return f"event: status\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+def _progress_sse_event(data: dict) -> str:
+    return f"event: progress\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
 async def _status_stream(
     trip_id: UUID,
     user_id: UUID,
@@ -156,8 +161,9 @@ async def _status_stream(
 ) -> AsyncIterator[str]:
     pubsub = redis.pubsub()
     channel = RedisStatusPublisher.channel(trip_id)
+    progress = RedisGenerationProgress(redis)
     try:
-        await pubsub.subscribe(channel)
+        await pubsub.subscribe(channel, progress.channel(trip_id))
         trip = await trips.get_trip(trip_id, user_id)
         # generation-hardening D4：补 created_at，前端据此算「已等待 Xs」，
         # 刷新/重连后时间戳一致（避免本地计时归零跳变）。
@@ -170,10 +176,41 @@ async def _status_stream(
         )
         if trip.status != TripStatus.PLANNING:
             return
+        latest = await progress.snapshot(trip_id)
+        if latest is not None and await progress.current_run(trip_id) != latest.run_id:
+            latest = None
+        last_run = str(latest.run_id) if latest else None
+        last_seq = latest.seq if latest else -1
+        if latest is not None:
+            yield _progress_sse_event(latest.to_dict())
+            if latest.stage.value in {"completed", "failed"}:
+                yield _sse_event({
+                    "trip_id": str(trip_id),
+                    "status": "GENERATED" if latest.stage.value == "completed" else "PLANNING",
+                    "failed": latest.stage.value == "failed",
+                })
+                return
         async for message in pubsub.listen():
             if message["type"] != "message":
                 continue
             payload = json.loads(message["data"])
+            if message["channel"] == progress.channel(trip_id):
+                if payload.get("trip_id") != str(trip_id):
+                    continue
+                current_run = await progress.current_run(trip_id)
+                if current_run is None or payload.get("run_id") != str(current_run):
+                    continue
+                if payload["run_id"] == last_run and payload["seq"] <= last_seq:
+                    continue
+                last_run, last_seq = payload["run_id"], payload["seq"]
+                yield _progress_sse_event(payload)
+                if payload["stage"] in {"completed", "failed"}:
+                    return
+                continue
+            if payload.get("run_id"):
+                current_run = await progress.current_run(trip_id)
+                if current_run is not None and payload["run_id"] != str(current_run):
+                    continue
             remote_context = extract_trace_context(payload.get("trace"))
             remote_span_context = trace.get_current_span(
                 remote_context

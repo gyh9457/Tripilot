@@ -22,6 +22,7 @@ from pydantic import ValidationError
 from src.domain.entities.trip import Trip
 from src.domain.services.text_redaction import redact_sensitive
 from src.domain.value_objects.planning_context import PlanningContext
+from src.domain.value_objects.generation_progress import GenerationStage, ProgressCallback
 from src.infrastructure.llm import client
 from src.infrastructure.llm.mcp_bridge import McpSession, amap_bridge
 from src.infrastructure.llm.prompts import SYSTEM_PROMPT, build_context_messages, build_user_prompt
@@ -64,6 +65,7 @@ class PlanState(TypedDict):
     # 供校验失败重试时复用，避免重跑整轮工具循环。默认 None（首轮）。
     messages: list[dict] | None
     context: PlanningContext | None
+    progress: ProgressCallback | None
 
 
 class ItineraryPlanError(Exception):
@@ -133,7 +135,8 @@ def _assistant_toolcall_message(message: Any) -> dict:
 
 
 async def _run_tool_loop(
-    messages: list[dict], tool_schemas: list[dict], mcp: McpSession
+    messages: list[dict], tool_schemas: list[dict], mcp: McpSession,
+    progress: ProgressCallback | None = None,
 ) -> str:
     """驱动「模型 → 工具 → 回填」循环，返回最终模型文本。
 
@@ -154,7 +157,11 @@ async def _run_tool_loop(
         got_result = False
         for tool_call in tool_calls:
             arguments = _redact_tool_arguments(_parse_tool_arguments(tool_call))
+            if progress is not None:
+                await progress(GenerationStage.GATHERING_INFORMATION)
             result, _ = redact_sensitive(await mcp.call_tool(tool_call.function.name, arguments))
+            if progress is not None:
+                await progress(GenerationStage.GENERATING)
             if result.strip():
                 got_result = True
             messages.append(
@@ -183,7 +190,11 @@ async def _run_tool_loop(
     return resp.choices[0].message.content or ""
 
 
-def _pack_result(raw: str, attempts: int) -> dict[str, Any]:
+async def _pack_result(
+    raw: str, attempts: int, progress: ProgressCallback | None = None
+) -> dict[str, Any]:
+    if progress is not None:
+        await progress(GenerationStage.VALIDATING)
     plan: TripPlan | None = None
     errors: list[str] = []
     try:
@@ -195,6 +206,9 @@ def _pack_result(raw: str, attempts: int) -> dict[str, Any]:
 
 @tracer.start_as_current_span("langgraph.generate", record_exception=False)
 async def _generate(state: PlanState) -> dict[str, Any]:
+    progress = state.get("progress")
+    if progress is not None:
+        await progress(GenerationStage.GENERATING)
     errors = state["errors"]
 
     # generation-hardening D2：校验失败重试路径。
@@ -212,7 +226,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
         if feedback:
             messages.append({"role": "user", "content": feedback})
         resp = await client.llm_chat(messages)  # 不带 tools → 模型无法再调用工具
-        return _pack_result(resp.choices[0].message.content or "", state["attempts"])
+        return await _pack_result(resp.choices[0].message.content or "", state["attempts"], progress)
 
     prompt = state["user_prompt"]
     if errors:
@@ -236,7 +250,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
                     {"from": "mcp", "to": "llm", "reason": "unavailable"},
                 )
                 raw = (await client.llm_chat(messages)).choices[0].message.content or "" if context is not None else await client.llm_complete(SYSTEM_PROMPT, prompt)
-                result = _pack_result(raw, state["attempts"])
+                result = await _pack_result(raw, state["attempts"], progress)
                 result["messages"] = messages
                 return result
             tool_schemas = await mcp.list_tools()
@@ -246,22 +260,24 @@ async def _generate(state: PlanState) -> dict[str, Any]:
                     {"from": "mcp", "to": "llm", "reason": "no_tools"},
                 )
                 raw = (await client.llm_chat(messages)).choices[0].message.content or "" if context is not None else await client.llm_complete(SYSTEM_PROMPT, prompt)
-                result = _pack_result(raw, state["attempts"])
+                result = await _pack_result(raw, state["attempts"], progress)
                 result["messages"] = messages
                 return result
-            content = await _run_tool_loop(messages, tool_schemas, mcp)
+            content = await _run_tool_loop(messages, tool_schemas, mcp, progress)
     except Exception:
+        if progress is not None:
+            await progress(GenerationStage.GENERATING)
         logger.warning("高德 MCP 工具循环异常，降级纯模型")
         trace.get_current_span().add_event(
             "degradation",
             {"from": "mcp", "to": "llm", "reason": "tool_loop_error"},
         )
         raw = (await client.llm_chat(messages)).choices[0].message.content or "" if context is not None else await client.llm_complete(SYSTEM_PROMPT, prompt)
-        result = _pack_result(raw, state["attempts"])
+        result = await _pack_result(raw, state["attempts"], progress)
         result["messages"] = messages
         return result
 
-    result = _pack_result(content, state["attempts"])
+    result = await _pack_result(content, state["attempts"], progress)
     # 回写累计 messages（含工具结果），供校验失败重试复用，避免重跑工具循环。
     result["messages"] = messages
     return result
@@ -308,7 +324,10 @@ def build_graph() -> CompiledStateGraph[PlanState, None, PlanState, PlanState]:
 _GRAPH = build_graph()
 
 
-async def plan_itinerary(trip: Trip, context: PlanningContext | None = None) -> tuple[TripPlan, list[dict] | None]:
+async def plan_itinerary(
+    trip: Trip, context: PlanningContext | None = None,
+    *, progress: ProgressCallback | None = None,
+) -> tuple[TripPlan, list[dict] | None]:
     """运行生成图,返回通过校验的 TripPlan 与本轮累计 messages;
     重试用尽仍不通过则抛 ItineraryPlanError。
 
@@ -325,6 +344,7 @@ async def plan_itinerary(trip: Trip, context: PlanningContext | None = None) -> 
                 "attempts": 0,
                 "messages": None,
                 "context": context,
+                "progress": progress,
             }
         )
     if state["plan"] is None or state["errors"]:
