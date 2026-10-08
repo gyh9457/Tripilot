@@ -83,6 +83,14 @@ make dev-backend  # 仅后端 API（https://localhost:8000）
 make dev-frontend # 仅前端（https://localhost:3000）
 ```
 
+### 在 Git worktree 中启动
+
+```bash
+make worktree-dev
+```
+
+在目标 worktree 根目录执行即可；也可从任意目录运行 `make -C /path/to/worktree/Tripilot worktree-dev`。启动时会打印实际使用的工作树路径。该入口优先链接主工作区现有的 `backend/.env` 与 HTTPS 证书，首次运行时安装当前 worktree 的依赖、启动数据库并执行迁移，随后启动完整开发服务。若主工作区没有已配置的 `.env`，会从示例文件生成一份并提示填写 `LLM_API_KEY` 后重试。多个 worktree 共用固定的本机端口和数据库，因此同一时间只运行其中一套服务。
+
 ### 手动启动（逐步了解每个环节）
 
 <details>

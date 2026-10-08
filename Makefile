@@ -1,4 +1,4 @@
-.PHONY: dev dev-db dev-observability dev-worker dev-backend dev-frontend install setup test test-backend test-frontend
+.PHONY: dev dev-db dev-observability dev-worker dev-backend dev-frontend worktree-dev install setup test test-backend test-frontend
 
 # 后端只访问国内端点（dashscope / mcp.amap.com）与 localhost，不需要系统 HTTP 代理。
 # 若用户终端导了代理（如 ~/.zshrc 的 Clash 7890）且代理未运行，LLM 调用会 Connection refused。
@@ -41,6 +41,10 @@ dev-frontend:
 		--experimental-https \
 		--experimental-https-cert ../certs/localhost.pem \
 		--experimental-https-key ../certs/localhost-key.pem
+
+# 在独立 worktree 中补齐本地环境并启动整套开发服务。
+worktree-dev:
+	@./scripts/worktree-dev.sh
 
 # 安装全部依赖
 install:
