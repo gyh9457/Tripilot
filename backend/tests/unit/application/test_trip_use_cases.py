@@ -88,6 +88,14 @@ class FakeConversationRepository(ConversationRepository):
         self._convs[(conversation.id, conversation.user_id)] = conversation
         return conversation
 
+    async def create_once(self, conversation: Conversation) -> Conversation | None:
+        existing = next(
+            (c for (cid, _), c in self._convs.items() if cid == conversation.id), None
+        )
+        if existing is not None:
+            return existing if existing.user_id == conversation.user_id else None
+        return await self.create(conversation)
+
     async def list_by_user(self, user_id):
         return [
             (c, None)

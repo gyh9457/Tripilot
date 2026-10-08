@@ -57,7 +57,18 @@ async def create_conversation(
     current_user: User = Depends(get_current_user),
     conversations: ConversationUseCases = Depends(get_conversation_use_cases),
 ) -> ConversationSummary:
-    conv = await conversations.create_conversation(current_user.id, trip_id=body.trip_id)
+    conv = await conversations.create_conversation(
+        current_user.id, trip_id=body.trip_id,
+        client_conversation_id=body.client_conversation_id,
+    )
+    if body.client_conversation_id is not None:
+        _, messages, _ = await conversations.get_conversation(conv.id, current_user.id)
+        return ConversationSummary.from_domain(
+            conv, conv.title or derive_title(next(
+                (m.content for m in messages if m.role == MessageRole.USER), None
+            )),
+            has_user_message=any(m.role == MessageRole.USER for m in messages),
+        )
     return ConversationSummary.from_domain(conv, derive_title(None))
 
 
@@ -73,6 +84,7 @@ async def list_conversations(
             item.title,
             trip_id=item.trip_id,
             trip_status=item.trip_status,
+            has_user_message=item.has_user_message,
         )
         for item in items
     ]
@@ -116,7 +128,10 @@ async def rename_conversation(
         conversation_id, current_user.id, body.title
     )
     # 用已落库的覆盖值（str）；conv.title 字段声明为 str | None，类型上取 body.title 更准确。
-    return ConversationSummary.from_domain(conv, body.title)
+    _, messages, _ = await conversations.get_conversation(conversation_id, current_user.id)
+    return ConversationSummary.from_domain(
+        conv, body.title, has_user_message=any(m.role == MessageRole.USER for m in messages)
+    )
 
 
 @router.delete("/{conversation_id}", status_code=204)

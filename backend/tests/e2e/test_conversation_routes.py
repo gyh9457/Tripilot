@@ -34,6 +34,7 @@ async def test_conversation_lifecycle(client):
 
     created = await client.post("/api/v1/conversations", json={}, cookies=cookies)
     assert created.status_code == 201
+    assert created.json()["has_user_message"] is False
     conv_id = created.json()["id"]
 
     listed = await client.get("/api/v1/conversations", cookies=cookies)
@@ -41,6 +42,7 @@ async def test_conversation_lifecycle(client):
     assert [c["id"] for c in listed.json()] == [conv_id]
     # 空会话的摘要标题回退为「新对话」（design D6）
     assert listed.json()[0]["title"] == "新对话"
+    assert listed.json()[0]["has_user_message"] is False
 
     m1 = await client.post(
         f"/api/v1/conversations/{conv_id}/messages",
@@ -63,6 +65,8 @@ async def test_conversation_lifecycle(client):
     assert [m["content"] for m in msgs] == ["帮我规划东京行程", "好的，已记录需求"]
     assert msgs[0]["role"] == "user"
     assert msgs[1]["role"] == "assistant"
+    listed = await client.get("/api/v1/conversations", cookies=cookies)
+    assert listed.json()[0]["has_user_message"] is True
 
 
 async def test_get_unknown_conversation_returns_404(client):
@@ -185,9 +189,24 @@ async def test_rename_conversation_updates_title(client):
     )
     assert renamed.status_code == 200
     assert renamed.json()["title"] == "我的定制标题"
+    assert renamed.json()["has_user_message"] is True
 
     listed = await client.get("/api/v1/conversations", cookies=cookies)
     assert listed.json()[0]["title"] == "我的定制标题"
+
+
+async def test_rename_empty_conversation_does_not_change_message_presence(client):
+    cookies = await _register_and_cookies(client)
+    created = await client.post("/api/v1/conversations", json={}, cookies=cookies)
+    conv_id = created.json()["id"]
+    renamed = await client.patch(
+        f"/api/v1/conversations/{conv_id}",
+        json={"title": "东京之旅"}, cookies=cookies,
+    )
+    assert renamed.json()["has_user_message"] is False
+    listed = await client.get("/api/v1/conversations", cookies=cookies)
+    assert listed.json()[0]["title"] == "东京之旅"
+    assert listed.json()[0]["has_user_message"] is False
 
 
 async def test_rename_conversation_blank_title_returns_422(client):
@@ -231,3 +250,31 @@ async def test_delete_unknown_conversation_returns_404(client):
     cookies = await _register_and_cookies(client)
     resp = await client.delete(f"/api/v1/conversations/{uuid4()}", cookies=cookies)
     assert resp.status_code == 404
+
+
+async def test_client_conversation_id_is_idempotent_and_owned(client):
+    owner = await _register_and_cookies(client)
+    other = await _register_and_cookies(client)
+    client_id = str(uuid4())
+    payload = {"client_conversation_id": client_id}
+    first = await client.post("/api/v1/conversations", json=payload, cookies=owner)
+    again = await client.post("/api/v1/conversations", json=payload, cookies=owner)
+    assert first.status_code == again.status_code == 201
+    assert first.json()["id"] == again.json()["id"] == client_id
+    assert again.json()["has_user_message"] is False
+    await client.post(
+        f"/api/v1/conversations/{client_id}/messages",
+        json={"role": "user", "content": "新对话"}, cookies=owner,
+    )
+    replay = await client.post("/api/v1/conversations", json=payload, cookies=owner)
+    assert replay.json()["title"] == "新对话"
+    assert replay.json()["has_user_message"] is True
+    listed = await client.get("/api/v1/conversations", cookies=owner)
+    assert [item["id"] for item in listed.json()] == [client_id]
+    foreign = await client.post("/api/v1/conversations", json=payload, cookies=other)
+    assert foreign.status_code == 404
+    rejected = await client.post(
+        "/api/v1/conversations",
+        json={**payload, "trip_id": str(uuid4())}, cookies=owner,
+    )
+    assert rejected.status_code == 422
