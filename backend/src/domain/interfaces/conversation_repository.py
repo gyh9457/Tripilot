@@ -14,6 +14,10 @@ class ConversationRepository(ABC):
     async def create(self, conversation: Conversation) -> Conversation: ...
 
     @abstractmethod
+    async def create_once(self, conversation: Conversation) -> Conversation | None:
+        """按指定会话 ID 幂等创建；ID 属于其他用户时返回 None。"""
+
+    @abstractmethod
     async def list_by_user(self, user_id: UUID) -> list[ConversationListItem]:
         """返回会话列表项（会话本体 + 首条用户消息内容 + 关联行程 id 与状态），按最近活动排序。"""
 

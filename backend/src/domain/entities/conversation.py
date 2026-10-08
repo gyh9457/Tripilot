@@ -72,6 +72,10 @@ class ConversationListItem:
     trip_status: str | None = None  # 关联行程状态（PLANNING / GENERATED）；未关联为 None
 
     @property
+    def has_user_message(self) -> bool:
+        return self.first_message_content is not None
+
+    @property
     def title(self) -> str:
         # 覆盖优先：用户显式重命名优先于首条消息派生（conversation-item-actions）。
         return self.conversation.title or derive_title(self.first_message_content)

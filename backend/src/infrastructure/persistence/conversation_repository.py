@@ -75,6 +75,22 @@ class SQLModelConversationRepository(ConversationRepository):
         await self.session.commit()
         return conversation
 
+    async def create_once(self, conversation: Conversation) -> Conversation | None:
+        stmt = (
+            pg_insert(ConversationModel)
+            .values(
+                id=conversation.id,
+                user_id=conversation.user_id,
+                created_at=conversation.created_at,
+                updated_at=conversation.updated_at,
+                title=conversation.title,
+            )
+            .on_conflict_do_nothing(index_elements=["id"])
+        )
+        await self.session.execute(stmt)
+        await self.session.commit()
+        return await self.get_by_id(conversation.id, conversation.user_id)
+
     async def list_by_user(self, user_id: UUID) -> list[ConversationListItem]:
         # design D6：单次查询带出每个会话的首条用户消息内容（取最早一条），避免 N+1。
         # 窗口函数按会话分区、按 created_at 升序编号，取 rownum=1 者，再外联会话表。

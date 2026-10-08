@@ -1,6 +1,7 @@
 from datetime import date
 from uuid import UUID, uuid4
 
+from src.domain.entities.conversation import Conversation, ConversationListItem
 from src.domain.entities.trip import Day, Trip, TripItem, TripStatus
 from src.domain.entities.user import User
 from src.domain.value_objects.date_range import DateRange
@@ -31,6 +32,19 @@ def test_day_holds_items_in_order():
     day = Day(day_number=1, date=date(2026, 9, 1), items=[item])
     assert day.items[0].name == "浅草寺"
     assert day.day_number == 1
+
+
+def test_conversation_message_presence_is_independent_of_title():
+    renamed_empty = ConversationListItem(
+        conversation=Conversation(user_id=uuid4(), title="东京之旅"),
+        first_message_content=None,
+    )
+    titled_new = ConversationListItem(
+        conversation=Conversation(user_id=uuid4()),
+        first_message_content="新对话",
+    )
+    assert renamed_empty.has_user_message is False
+    assert titled_new.has_user_message is True
 
 
 def make_trip() -> Trip:

@@ -140,6 +140,25 @@ async def test_list_by_user_returns_first_user_message(db_engine):
         assert set(titles) == set(expected)
 
 
+async def test_list_message_presence_ignores_title_and_assistant_only(db_engine):
+    async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
+        repo = SQLModelConversationRepository(session)
+        user_id = await _make_user(session)
+        empty = await repo.create(Conversation(user_id=user_id, title="东京之旅"))
+        assistant_only = await repo.create(Conversation(user_id=user_id))
+        await repo.append_message(
+            assistant_only.id, user_id,
+            Message(conversation_id=assistant_only.id, role=MessageRole.ASSISTANT, content="你好"),
+        )
+        populated = await repo.create(Conversation(user_id=user_id, title="新对话"))
+        await repo.append_message(
+            populated.id, user_id,
+            Message(conversation_id=populated.id, role=MessageRole.USER, content=""),
+        )
+        by_id = {item.conversation.id: item.has_user_message for item in await repo.list_by_user(user_id)}
+        assert by_id == {empty.id: False, assistant_only.id: False, populated.id: True}
+
+
 async def test_list_by_user_includes_trip_id(db_engine):
     async with async_sessionmaker(db_engine, class_=AsyncSession)() as session:
         user_id = await _make_user(session)

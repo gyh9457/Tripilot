@@ -21,8 +21,11 @@ class ConversationUseCases:
         self.trips = trips
 
     async def create_conversation(
-        self, user_id: UUID, trip_id: UUID | None = None
+        self, user_id: UUID, trip_id: UUID | None = None,
+        client_conversation_id: UUID | None = None,
     ) -> Conversation:
+        if client_conversation_id is not None and trip_id is not None:
+            raise ValueError("client_conversation_id cannot be used with trip_id")
         # 先确认关联 trip 存在且归属当前用户，再建会话；
         # 校验失败在「任何写操作之前」抛出，避免留下无关联行程的孤儿会话。
         trip = None
@@ -31,8 +34,14 @@ class ConversationUseCases:
             if trip is None:
                 raise ConversationNotFoundError("trip not found or not owned")
 
-        conv = Conversation(user_id=user_id)
-        await self.conversations.create(conv)
+        conv = Conversation(user_id=user_id, id=client_conversation_id) if client_conversation_id else Conversation(user_id=user_id)
+        if client_conversation_id:
+            saved = await self.conversations.create_once(conv)
+            if saved is None:
+                raise ConversationNotFoundError("conversation not found or not owned")
+            conv = saved
+        else:
+            await self.conversations.create(conv)
         if trip is not None:
             trip.conversation_id = conv.id
             await self.trips.update(trip)

@@ -1,3 +1,4 @@
+import asyncio
 from datetime import date
 from uuid import UUID, uuid4
 
@@ -41,6 +42,24 @@ async def test_create_and_list(db_engine):
         convs = await uc.list_conversations(user_id)
         assert len(convs) == 1
         assert convs[0].conversation.id == conv.id
+
+
+async def test_create_with_client_id_is_idempotent_under_concurrency(db_engine):
+    session_factory = async_sessionmaker(db_engine, class_=AsyncSession)
+    async with session_factory() as seed:
+        user_id = await _make_user(seed)
+    client_id = uuid4()
+
+    async def create():
+        async with session_factory() as session:
+            return await _uc(session).create_conversation(
+                user_id, client_conversation_id=client_id
+            )
+
+    first, second = await asyncio.gather(create(), create())
+    assert first.id == second.id == client_id
+    async with session_factory() as verify:
+        assert [item.conversation.id for item in await _uc(verify).list_conversations(user_id)] == [client_id]
 
 
 async def test_get_conversation_raises_for_unknown(db_engine):
