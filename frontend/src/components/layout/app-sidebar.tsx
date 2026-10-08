@@ -1,13 +1,11 @@
 // frontend/src/components/layout/app-sidebar.tsx
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { api } from '@/lib/api';
 import { SettingsMenu } from '@/components/layout/settings-menu';
 import { ConversationList } from './conversation-list';
-import { notifyConversationsChanged } from '@/lib/conversations-store';
 
 // app-sidebar-ui 4.x：常驻会话列表侧边栏。五段：
 // 品牌区 / ＋ 新建会话 / 会话列表区 / 分隔线 / 用户区。
@@ -15,25 +13,32 @@ import { notifyConversationsChanged } from '@/lib/conversations-store';
 export function AppSidebar() {
   const { user } = useAuth();
   const router = useRouter();
-  // 当前若已处于「初始新会话」（无消息），则不重复创建
-  const [currentIsEmptyNew, setCurrentIsEmptyNew] = useState(false);
+  const pathname = usePathname();
+  const [messageState, setMessageState] = useState<{ id: string | null; has: boolean | null }>({ id: null, has: null });
+  const [switchingFromPath, setSwitchingFromPath] = useState<string | null>(null);
+
+  const switching = switchingFromPath === pathname;
+  const inConversation = pathname.startsWith('/conversations/');
+  const currentId = inConversation ? pathname.split('/')[2] : null;
+  const newDisabled = switching || pathname === '/' || (inConversation && (messageState.id !== currentId || messageState.has !== true));
+  const onCurrentMessageStateChange = useCallback((id: string | null, has: boolean | null) => {
+    setMessageState({ id, has });
+  }, []);
+
+  useEffect(() => {
+    if (switchingFromPath && pathname !== switchingFromPath) {
+      window.setTimeout(() => setSwitchingFromPath(null), 0);
+    }
+  }, [pathname, switchingFromPath]);
 
   // 显示名缺失时回退邮箱
   const displayName = user?.display_name || user?.email || '';
   const initial = displayName.charAt(0);
 
   const handleNewConversation = () => {
-    if (currentIsEmptyNew) return;
-    api.conversations
-      .create()
-      .then((created) => {
-        router.push(`/conversations/${created.id}`);
-        // 新建后通知侧边栏重拉列表，否则新会话不会立即出现在列表中
-        notifyConversationsChanged();
-      })
-      .catch(() => {
-        // 创建失败不跳转，保持当前视图
-      });
+    if (newDisabled) return;
+    setSwitchingFromPath(pathname);
+    router.push('/');
   };
 
   return (
@@ -48,7 +53,7 @@ export function AppSidebar() {
       <button
         type="button"
         onClick={handleNewConversation}
-        disabled={currentIsEmptyNew}
+        disabled={newDisabled}
         className="mt-5 flex h-10 w-[208px] items-center justify-center rounded-[10px] bg-primary font-sans text-[14px] font-medium text-white disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
       >
         ＋ 新建会话
@@ -56,7 +61,7 @@ export function AppSidebar() {
 
       {/* 会话列表区：可滚动，填充剩余空间 */}
       <div className="mt-4 min-h-0 flex-1">
-        <ConversationList onCurrentEmptyChange={setCurrentIsEmptyNew} />
+        <ConversationList onCurrentMessageStateChange={onCurrentMessageStateChange} />
       </div>
 
       {/* 分隔线：1px #E2E8F0，位于列表区与用户区之间 */}

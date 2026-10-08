@@ -192,10 +192,10 @@ export const api = {
       }),
     retryGeneration: (id: string) =>
       request<Trip>(`/conversations/${id}/generation/retry`, { method: 'POST' }),
-    create: () =>
+    create: (data: { client_conversation_id?: string } = {}) =>
       request<ConversationSummary>('/conversations', {
         method: 'POST',
-        body: JSON.stringify({}),
+        body: JSON.stringify(data),
       }),
     list: () => request<ConversationSummary[]>('/conversations'),
     get: (id: string) => request<ConversationDetail>(`/conversations/${id}`),

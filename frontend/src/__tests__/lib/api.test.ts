@@ -154,6 +154,18 @@ describe('api client', () => {
       );
     });
 
+    it('sends a stable client conversation ID for a new draft', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: () => Promise.resolve({ id: 'c-1', has_user_message: false }),
+      });
+      const { api } = await import('@/lib/api');
+      await api.conversations.create({ client_conversation_id: 'draft-id' });
+      const [, init] = mockFetch.mock.calls[0];
+      expect(JSON.parse(init.body)).toEqual({ client_conversation_id: 'draft-id' });
+    });
+
     it('list GETs /conversations', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
