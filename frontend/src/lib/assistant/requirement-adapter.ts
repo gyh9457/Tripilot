@@ -5,7 +5,8 @@ import type { ConversationTurn, ParsedRequirement } from '@/types';
 export interface RequirementAdapterHandlers {
   getConversationId: () => string | null | Promise<string | null>;
   onTurn: (turn: ConversationTurn) => void;
-  onError: (error: unknown) => void;
+  onError: (error: unknown, text: string) => void;
+  pendingTurn?: { current: { conversationId: string; text: string; messageId: string } | null };
 }
 
 function lastUserText(messages: readonly ThreadMessage[]): string {
@@ -36,12 +37,13 @@ export function createRequirementAdapter(handlers: RequirementAdapterHandlers): 
       const text = lastUserText(messages);
       const conversationId = await handlers.getConversationId();
       if (!conversationId) {
-        handlers.onError(new Error('conversation is not ready'));
+        handlers.onError(new Error('conversation is not ready'), text);
         yield { content: [{ type: 'text', text: '会话尚未就绪，请稍后重试。' }] };
         return;
       }
-      const messageId = pending?.conversationId === conversationId && pending.text === text
-        ? pending.messageId : crypto.randomUUID();
+      const previous = handlers.pendingTurn?.current ?? pending;
+      const messageId = previous?.conversationId === conversationId && previous.text === text
+        ? previous.messageId : crypto.randomUUID();
       try {
         let turn: ConversationTurn;
         try {
@@ -54,10 +56,12 @@ export function createRequirementAdapter(handlers: RequirementAdapterHandlers): 
         }
         handlers.onTurn(turn);
         pending = null;
+        if (handlers.pendingTurn) handlers.pendingTurn.current = null;
         yield { content: [{ type: 'text', text: turn.assistant_message.content }] };
       } catch (error) {
         pending = { conversationId, text, messageId };
-        handlers.onError(error);
+        if (handlers.pendingTurn) handlers.pendingTurn.current = pending;
+        handlers.onError(error, text);
         yield { content: [{ type: 'text', text: '没能理解这段需求，换种说法试试。' }] };
       }
     },

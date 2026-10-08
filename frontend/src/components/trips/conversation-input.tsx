@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
@@ -49,14 +50,10 @@ const COMPOSER_PLACEHOLDER: Record<FlowState, string> = {
   generated: '说说你的想法，或让我继续优化…',
 };
 
-// 会话级存储中记录的"尚未发言"空会话 id(D2):刷新同一标签页仍有效,
-// 创建行程后清除(该会话不再是空的)。换标签页/设备仍会新建,残留量可接受。
-const PENDING_CONVERSATION_KEY = 'pending_conversation_id';
-
 export interface ConversationInputProps {
   /**
    * 续聊模式：锁定该会话 id，加载历史并继续对话。
-   * 不传 = 新建模式（自建/复用空会话）。
+   * 不传 = 新建模式（首次发送时创建会话）。
    */
   conversationId?: string;
   /**
@@ -76,7 +73,7 @@ export function ConversationInput({ conversationId, readOnly = false }: Conversa
   if (readOnly) {
     return conversationId ? <ConversationDetail id={conversationId} /> : null;
   }
-  return <ConversationSession conversationId={conversationId} />;
+  return <ConversationSession key={conversationId ?? 'new'} conversationId={conversationId} />;
 }
 
 function ConversationWelcome() {
@@ -198,7 +195,9 @@ function ConversationThread({
   initialTrip: Trip | null;
   initialFailure: boolean;
 }) {
+  const router = useRouter();
   const [parseError, setParseError] = useState<string | null>(null);
+  const [failedText, setFailedText] = useState<string | null>(null);
   // 生成任务：创建或重试后置位，驱动状态流订阅（G1/D5）
   const [activeGeneration, setActiveGeneration] = useState<ActiveGeneration | null>(null);
   const [generationProgress, setGenerationProgress] = useState<TripProgressEvent | null>(null);
@@ -208,16 +207,20 @@ function ConversationThread({
     initialTrip?.status === 'GENERATED' ? initialTrip : null,
   );
   const [hasFailure, setHasFailure] = useState(initialFailure);
+  const [hideHistoricalFailure, setHideHistoricalFailure] = useState(false);
   const [liveFailure, setLiveFailure] = useState<Pick<ConversationMessage, 'id' | 'content'> | null>(null);
   const [hasMessages, setHasMessages] = useState(initialMessages.length > 0);
   // 上一版方案快照（D6）：仅在本会话内触发生成时记录，用于微调回显的高亮比对。
   const previousDaysRef = useRef<Day[] | null>(null);
   const runTokenRef = useRef(0);
-  // 当前会话 id:续聊模式下由路由锁定;新建模式下挂载时复用或创建(D2/D7)
+  // 当前会话 id：续聊模式由路由锁定；新建模式在首次提交时创建。
   const conversationIdRef = useRef<string | null>(conversationId ?? null);
-  // 防止 React 18 StrictMode 下 effect 双调用导致重复建会话
-  const didInitRef = useRef(false);
+  const draftIdRef = useRef<string | null>(null);
   const conversationInitRef = useRef<Promise<string | null> | null>(null);
+  const pendingTurn = useMemo<{
+    current: { conversationId: string; text: string; messageId: string } | null;
+  }>(() => ({ current: null }), []);
+  const mountedRef = useRef(true);
 
   const flowState = deriveFlowState({
     hasMessages,
@@ -234,43 +237,29 @@ function ConversationThread({
   // 微调回显：存在上一版快照说明本轮是在已有方案上的修改
   const isRefinement = previousDaysRef.current !== null;
 
-  // 新建模式:挂载时复用空会话,不存在则创建并记入会话级存储(D2),随后刷新侧边栏。
-  // 续聊模式:会话 id 已由路由锁定,无需也不得新建。
   useEffect(() => {
-    if (conversationId) {
-      conversationIdRef.current = conversationId;
-      return;
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const getConversationId = useCallback(async () => {
+    if (conversationIdRef.current) return conversationIdRef.current;
+    if (!conversationInitRef.current) {
+      const id = draftIdRef.current ?? crypto.randomUUID();
+      draftIdRef.current = id;
+      conversationInitRef.current = api.conversations
+        .create({ client_conversation_id: id })
+        .then((created) => {
+          conversationIdRef.current = created.id;
+          return created.id;
+        })
+        .catch(() => {
+          conversationInitRef.current = null;
+          return null;
+        });
     }
-    if (didInitRef.current) return;
-    didInitRef.current = true;
-    conversationInitRef.current = (async () => {
-      let id = sessionStorage.getItem(PENDING_CONVERSATION_KEY);
-      // 复用前先校验：会话可能已被软删 / 库被重置 / 切换账号，旧 id 失效会致后续写入全部 404。
-      // 任何取回失败都回落到新建，避免长期持有死 id。
-      if (id) {
-        try {
-          await api.conversations.get(id);
-        } catch {
-          id = null;
-        }
-      }
-      if (!id) {
-        try {
-          const conv = await api.conversations.create();
-          id = conv.id;
-        } catch {
-          id = null;
-        }
-      }
-      if (id) {
-        sessionStorage.setItem(PENDING_CONVERSATION_KEY, id);
-        // 新建后通知侧边栏重拉列表，否则新会话不会出现在会话列表中（conversation-list.tsx 只在挂载时拉一次）。
-        notifyConversationsChanged();
-      }
-      conversationIdRef.current = id;
-      return id;
-    })();
-  }, [conversationId]);
+    return conversationInitRef.current;
+  }, []);
 
   /**
    * 重新进入会话时按行程状态恢复呈现（D2/4.7）：
@@ -329,6 +318,7 @@ function ConversationThread({
         if (event.status !== 'GENERATED') return;
         // 终态：停止订阅并取回方案（SSE 仅推状态，不携带 days）
         controller.abort();
+        notifyConversationsChanged();
         api.trips
           .get(tripId)
           .then((nextTrip) => {
@@ -365,27 +355,35 @@ function ConversationThread({
         onTurn: (turn) => {
           setHasMessages(true);
           setParseError(null);
+          setFailedText(null);
+          notifyConversationsChanged();
+          if (!conversationId && mountedRef.current && conversationIdRef.current) {
+            router.replace(`/conversations/${conversationIdRef.current}`);
+          }
           if (turn.trip?.status === 'PLANNING') {
             previousDaysRef.current = generatedPlan?.days ?? null;
             setGeneratedPlan(null);
             setHasFailure(false);
+            setHideHistoricalFailure(true);
             setLiveFailure(null);
             setTrip(turn.trip);
             setGenerationProgress(null);
             generationProgressRef.current = null;
             runTokenRef.current += 1;
             setActiveGeneration({ tripId: turn.trip.id, token: runTokenRef.current });
-            sessionStorage.removeItem(PENDING_CONVERSATION_KEY);
           }
         },
-        onError: () => {
+        onError: (_error, text) => {
           setHasMessages(true);
           setParseError('没能理解这段需求，换种说法试试。');
+          setFailedText(text);
+          // 服务端可能已保存用户消息、但回复失败；重新读取摘要以反映真实状态。
+          notifyConversationsChanged();
         },
-        getConversationId: async () =>
-          conversationIdRef.current ?? (await conversationInitRef.current),
+        getConversationId,
+        pendingTurn,
       }),
-    [generatedPlan],
+    [conversationId, generatedPlan, getConversationId, pendingTurn, router],
   );
 
   // 行内重试只提交会话 ID，需求与 Trip 从服务端恢复。
@@ -397,6 +395,7 @@ function ConversationThread({
     try {
       const retried = await api.conversations.retryGeneration(id);
       setHasFailure(false);
+      setHideHistoricalFailure(true);
       setLiveFailure(null);
       setTrip(retried);
       setGenerationProgress(null);
@@ -464,7 +463,7 @@ function ConversationThread({
             <Thread
               components={{
                 Welcome: ConversationWelcome,
-                AssistantMessage: () => <FailureAwareAssistantMessage onRetry={retry} />,
+                AssistantMessage: () => <FailureAwareAssistantMessage onRetry={retry} hideHistoricalFailure={hideHistoricalFailure} />,
                 composerPlaceholder: COMPOSER_PLACEHOLDER[flowState],
                 composerDisabled: flowState === 'generating',
                 afterMessages: planSection ?? failureSection,
@@ -477,6 +476,19 @@ function ConversationThread({
           <div className="mx-auto w-full max-w-2xl rounded-md border border-dashed p-4 text-sm text-muted-foreground">
             <p>{parseError}</p>
             <p className="mt-1">你可以修改上方的描述重新发送。</p>
+            {failedText && (
+              <button
+                type="button"
+                className="mt-2 text-primary underline"
+                onClick={() => {
+                  runtime.thread.composer.setText(failedText);
+                  runtime.thread.composer.send();
+                  setFailedText(null);
+                }}
+              >
+                重试发送
+              </button>
+            )}
           </div>
         )}
 

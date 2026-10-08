@@ -100,6 +100,7 @@ export interface ConversationSummary {
   created_at: string;
   updated_at: string;
   title: string;
+  has_user_message: boolean;
   // 关联行程标识；未关联为 null
   trip_id?: string | null;
   // 关联行程状态（PLANNING / GENERATED）；未关联为 null。

@@ -14,9 +14,11 @@ import { GenerationFailureBubble } from '@/components/trips/generation-failure-b
 export function FailureAwareAssistantMessage({
   onRetry,
   retrying,
+  hideHistoricalFailure = false,
 }: {
   onRetry?: () => void;
   retrying?: boolean;
+  hideHistoricalFailure?: boolean;
 }) {
   const messageType = useAuiState(
     (s) =>
@@ -32,6 +34,7 @@ export function FailureAwareAssistantMessage({
   const messageId = useAuiState((s) => s.message.id);
 
   if (messageType === 'GENERATION_FAILED') {
+    if (hideHistoricalFailure) return null;
     return (
       <GenerationFailureBubble
         message={{ id: messageId, content: text }}

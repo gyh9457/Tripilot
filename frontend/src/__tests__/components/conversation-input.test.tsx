@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ParsedRequirement } from '@/types';
+import { subscribeConversationsChanged } from '@/lib/conversations-store';
 
 const push = vi.fn();
+const replace = vi.fn();
 
 const mockApi = vi.hoisted(() => ({
   parse: vi.fn(),
@@ -19,7 +21,7 @@ const mockApi = vi.hoisted(() => ({
 }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
 }));
 
 // 把 next/link 降级为普通 <a> 以便 jsdom 中点击不会触发真实导航
@@ -82,6 +84,7 @@ async function submit(text: string) {
 describe('ConversationInput', () => {
   beforeEach(() => {
     push.mockReset();
+    replace.mockReset();
     mockApi.parse.mockReset();
     mockApi.createTrip.mockReset();
     mockApi.turn.mockReset();
@@ -120,11 +123,57 @@ describe('ConversationInput', () => {
     sessionStorage.clear();
   });
 
-  it('renders the conversation input as the default entry', () => {
+  it('renders an unsaved draft without creating a conversation', async () => {
     render(<ConversationInput />);
     expect(screen.getByPlaceholderText(PLACEHOLDER)).toBeInTheDocument();
     expect(screen.getByText('今天想去哪儿？')).toBeInTheDocument();
     expect(screen.getByText(/告诉我目的地、天数、偏好/)).toBeInTheDocument();
+    await act(async () => {});
+    expect(mockApi.createConv).not.toHaveBeenCalled();
+  });
+
+  it('creates on the first message and opens the persisted conversation', async () => {
+    render(<ConversationInput />);
+    await submit('去东京玩 5 天');
+    await waitFor(() => expect(mockApi.turn).toHaveBeenCalled());
+    expect(mockApi.createConv).toHaveBeenCalledWith({
+      client_conversation_id: expect.any(String),
+    });
+    expect(mockApi.turn.mock.calls[0][0]).toBe('c-1');
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/conversations/c-1'));
+  });
+
+  it('retries a failed first creation with the same draft ID and original text', async () => {
+    mockApi.createConv.mockRejectedValueOnce(new TypeError('connection lost'));
+    render(<ConversationInput />);
+    await submit('去东京玩 5 天');
+    const retry = await screen.findByRole('button', { name: '重试发送' });
+    await userEvent.setup().click(retry);
+    await waitFor(() => expect(mockApi.createConv).toHaveBeenCalledTimes(2));
+    expect(mockApi.createConv.mock.calls[0]).toEqual(mockApi.createConv.mock.calls[1]);
+    expect(mockApi.turn.mock.calls[0][2]).toBe('去东京玩 5 天');
+  });
+
+  it('retries a failed turn with the same conversation and message ID', async () => {
+    mockApi.turn.mockRejectedValueOnce(new Error('server error'));
+    render(<ConversationInput />);
+    await submit('去东京玩 5 天');
+    await userEvent.setup().click(await screen.findByRole('button', { name: '重试发送' }));
+    await waitFor(() => expect(mockApi.turn).toHaveBeenCalledTimes(2));
+    expect(mockApi.turn.mock.calls[1]).toEqual(mockApi.turn.mock.calls[0]);
+    expect(mockApi.createConv).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts a new draft after leaving and reopening the home page', async () => {
+    const first = render(<ConversationInput />);
+    await submit('去东京玩 5 天');
+    await waitFor(() => expect(mockApi.turn).toHaveBeenCalled());
+    const firstId = mockApi.createConv.mock.calls[0][0].client_conversation_id;
+    first.unmount();
+    render(<ConversationInput />);
+    await submit('去京都玩 4 天');
+    await waitFor(() => expect(mockApi.createConv).toHaveBeenCalledTimes(2));
+    expect(mockApi.createConv.mock.calls[1][0].client_conversation_id).not.toBe(firstId);
   });
 
   it('submits a server-owned turn when a message is submitted', async () => {
@@ -240,10 +289,14 @@ describe('ConversationInput', () => {
     await submit('可以生成了');
 
     await waitFor(() => expect(onEvent).toBeDefined());
+    const onListChanged = vi.fn();
+    const unsubscribe = subscribeConversationsChanged(onListChanged);
     onEvent!({ trip_id: 'trip-xyz', status: 'GENERATED' });
 
     // 终态到达后展示方案标题 + 回程链接,不再自动跳
     expect(await screen.findByText(/上海 3 日行程已经生成好了/)).toBeInTheDocument();
+    expect(onListChanged).toHaveBeenCalledTimes(1);
+    unsubscribe();
     const backLink = screen.getByText('查看行程 →').closest('a');
     expect(backLink).toHaveAttribute('href', '/conversations/c-1?readonly=1');
     expect(push).not.toHaveBeenCalled();
@@ -273,6 +326,13 @@ describe('ConversationInput', () => {
   });
 
   it('刷新后生成失败可仅凭会话 ID 重试，不依赖内存需求', async () => {
+    let onStatus: ((event: { trip_id: string; status: string }) => void) | undefined;
+    mockApi.streamTripStatus.mockImplementationOnce(
+      (_tripId: string, callback: typeof onStatus) => {
+        onStatus = callback;
+        return new Promise<void>(() => {});
+      },
+    );
     mockApi.getConv.mockResolvedValueOnce({
       id: 'c-existing', user_id: 'u-1', created_at: '', updated_at: '', trip_id: 't-old',
       messages: [
@@ -286,11 +346,19 @@ describe('ConversationInput', () => {
       date_range: { start_date: '2026-10-01', end_date: '2026-10-05' },
       preferences: { interests: [], budget_level: 'medium', pace: 'moderate' }, days: [],
     };
-    mockApi.getTrip.mockResolvedValueOnce(planning);
+    mockApi.getTrip.mockResolvedValueOnce(planning).mockResolvedValueOnce({
+      ...planning, status: 'GENERATED', days: [],
+    });
     mockApi.retryGeneration.mockResolvedValueOnce(planning);
     render(<ConversationInput conversationId="c-existing" />);
+    expect(await screen.findByTestId('generation-failure-bubble')).toBeInTheDocument();
     await userEvent.setup().click(await screen.findByRole('button', { name: '重试生成' }));
     await waitFor(() => expect(mockApi.retryGeneration).toHaveBeenCalledWith('c-existing'));
+    await waitFor(() => expect(screen.queryByTestId('generation-failure-bubble')).not.toBeInTheDocument());
+    await waitFor(() => expect(onStatus).toBeDefined());
+    act(() => onStatus!({ trip_id: 't-old', status: 'GENERATED' }));
+    expect(await screen.findByText(/东京 5 日行程已经生成好了/)).toBeInTheDocument();
+    expect(screen.queryByTestId('generation-failure-bubble')).not.toBeInTheDocument();
     expect(mockApi.createTrip).not.toHaveBeenCalled();
   });
 
