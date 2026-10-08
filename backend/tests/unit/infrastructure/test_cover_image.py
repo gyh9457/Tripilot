@@ -9,6 +9,8 @@ from typing import Any
 
 import pytest
 
+from src.domain.services.text_redaction import redact_sensitive
+from src.domain.value_objects.generation_progress import GenerationStage
 from src.infrastructure.llm import mcp_bridge
 from src.infrastructure.llm.cover_image import CoverImageResolver
 from src.infrastructure.llm.schemas import DayPlan, ItemPlan, TripPlan
@@ -57,6 +59,24 @@ def _tool_messages(*urls: str) -> list[dict]:
     return [{"role": "tool", "tool_call_id": "c1", "content": content}]
 
 
+async def test_enrichment_reports_map_only_when_supplement_calls_mcp(monkeypatch):
+    session = _FakeMcpSession(lambda _name, _args: "")
+    patch_open_session(monkeypatch, session)
+    stages = []
+    async def report(stage):
+        stages.append(stage)
+    await CoverImageResolver(ALLOWED).resolve(make_plan(), None, progress=report)
+    assert stages == [
+        GenerationStage.ENRICHING, GenerationStage.GATHERING_INFORMATION,
+        GenerationStage.ENRICHING,
+    ]
+    assert len(session.calls) == 1
+
+    stages.clear()
+    await CoverImageResolver(ALLOWED).resolve(make_plan(), _tool_messages(GOOD_URL), progress=report)
+    assert stages == [GenerationStage.ENRICHING]
+
+
 async def test_reuse_whitelisted_url_from_messages(monkeypatch) -> None:
     """工具结果含白名单图片 URL 时直接复用，零额外调用。"""
     session = _FakeMcpSession(lambda n, a: "")  # 不应被调用
@@ -79,6 +99,17 @@ async def test_non_whitelisted_url_in_messages_ignored(monkeypatch) -> None:
 
     assert plan.days[0].cover_image == GOOD_URL
     assert len(session.calls) == 1
+
+
+async def test_redacted_tool_image_url_does_not_abort_enrichment(monkeypatch) -> None:
+    patch_open_session(monkeypatch, None)
+    redacted, _ = redact_sensitive(GOOD_URL)
+
+    plan = await CoverImageResolver(ALLOWED).resolve(
+        make_plan(), _tool_messages(redacted)
+    )
+
+    assert plan.days[0].cover_image is None
 
 
 async def test_supplement_at_most_once_per_day(monkeypatch) -> None:

@@ -43,6 +43,14 @@ export interface TripStatusEvent {
   created_at?: string | null;
 }
 
+export interface TripProgressEvent {
+  trip_id: string;
+  run_id: string;
+  stage: 'queued' | 'started' | 'gathering_information' | 'generating' | 'validating' | 'enriching' | 'saving' | 'completed' | 'failed';
+  seq: number;
+  occurred_at: string;
+}
+
 /**
  * 通过原生 EventSource 订阅行程状态流。
  *
@@ -57,6 +65,7 @@ export function streamTripStatus(
   id: string,
   onEvent: (event: TripStatusEvent) => void,
   signal?: AbortSignal,
+  onProgress?: (event: TripProgressEvent) => void,
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const es = new EventSource(`${API_BASE}/trips/${id}/stream`, {
@@ -85,6 +94,14 @@ export function streamTripStatus(
         onEvent(JSON.parse(data) as TripStatusEvent);
       } catch {
         // 忽略格式异常的帧，不中断整条流
+      }
+    });
+
+    es.addEventListener('progress', (e) => {
+      try {
+        onProgress?.(JSON.parse((e as MessageEvent).data) as TripProgressEvent);
+      } catch {
+        // 忽略格式异常的帧
       }
     });
 

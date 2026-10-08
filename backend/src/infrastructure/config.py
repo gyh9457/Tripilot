@@ -1,3 +1,4 @@
+from pydantic import PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,6 +24,8 @@ class Settings(BaseSettings):
 
     # Redis（任务队列 + 状态发布）
     redis_url: str = "redis://localhost:6379"
+    progress_active_ttl_seconds: PositiveInt = 2 * 60 * 60
+    progress_terminal_ttl_seconds: PositiveInt = 60 * 60
 
     # OpenTelemetry（默认关闭；启用后通过 OTLP/HTTP 导出）
     otel_enabled: bool = False

@@ -1,6 +1,7 @@
 import json
 from typing import cast
 from uuid import uuid4
+from uuid import uuid7
 
 import fakeredis.aioredis
 import pytest
@@ -12,6 +13,8 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.trip import TripStatus
 from src.infrastructure.observability.tracing import inject_trace_context
+from src.infrastructure.jobs.progress import RedisGenerationProgress
+from src.domain.value_objects.generation_progress import GenerationStage
 from src.presentation.routes.trips import _status_stream
 
 
@@ -68,6 +71,88 @@ async def test_status_stream_terminal_closes_immediately():
 
     with pytest.raises(StopAsyncIteration):
         await anext(stream)  # 首查即为终态，补发后关闭
+
+
+async def test_status_stream_recovers_latest_progress_on_subscription():
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    trip_id, run_id = uuid4(), uuid7()
+    progress = RedisGenerationProgress(redis)
+    await progress.claim_run(trip_id, run_id)
+    await progress.publish(trip_id, run_id, GenerationStage.VALIDATING, 3)
+    stream = _status_stream(trip_id, uuid4(), cast("TripUseCases", StubTrips(TripStatus.PLANNING)), redis)
+    await anext(stream)
+    event = await anext(stream)
+    assert 'event: progress' in event
+    assert '"stage": "validating"' in event
+    await stream.aclose()
+
+
+async def test_status_stream_ignores_duplicate_and_old_run_progress():
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    trip_id, old_run, new_run = uuid4(), uuid7(), uuid7()
+    progress = RedisGenerationProgress(redis)
+    await progress.claim_run(trip_id, old_run)
+    await progress.claim_run(trip_id, new_run)
+    await progress.publish(trip_id, new_run, GenerationStage.GENERATING, 2)
+    stream = _status_stream(trip_id, uuid4(), cast("TripUseCases", StubTrips(TripStatus.PLANNING)), redis)
+    await anext(stream)
+    assert '"seq": 2' in await anext(stream)
+    for run_id, seq in ((old_run, 9), (new_run, 2), (new_run, 1)):
+        await redis.publish(progress.channel(trip_id), json.dumps({
+            "trip_id": str(trip_id), "run_id": str(run_id), "stage": "generating",
+            "seq": seq, "occurred_at": "2026-01-01T00:00:00+00:00",
+        }))
+    await progress.publish(trip_id, new_run, GenerationStage.VALIDATING, 3)
+    assert '"stage": "validating"' in await anext(stream)
+    await redis.publish(f"trip:{trip_id}:status", json.dumps({
+        "trip_id": str(trip_id), "status": "PLANNING", "failed": True,
+        "run_id": str(old_run),
+    }))
+    await redis.publish(f"trip:{trip_id}:status", json.dumps({
+        "trip_id": str(trip_id), "status": "GENERATED", "run_id": str(new_run),
+    }))
+    assert '"status": "GENERATED"' in await anext(stream)
+
+
+async def test_status_stream_deduplicates_publish_between_subscribe_and_snapshot():
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    trip_id, run_id = uuid4(), uuid7()
+    progress = RedisGenerationProgress(redis)
+    await progress.claim_run(trip_id, run_id)
+
+    class Trips(StubTrips):
+        async def get_trip(self, trip_id, user_id):
+            await progress.publish(trip_id, run_id, GenerationStage.GENERATING, 1)
+            return StubTrip(TripStatus.PLANNING)
+
+    stream = _status_stream(trip_id, uuid4(), cast("TripUseCases", Trips(TripStatus.PLANNING)), redis)
+    await anext(stream)
+    assert '"seq": 1' in await anext(stream)
+    await progress.publish(trip_id, run_id, GenerationStage.VALIDATING, 2)
+    assert '"seq": 2' in await anext(stream)
+    await stream.aclose()
+
+
+async def test_status_stream_skips_snapshot_superseded_during_read(monkeypatch):
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    trip_id, old_run, new_run = uuid4(), uuid7(), uuid7()
+    progress = RedisGenerationProgress(redis)
+    await progress.claim_run(trip_id, old_run)
+    await progress.publish(trip_id, old_run, GenerationStage.VALIDATING, 2)
+    original_snapshot = RedisGenerationProgress.snapshot
+
+    async def racing_snapshot(self, trip_id):
+        stale = await original_snapshot(self, trip_id)
+        await self.claim_run(trip_id, new_run)
+        await self.publish(trip_id, new_run, GenerationStage.QUEUED, 0)
+        return stale
+
+    monkeypatch.setattr(RedisGenerationProgress, "snapshot", racing_snapshot)
+    stream = _status_stream(trip_id, uuid4(), cast("TripUseCases", StubTrips(TripStatus.PLANNING)), redis)
+    await anext(stream)
+    event = await anext(stream)
+    assert '"run_id": "' + str(new_run) + '"' in event
+    await stream.aclose()
 
 
 async def test_status_stream_links_delivery_to_publisher_trace(monkeypatch):

@@ -22,7 +22,8 @@ class RedisStatusPublisher(StatusPublisher):
         return f"trip:{trip_id}:status"
 
     async def publish(
-        self, trip_id: UUID, status: TripStatus, failed: bool = False
+        self, trip_id: UUID, status: TripStatus, failed: bool = False,
+        run_id: UUID | None = None,
     ) -> None:
         with tracer.start_as_current_span(
             "publish trip.status",
@@ -40,6 +41,8 @@ class RedisStatusPublisher(StatusPublisher):
                 "status": status.value,
                 "failed": failed,
             }
+            if run_id is not None:
+                payload["run_id"] = str(run_id)
             carrier = inject_trace_context()
             if carrier:
                 payload["trace"] = carrier

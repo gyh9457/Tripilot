@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 from opentelemetry import trace
 
 from src.infrastructure.config import settings
+from src.domain.value_objects.generation_progress import GenerationStage, ProgressCallback
 from src.infrastructure.llm.mcp_bridge import amap_bridge
 from src.infrastructure.llm.schemas import DayPlan, TripPlan
 
@@ -52,8 +53,13 @@ class CoverImageResolver:
 
     # --- 公开入口 ---
 
-    async def resolve(self, plan: TripPlan, messages: list[dict] | None) -> TripPlan:
+    async def resolve(
+        self, plan: TripPlan, messages: list[dict] | None,
+        *, progress: ProgressCallback | None = None,
+    ) -> TripPlan:
         """就地填充 `plan.days[*].cover_image`，返回同一 plan。"""
+        if progress is not None:
+            await progress(GenerationStage.ENRICHING)
         pool = self._collect_urls(messages)
         used = 0
         for day in plan.days:
@@ -71,13 +77,16 @@ class CoverImageResolver:
                 continue
             poi_name = self._representative_poi(day)
             if poi_name:
-                day.cover_image = await self._supplement(poi_name)
+                day.cover_image = await self._supplement(poi_name, progress)
         return plan
 
     # --- URL 抽取与校验 ---
 
     def _is_allowed(self, url: str) -> bool:
-        parsed = urlparse(url)
+        try:
+            parsed = urlparse(url)
+        except ValueError:
+            return False
         if parsed.scheme not in ("http", "https"):
             return False
         host = (parsed.netloc or "").lower()
@@ -116,13 +125,21 @@ class CoverImageResolver:
                 return item.name
         return None
 
-    async def _supplement(self, poi_name: str) -> str | None:
+    async def _supplement(
+        self, poi_name: str, progress: ProgressCallback | None = None
+    ) -> str | None:
         """按 POI 名定向补取一次图片地址；任何失败/无图均返回 None。"""
         try:
             async with amap_bridge.open_session() as mcp:
                 if mcp is None:
                     return None
-                result = await mcp.call_tool(self._supplement_tool, {"keywords": poi_name})
+                if progress is not None:
+                    await progress(GenerationStage.GATHERING_INFORMATION)
+                try:
+                    result = await mcp.call_tool(self._supplement_tool, {"keywords": poi_name})
+                finally:
+                    if progress is not None:
+                        await progress(GenerationStage.ENRICHING)
         except Exception:
             trace.get_current_span().add_event(
                 "degradation",

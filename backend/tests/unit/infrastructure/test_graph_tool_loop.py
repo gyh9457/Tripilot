@@ -11,6 +11,7 @@ import pytest
 from src.domain.entities.trip import Trip
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
+from src.domain.value_objects.generation_progress import GenerationStage
 from src.domain.value_objects.planning_context import ContextMessage, PlanningContext
 from src.infrastructure.llm import client, mcp_bridge
 from src.infrastructure.llm.graph import (
@@ -144,6 +145,50 @@ def patch_open_session(monkeypatch: pytest.MonkeyPatch, session: Any) -> None:
 
 
 # --- 测试 ---
+
+
+async def test_pure_model_reports_generation_and_validation_without_map(monkeypatch):
+    patch_open_session(monkeypatch, None)
+    async def complete(*args, **kwargs):
+        return SAMPLE_JSON
+    monkeypatch.setattr(client, "llm_complete", complete)
+    stages = []
+    async def report(stage):
+        stages.append(stage)
+    await plan_itinerary(make_trip(), progress=report)
+    assert stages == [GenerationStage.GENERATING, GenerationStage.VALIDATING]
+
+
+async def test_real_mcp_call_reports_map_boundary(monkeypatch):
+    tc = [_ToolCall("c1", "maps_text_search", {"q": "东京"})]
+    patch_llm_chat(monkeypatch, [_Resp("thinking", tc), _Resp(SAMPLE_JSON)])
+    mcp = _FakeMcpSession(lambda _name, _args: "map result")
+    patch_open_session(monkeypatch, mcp)
+    stages = []
+    async def report(stage):
+        stages.append(stage)
+    await plan_itinerary(make_trip(), progress=report)
+    assert stages == [
+        GenerationStage.GENERATING, GenerationStage.GATHERING_INFORMATION,
+        GenerationStage.GENERATING, GenerationStage.VALIDATING,
+    ]
+    assert len(mcp.calls) == 1
+
+
+async def test_validation_retry_returns_to_generating(monkeypatch):
+    patch_open_session(monkeypatch, None)
+    async def invalid(*args, **kwargs):
+        return "not json"
+    monkeypatch.setattr(client, "llm_complete", invalid)
+    patch_llm_chat(monkeypatch, [_Resp(SAMPLE_JSON)])
+    stages = []
+    async def report(stage):
+        stages.append(stage)
+    await plan_itinerary(make_trip(), progress=report)
+    assert stages == [
+        GenerationStage.GENERATING, GenerationStage.VALIDATING,
+        GenerationStage.GENERATING, GenerationStage.VALIDATING,
+    ]
 
 
 async def test_tool_loop_runs_and_returns_final(monkeypatch: pytest.MonkeyPatch) -> None:

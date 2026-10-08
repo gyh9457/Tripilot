@@ -15,12 +15,14 @@ from src.domain.exceptions import (
 from src.domain.interfaces.conversation_repository import ConversationRepository
 from src.domain.interfaces.job_queue import JobQueue
 from src.domain.interfaces.status_publisher import StatusPublisher
+from src.domain.interfaces.generation_progress import GenerationProgressPublisher
 from src.domain.interfaces.trip_repository import TripRepository
 from src.domain.services.itinerary_planner import ItineraryPlanner
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
 from src.domain.value_objects.planning_context import PlanningContext
+from src.domain.value_objects.generation_progress import GenerationStage
 from src.infrastructure.observability.errors import classify_error
 from src.infrastructure.observability.generation import (
     generation_telemetry,
@@ -43,12 +45,14 @@ class TripUseCases:
         queue: JobQueue | None = None,
         events: StatusPublisher | None = None,
         conversations: ConversationRepository | None = None,
+        progress: GenerationProgressPublisher | None = None,
     ) -> None:
         self.trips = trips
         self.planner = planner
         self.queue = queue
         self.events = events
         self.conversations = conversations
+        self.progress = progress
 
     async def create_trip(
         self,
@@ -111,7 +115,8 @@ class TripUseCases:
         return trip, True
 
     async def complete_generation(self, trip_id: UUID, user_id: UUID,
-                                  context: PlanningContext | None = None) -> None:
+                                  context: PlanningContext | None = None,
+                                  run_id: UUID | None = None) -> None:
         with tracer.start_as_current_span(
             "trip.generation",
             attributes={TRIP_ID: str(trip_id)},
@@ -121,6 +126,19 @@ class TripUseCases:
             if trip is None or trip.status != TripStatus.PLANNING:
                 span.set_attribute("tripilot.generation.skipped", True)
                 return
+            if not await self._run_is_current(trip_id, run_id):
+                span.set_attribute("tripilot.generation.skipped", True)
+                return
+            seq = 0
+
+            async def report(stage: GenerationStage) -> None:
+                nonlocal seq
+                seq += 1
+                if self.progress is not None and run_id is not None:
+                    try:
+                        await self.progress.publish(trip_id, run_id, stage, seq)
+                    except Exception:
+                        span.add_event("trip.progress.error", {"stage": stage.value})
             if context is not None:
                 if trip.conversation_id is None or self.conversations is None or await self.conversations.get_with_messages(trip.conversation_id, user_id) is None:
                     span.set_attribute("tripilot.generation.skipped", True)
@@ -135,16 +153,27 @@ class TripUseCases:
                 }.items():
                     span.set_attribute(f"tripilot.context.{name}", value)
             try:
-                trip = await self.planner.generate(trip) if context is None else await self.planner.generate(trip, context)
+                await report(GenerationStage.STARTED)
+                if run_id is None or self.progress is None:
+                    trip = await self.planner.generate(trip) if context is None else await self.planner.generate(trip, context)
+                else:
+                    trip = await self.planner.generate(trip, context, progress=report)
+                if not await self._run_is_current(trip_id, run_id):
+                    return
                 trip.status = TripStatus.GENERATED
             except (Exception, asyncio.CancelledError) as exc:
+                if not await self._run_is_current(trip_id, run_id):
+                    return
                 error_type = classify_error(exc)
                 span.set_attribute("error.type", error_type)
                 span.set_status(Status(StatusCode.ERROR))
                 await self._write_failure_message(
                     trip, reason=_summarize_exception(exc)
                 )
-                await self._publish(trip.id, trip.status, failed=True)
+                try:
+                    await self._publish(trip.id, trip.status, failed=True, run_id=run_id)
+                finally:
+                    await report(GenerationStage.FAILED)
                 set_generation_attributes(span, stats)
                 return
             with tracer.start_as_current_span(
@@ -153,13 +182,36 @@ class TripUseCases:
                 record_exception=False,
             ) as persist_span:
                 try:
+                    await report(GenerationStage.SAVING)
                     await self.trips.save(trip)
-                except Exception:
+                except Exception as exc:
                     persist_span.set_attribute("error.type", "database")
                     persist_span.set_status(Status(StatusCode.ERROR))
-                    raise
-            await self._publish(trip.id, trip.status)
+                    trip.status = TripStatus.PLANNING
+                    try:
+                        await self._write_failure_message(trip, reason=_summarize_exception(exc))
+                    except Exception:
+                        pass
+                    try:
+                        await self._publish(trip.id, trip.status, failed=True, run_id=run_id)
+                    finally:
+                        await report(GenerationStage.FAILED)
+                    set_generation_attributes(span, stats)
+                    return
+            try:
+                await self._publish(trip.id, trip.status, run_id=run_id)
+            finally:
+                await report(GenerationStage.COMPLETED)
             set_generation_attributes(span, stats)
+
+    async def _run_is_current(self, trip_id: UUID, run_id: UUID | None) -> bool:
+        if self.progress is None or run_id is None:
+            return True
+        try:
+            current = await self.progress.current_run(trip_id)
+        except Exception:
+            return True
+        return current is None or current == run_id
 
     async def list_trips(self, user_id: UUID) -> list[Trip]:
         return await self.trips.list_by_user(user_id)
@@ -177,10 +229,14 @@ class TripUseCases:
         await self.trips.delete(trip_id, user_id)
 
     async def _publish(
-        self, trip_id: UUID, status: TripStatus, failed: bool = False
+        self, trip_id: UUID, status: TripStatus, failed: bool = False,
+        run_id: UUID | None = None,
     ) -> None:
         if self.events is not None:
-            await self.events.publish(trip_id, status, failed=failed)
+            if run_id is None:
+                await self.events.publish(trip_id, status, failed=failed)
+            else:
+                await self.events.publish(trip_id, status, failed=failed, run_id=run_id)
 
     async def _clear_failure_messages(self, conversation_id: UUID) -> None:
         # conversation-native-ui D1：重跑前清除该会话旧 GENERATION_FAILED 消息，

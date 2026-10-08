@@ -1,7 +1,8 @@
 import asyncio
 from datetime import date
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid7
 
+import fakeredis.aioredis
 import pytest
 
 from src.application.use_cases.trip_use_cases import TripUseCases
@@ -24,7 +25,9 @@ from src.domain.interfaces.trip_repository import TripRepository
 from src.domain.services.itinerary_planner import ItineraryPlanner
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
+from src.domain.value_objects.generation_progress import GenerationStage
 from src.domain.value_objects.preferences import TravelPreferences
+from src.infrastructure.jobs.progress import RedisGenerationProgress
 
 
 class FakeTripRepository(TripRepository):
@@ -177,7 +180,7 @@ class FakeStatusPublisher(StatusPublisher):
         self.events: list = []
         self.failed_flags: list = []
 
-    async def publish(self, trip_id, status, failed: bool = False):
+    async def publish(self, trip_id, status, failed: bool = False, run_id=None):
         self.events.append((trip_id, status))
         self.failed_flags.append(failed)
 
@@ -214,6 +217,119 @@ async def _seed_conversation(conv_repo: FakeConversationRepository, user_id: UUI
     conv = Conversation(user_id=user_id)
     await conv_repo.create(conv)
     return conv.id
+
+
+async def test_progress_completes_only_after_full_trip_is_saved():
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    progress = RedisGenerationProgress(redis)
+    repo = FakeTripRepository()
+    conv_repo = FakeConversationRepository()
+    user_id, run_id = uuid4(), uuid7()
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    trip = Trip(user_id=user_id, destination=make_dest(), date_range=make_range(),
+                preferences=make_prefs(), conversation_id=conv_id)
+    await repo.save(trip)
+    await progress.claim_run(trip.id, run_id)
+
+    class Planner(ItineraryPlanner):
+        async def generate(self, trip, context=None, *, progress=None):
+            for stage in (GenerationStage.GENERATING, GenerationStage.VALIDATING,
+                          GenerationStage.ENRICHING):
+                await progress(stage)
+            trip.days = [Day(day_number=1, items=[TripItem(type="attraction", name="浅草寺", order=1)])]
+            return trip
+
+    class Repository(FakeTripRepository):
+        async def save(self, trip):
+            if trip.status == TripStatus.GENERATED:
+                latest = await progress.snapshot(trip.id)
+                assert latest.stage == GenerationStage.SAVING
+                assert trip.days
+            return await super().save(trip)
+
+    checked_repo = Repository()
+    await checked_repo.save(trip)
+    uc = TripUseCases(checked_repo, Planner(), events=FakeStatusPublisher(),
+                      conversations=conv_repo, progress=progress)
+    await uc.complete_generation(trip.id, user_id, run_id=run_id)
+    assert trip.status == TripStatus.GENERATED
+    assert (await progress.snapshot(trip.id)).stage == GenerationStage.COMPLETED
+
+
+async def test_old_run_cannot_publish_failure_or_complete_new_run():
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    progress = RedisGenerationProgress(redis)
+    repo = FakeTripRepository()
+    conv_repo = FakeConversationRepository()
+    user_id = uuid4()
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    trip = Trip(user_id=user_id, destination=make_dest(), date_range=make_range(),
+                preferences=make_prefs(), conversation_id=conv_id)
+    await repo.save(trip)
+    old_run, new_run = uuid7(), uuid7()
+    await progress.claim_run(trip.id, old_run)
+    await progress.claim_run(trip.id, new_run)
+    planner = FakePlanner(fail=True)
+    events = FakeStatusPublisher()
+    uc = TripUseCases(repo, planner, events=events, conversations=conv_repo, progress=progress)
+    await uc.complete_generation(trip.id, user_id, run_id=old_run)
+    assert planner.calls == 0
+    assert events.events == []
+    assert conv_repo.messages == []
+
+
+async def test_save_failure_ends_progress_without_completed():
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    progress = RedisGenerationProgress(redis)
+    conv_repo = FakeConversationRepository()
+    user_id, run_id = uuid4(), uuid7()
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    trip = Trip(user_id=user_id, destination=make_dest(), date_range=make_range(),
+                preferences=make_prefs(), conversation_id=conv_id)
+
+    class Repository(FakeTripRepository):
+        async def save(self, value):
+            if value.status == TripStatus.GENERATED:
+                raise RuntimeError("database unavailable")
+            return await super().save(value)
+
+    class Planner(ItineraryPlanner):
+        async def generate(self, value, context=None, *, progress=None):
+            value.days = [Day(day_number=1, items=[TripItem(type="attraction", name="浅草寺", order=1)])]
+            return value
+
+    repo = Repository()
+    await repo.save(trip)
+    await progress.claim_run(trip.id, run_id)
+    events = FakeStatusPublisher()
+    uc = TripUseCases(repo, Planner(), events=events, conversations=conv_repo, progress=progress)
+    await uc.complete_generation(trip.id, user_id, run_id=run_id)
+    assert (await progress.snapshot(trip.id)).stage == GenerationStage.FAILED
+    assert trip.status == TripStatus.PLANNING
+    assert events.failed_flags[-1] is True
+
+
+@pytest.mark.parametrize("error", [asyncio.CancelledError, TimeoutError])
+async def test_cancel_or_timeout_ends_progress(error):
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    progress = RedisGenerationProgress(redis)
+    repo, conv_repo = FakeTripRepository(), FakeConversationRepository()
+    user_id, run_id = uuid4(), uuid7()
+    conv_id = await _seed_conversation(conv_repo, user_id)
+    trip = Trip(user_id=user_id, destination=make_dest(), date_range=make_range(),
+                preferences=make_prefs(), conversation_id=conv_id)
+    await repo.save(trip)
+    await progress.claim_run(trip.id, run_id)
+
+    class Planner(ItineraryPlanner):
+        async def generate(self, value, context=None, *, progress=None):
+            raise error("interrupted")
+
+    events = FakeStatusPublisher()
+    await TripUseCases(repo, Planner(), events=events, conversations=conv_repo,
+                       progress=progress).complete_generation(trip.id, user_id, run_id=run_id)
+    assert (await progress.snapshot(trip.id)).stage == GenerationStage.FAILED
+    assert events.failed_flags[-1] is True
 
 
 async def test_create_trip_enqueues_and_returns_planning():

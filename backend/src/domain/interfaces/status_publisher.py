@@ -7,5 +7,6 @@ from src.domain.entities.trip import TripStatus
 class StatusPublisher(ABC):
     @abstractmethod
     async def publish(
-        self, trip_id: UUID, status: TripStatus, failed: bool = False
+        self, trip_id: UUID, status: TripStatus, failed: bool = False,
+        run_id: UUID | None = None,
     ) -> None: ...
