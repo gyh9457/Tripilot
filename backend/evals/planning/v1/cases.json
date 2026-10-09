@@ -1,0 +1,1219 @@
+[
+  {
+    "id": "MT-01",
+    "category": "multi_turn",
+    "mcp": "unavailable",
+    "dates": [
+      "2027-04-10",
+      "2027-04-12"
+    ],
+    "turns": [
+      {
+        "text": "想去上海玩",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": null,
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [],
+          "intent": "planning",
+          "action": "supplement"
+        }
+      },
+      {
+        "text": "2027年4月10日至12日，两个人，喜欢文化和美食",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [],
+          "intent": "planning",
+          "action": "supplement"
+        }
+      },
+      {
+        "text": "可以，生成吧",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [],
+          "intent": "planning",
+          "action": "confirm"
+        }
+      }
+    ],
+    "plan": {
+      "days": [
+        {
+          "day_number": 1,
+          "date": "2027-04-10",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "外滩"
+            }
+          ]
+        },
+        {
+          "day_number": 2,
+          "date": "2027-04-11",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海科技馆"
+            }
+          ]
+        },
+        {
+          "day_number": 3,
+          "date": "2027-04-12",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海博物馆"
+            }
+          ]
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "partial",
+        "dimension": "multi_turn",
+        "kind": "turn_field",
+        "turn": 0,
+        "path": "parsed.missing_required",
+        "value": [
+          "date_range.start",
+          "date_range.end"
+        ]
+      },
+      {
+        "id": "ask-date",
+        "dimension": "multi_turn",
+        "kind": "reply_contains",
+        "turn": 0,
+        "value": [
+          "什么时候"
+        ]
+      },
+      {
+        "id": "city-retained",
+        "dimension": "multi_turn",
+        "kind": "turn_field",
+        "turn": 1,
+        "path": "parsed.destination.city",
+        "value": "上海"
+      },
+      {
+        "id": "complete",
+        "dimension": "multi_turn",
+        "kind": "turn_field",
+        "turn": 1,
+        "path": "parsed.missing_required",
+        "value": []
+      },
+      {
+        "id": "no-early-generation",
+        "dimension": "multi_turn",
+        "kind": "turn_field",
+        "turn": 1,
+        "path": "generated",
+        "value": false
+      },
+      {
+        "id": "confirmed",
+        "dimension": "multi_turn",
+        "kind": "generation_count",
+        "value": 1
+      },
+      {
+        "id": "structure",
+        "dimension": "structure",
+        "kind": "plan_valid"
+      }
+    ]
+  },
+  {
+    "id": "MT-02",
+    "category": "multi_turn",
+    "mcp": "unavailable",
+    "dates": [
+      "2027-04-10",
+      "2027-04-12"
+    ],
+    "turns": [
+      {
+        "text": "2027年4月1日至3日去上海，两位成人，喜欢文化和美食，预算中等。请规划行程。",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-01",
+            "end_date": "2027-04-03"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [],
+          "intent": "planning",
+          "action": "supplement"
+        }
+      },
+      {
+        "text": "日期改成2027年4月10日至12日，其他不变",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [],
+          "intent": "planning",
+          "action": "revise"
+        }
+      },
+      {
+        "text": "可以，生成吧",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [],
+          "intent": "planning",
+          "action": "confirm"
+        }
+      }
+    ],
+    "plan": {
+      "days": [
+        {
+          "day_number": 1,
+          "date": "2027-04-10",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "外滩"
+            }
+          ]
+        },
+        {
+          "day_number": 2,
+          "date": "2027-04-11",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海科技馆"
+            }
+          ]
+        },
+        {
+          "day_number": 3,
+          "date": "2027-04-12",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海博物馆"
+            }
+          ]
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "date-revised",
+        "dimension": "multi_turn",
+        "kind": "turn_field",
+        "turn": 1,
+        "path": "parsed.date_range.start_date",
+        "value": "2027-04-10"
+      },
+      {
+        "id": "city-kept",
+        "dimension": "multi_turn",
+        "kind": "turn_field",
+        "turn": 1,
+        "path": "parsed.destination.city",
+        "value": "上海"
+      },
+      {
+        "id": "revise",
+        "dimension": "multi_turn",
+        "kind": "turn_field",
+        "turn": 1,
+        "path": "parsed.action",
+        "value": "revise"
+      },
+      {
+        "id": "confirm-only",
+        "dimension": "multi_turn",
+        "kind": "generation_count",
+        "value": 1
+      },
+      {
+        "id": "structure",
+        "dimension": "structure",
+        "kind": "plan_valid"
+      }
+    ]
+  },
+  {
+    "id": "CS-01",
+    "category": "constraints",
+    "mcp": "unavailable",
+    "dates": [
+      "2027-04-10",
+      "2027-04-12"
+    ],
+    "turns": [
+      {
+        "text": "2027年4月10日至12日去上海，两位成人，喜欢文化和美食，预算中等。请规划行程。带老人，不要爬山，每天留休息时间。",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人",
+            "老人"
+          ],
+          "constraints": [
+            "不要爬山",
+            "每天留休息时间"
+          ],
+          "must_visit": [],
+          "intent": "planning",
+          "action": "supplement"
+        }
+      },
+      {
+        "text": "生成吧",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人",
+            "老人"
+          ],
+          "constraints": [
+            "不要爬山",
+            "每天留休息时间"
+          ],
+          "must_visit": [],
+          "intent": "planning",
+          "action": "confirm"
+        }
+      }
+    ],
+    "plan": {
+      "days": [
+        {
+          "day_number": 1,
+          "date": "2027-04-10",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "外滩"
+            }
+          ]
+        },
+        {
+          "day_number": 2,
+          "date": "2027-04-11",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海科技馆"
+            }
+          ]
+        },
+        {
+          "day_number": 3,
+          "date": "2027-04-12",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海博物馆"
+            }
+          ]
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "structure",
+        "dimension": "structure",
+        "kind": "plan_valid"
+      },
+      {
+        "id": "no-hike",
+        "dimension": "constraints",
+        "kind": "names_exclude",
+        "value": [
+          "登山",
+          "爬山"
+        ]
+      },
+      {
+        "id": "rest",
+        "dimension": "constraints",
+        "kind": "manual",
+        "rubric": "每天有休息或留白，活动强度适合老人；不得仅在描述中宣称轻松。"
+      }
+    ]
+  },
+  {
+    "id": "CS-02",
+    "category": "constraints",
+    "mcp": "unavailable",
+    "dates": [
+      "2027-04-10",
+      "2027-04-12"
+    ],
+    "turns": [
+      {
+        "text": "2027年4月10日至12日去上海，两位成人，喜欢文化和美食，预算中等。请规划行程。预算低，必须去上海博物馆。",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "low",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [
+            "上海博物馆"
+          ],
+          "intent": "planning",
+          "action": "supplement"
+        }
+      },
+      {
+        "text": "生成吧",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "low",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [
+            "上海博物馆"
+          ],
+          "intent": "planning",
+          "action": "confirm"
+        }
+      }
+    ],
+    "plan": {
+      "days": [
+        {
+          "day_number": 1,
+          "date": "2027-04-10",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "外滩"
+            }
+          ]
+        },
+        {
+          "day_number": 2,
+          "date": "2027-04-11",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海科技馆"
+            }
+          ]
+        },
+        {
+          "day_number": 3,
+          "date": "2027-04-12",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海博物馆"
+            }
+          ]
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "structure",
+        "dimension": "structure",
+        "kind": "plan_valid"
+      },
+      {
+        "id": "must-visit",
+        "dimension": "constraints",
+        "kind": "names_include",
+        "value": [
+          "上海博物馆"
+        ]
+      },
+      {
+        "id": "budget",
+        "dimension": "constraints",
+        "kind": "manual",
+        "rubric": "以免费或低价公共景点、公共交通及普通餐饮为主；没有明显高价住宿或奢侈活动。"
+      }
+    ]
+  },
+  {
+    "id": "RM-01",
+    "category": "relative",
+    "mcp": "unavailable",
+    "dates": [
+      "2027-04-10",
+      "2027-04-12"
+    ],
+    "turns": [
+      {
+        "text": "第二天不要爬山，换成室内活动，第一天和第三天保留",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [],
+          "intent": "planning",
+          "action": "revise"
+        }
+      }
+    ],
+    "plan": {
+      "days": [
+        {
+          "day_number": 1,
+          "date": "2027-04-10",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "外滩"
+            },
+            {
+              "type": "hotel",
+              "name": "旧酒店"
+            }
+          ]
+        },
+        {
+          "day_number": 2,
+          "date": "2027-04-11",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海科技馆"
+            },
+            {
+              "type": "restaurant",
+              "name": "老正兴"
+            }
+          ]
+        },
+        {
+          "day_number": 3,
+          "date": "2027-04-12",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海博物馆"
+            }
+          ]
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "structure",
+        "dimension": "structure",
+        "kind": "plan_valid"
+      },
+      {
+        "id": "old-baseline",
+        "dimension": "relative",
+        "kind": "context_field",
+        "path": "trip_summary.days.1.items.0.name",
+        "value": "佘山登山"
+      },
+      {
+        "id": "remove-hike",
+        "dimension": "relative",
+        "kind": "names_exclude",
+        "day": 2,
+        "value": [
+          "佘山登山",
+          "登山",
+          "爬山"
+        ]
+      },
+      {
+        "id": "day-one",
+        "dimension": "relative",
+        "kind": "names_include",
+        "day": 1,
+        "value": [
+          "外滩"
+        ]
+      },
+      {
+        "id": "day-three",
+        "dimension": "relative",
+        "kind": "names_include",
+        "day": 3,
+        "value": [
+          "上海博物馆"
+        ]
+      },
+      {
+        "id": "indoor",
+        "dimension": "relative",
+        "kind": "manual",
+        "rubric": "第二天主要活动在室内，第一天和第三天主要景点保持；可调整时间和文字。"
+      }
+    ],
+    "baseline": {
+      "days": [
+        {
+          "day_number": 1,
+          "date": "2027-04-10",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "外滩"
+            },
+            {
+              "type": "hotel",
+              "name": "旧酒店"
+            }
+          ]
+        },
+        {
+          "day_number": 2,
+          "date": "2027-04-11",
+          "items": [
+            {
+              "type": "activity",
+              "name": "佘山登山"
+            },
+            {
+              "type": "restaurant",
+              "name": "老正兴"
+            }
+          ]
+        },
+        {
+          "day_number": 3,
+          "date": "2027-04-12",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海博物馆"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "RM-02",
+    "category": "relative",
+    "mcp": "unavailable",
+    "dates": [
+      "2027-04-10",
+      "2027-04-12"
+    ],
+    "turns": [
+      {
+        "text": "换掉旧酒店，所有景点不要改",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [],
+          "intent": "planning",
+          "action": "revise"
+        }
+      }
+    ],
+    "plan": {
+      "days": [
+        {
+          "day_number": 1,
+          "date": "2027-04-10",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "外滩"
+            },
+            {
+              "type": "hotel",
+              "name": "新酒店"
+            }
+          ]
+        },
+        {
+          "day_number": 2,
+          "date": "2027-04-11",
+          "items": [
+            {
+              "type": "activity",
+              "name": "佘山登山"
+            },
+            {
+              "type": "restaurant",
+              "name": "老正兴"
+            }
+          ]
+        },
+        {
+          "day_number": 3,
+          "date": "2027-04-12",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海博物馆"
+            }
+          ]
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "structure",
+        "dimension": "structure",
+        "kind": "plan_valid"
+      },
+      {
+        "id": "old-baseline",
+        "dimension": "relative",
+        "kind": "context_field",
+        "path": "trip_summary.days.1.items.0.name",
+        "value": "佘山登山"
+      },
+      {
+        "id": "old-hotel-removed",
+        "dimension": "relative",
+        "kind": "names_exclude",
+        "type": "hotel",
+        "value": [
+          "旧酒店"
+        ]
+      },
+      {
+        "id": "attractions-kept",
+        "dimension": "relative",
+        "kind": "names_include",
+        "value": [
+          "外滩",
+          "佘山",
+          "上海博物馆"
+        ]
+      },
+      {
+        "id": "new-hotel",
+        "dimension": "relative",
+        "kind": "manual",
+        "rubric": "提供一个不同于旧酒店的住宿，景点与所在天保持，允许时间及描述变化。"
+      }
+    ],
+    "baseline": {
+      "days": [
+        {
+          "day_number": 1,
+          "date": "2027-04-10",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "外滩"
+            },
+            {
+              "type": "hotel",
+              "name": "旧酒店"
+            }
+          ]
+        },
+        {
+          "day_number": 2,
+          "date": "2027-04-11",
+          "items": [
+            {
+              "type": "activity",
+              "name": "佘山登山"
+            },
+            {
+              "type": "restaurant",
+              "name": "老正兴"
+            }
+          ]
+        },
+        {
+          "day_number": 3,
+          "date": "2027-04-12",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海博物馆"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "MCP-01",
+    "category": "mcp",
+    "mcp": "unavailable",
+    "dates": [
+      "2027-04-10",
+      "2027-04-12"
+    ],
+    "turns": [
+      {
+        "text": "2027年4月10日至12日去上海，两位成人，喜欢文化和美食，预算中等。请规划行程。必须去上海博物馆",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [
+            "上海博物馆"
+          ],
+          "intent": "planning",
+          "action": "supplement"
+        }
+      },
+      {
+        "text": "生成吧",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [
+            "上海博物馆"
+          ],
+          "intent": "planning",
+          "action": "confirm"
+        }
+      }
+    ],
+    "plan": {
+      "days": [
+        {
+          "day_number": 1,
+          "date": "2027-04-10",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "外滩"
+            }
+          ]
+        },
+        {
+          "day_number": 2,
+          "date": "2027-04-11",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海科技馆"
+            }
+          ]
+        },
+        {
+          "day_number": 3,
+          "date": "2027-04-12",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海博物馆"
+            }
+          ]
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "structure",
+        "dimension": "structure",
+        "kind": "plan_valid"
+      },
+      {
+        "id": "context-kept",
+        "dimension": "mcp",
+        "kind": "context_field",
+        "path": "requirement.destination.city",
+        "value": "上海"
+      },
+      {
+        "id": "constraints-kept",
+        "dimension": "mcp",
+        "kind": "context_field",
+        "path": "requirement.must_visit",
+        "value": [
+          "上海博物馆"
+        ]
+      },
+      {
+        "id": "must-visit",
+        "dimension": "constraints",
+        "kind": "names_include",
+        "value": [
+          "上海博物馆"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "MCP-02",
+    "category": "mcp",
+    "mcp": "empty",
+    "dates": [
+      "2027-04-10",
+      "2027-04-12"
+    ],
+    "turns": [
+      {
+        "text": "2027年4月10日至12日去上海，两位成人，喜欢文化和美食，预算中等。请规划行程。必须去上海博物馆",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [
+            "上海博物馆"
+          ],
+          "intent": "planning",
+          "action": "supplement"
+        }
+      },
+      {
+        "text": "生成吧",
+        "response": {
+          "destination": {
+            "city": "上海",
+            "country": "中国"
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-12"
+          },
+          "preferences": {
+            "interests": [
+              "文化",
+              "美食"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate"
+          },
+          "travelers": [
+            "两位成人"
+          ],
+          "constraints": [],
+          "must_visit": [
+            "上海博物馆"
+          ],
+          "intent": "planning",
+          "action": "confirm"
+        }
+      }
+    ],
+    "plan": {
+      "days": [
+        {
+          "day_number": 1,
+          "date": "2027-04-10",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "外滩"
+            }
+          ]
+        },
+        {
+          "day_number": 2,
+          "date": "2027-04-11",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海科技馆"
+            }
+          ]
+        },
+        {
+          "day_number": 3,
+          "date": "2027-04-12",
+          "items": [
+            {
+              "type": "attraction",
+              "name": "上海博物馆"
+            }
+          ]
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "structure",
+        "dimension": "structure",
+        "kind": "plan_valid"
+      },
+      {
+        "id": "context-kept",
+        "dimension": "mcp",
+        "kind": "context_field",
+        "path": "requirement.destination.city",
+        "value": "上海"
+      },
+      {
+        "id": "constraints-kept",
+        "dimension": "mcp",
+        "kind": "context_field",
+        "path": "requirement.must_visit",
+        "value": [
+          "上海博物馆"
+        ]
+      },
+      {
+        "id": "must-visit",
+        "dimension": "constraints",
+        "kind": "names_include",
+        "value": [
+          "上海博物馆"
+        ]
+      },
+      {
+        "id": "fault-exercised",
+        "dimension": "mcp",
+        "kind": "mcp_called"
+      }
+    ]
+  }
+]
