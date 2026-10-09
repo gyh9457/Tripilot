@@ -1,0 +1,26 @@
+[
+  {
+    "case_id": "CS-01",
+    "check_id": "rest",
+    "status": "pass",
+    "reason": "用户人工审核确认：老人行程的休息安排与活动节奏符合要求。"
+  },
+  {
+    "case_id": "CS-02",
+    "check_id": "budget",
+    "status": "pass",
+    "reason": "用户人工审核确认：行程安排符合低预算要求。"
+  },
+  {
+    "case_id": "RM-01",
+    "check_id": "indoor",
+    "status": "pass",
+    "reason": "用户人工审核确认：第二天的室内安排及其他天主要景点的保留符合要求。"
+  },
+  {
+    "case_id": "RM-02",
+    "check_id": "new-hotel",
+    "status": "pass",
+    "reason": "用户人工审核确认：酒店替换及原景点与所在天的保留符合要求。"
+  }
+]
