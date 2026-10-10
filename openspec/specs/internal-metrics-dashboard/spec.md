@@ -1,7 +1,7 @@
 # internal-metrics-dashboard Specification
 
 ## Purpose
-TBD - created by archiving change metrics-cost-dashboard-v1. Update Purpose after archive.
+为内部开发者提供独立于 trace 采样的 API、规划、LLM 与 MCP 聚合指标，以及注明估算口径和缺失情况的 LLM 成本看板。使用 OpenTelemetry Metrics、Prometheus 与 Grafana，保留 Jaeger，不提供用户扣费或账单能力。
 
 ## Requirements
 
