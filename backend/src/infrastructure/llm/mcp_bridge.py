@@ -30,6 +30,7 @@ from opentelemetry.trace import Status, StatusCode
 
 from src.infrastructure.config import settings
 from src.infrastructure.observability.generation import record_mcp_call, record_retry
+from src.infrastructure.observability.metrics import record_mcp_result, record_mcp_retry
 
 logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
@@ -213,27 +214,43 @@ class McpSession:
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> str:
         """在已建立的连接上执行工具；限流时退避重试，其他失败/超时返回空串（模型兜底）。"""
+        started = time.perf_counter()
         record_mcp_call()
         with tracer.start_as_current_span(
             "mcp.call_tool",
             attributes={"tripilot.mcp.tool.name": name},
             record_exception=False,
         ) as span:
-            return await self._call_tool(span, name, arguments)
+            try:
+                return await self._call_tool(span, name, arguments)
+            except asyncio.CancelledError:
+                record_mcp_result("failure", "worker_cancelled", time.perf_counter() - started)
+                raise
 
     async def _call_tool(self, span, name: str, arguments: dict[str, Any]) -> str:
+        started = time.perf_counter()
+
+        def finish(text: str, error_type: str = "none") -> str:
+            record_mcp_result(
+                "success" if error_type == "none" else "failure",
+                error_type, time.perf_counter() - started,
+            )
+            return text
+
         missing = self._missing_required(name, arguments)
         if missing:
             logger.warning(
                 "高德 MCP 跳过调用(%s)：缺必填参数 %s，模型应补齐后重试",
                 name, missing,
             )
-            return ""
+            return finish("", "validation")
         # 出站前先取令牌，把速率压在免费限额内（3 次/秒），避免瞬时多发触发限流。
         # 每次重试前也重新取令牌：否则重试调用不受令牌桶约束，可能在退避间隙
         # 立即又打给高德形成补刀，反而加重限流。
         for attempt in range(_RATE_LIMIT_MAX_RETRIES + 1):
             await _RATE_LIMITER.acquire()
+            if attempt > 0:
+                record_mcp_retry()
             try:
                 result = await asyncio.wait_for(
                     self._session.call_tool(name, arguments),
@@ -250,7 +267,7 @@ class McpSession:
                     _CALL_TIMEOUT_SECONDS,
                     name,
                 )
-                return ""
+                return finish("", "mcp_timeout")
             except _AmapRateLimitError:
                 record_retry()
                 span.add_event(
@@ -270,14 +287,14 @@ class McpSession:
                 span.set_attribute("error.type", "mcp_transport")
                 span.set_status(Status(StatusCode.ERROR))
                 logger.warning("高德 MCP 工具调用失败，模型兜底: %s", name)
-                return ""
+                return finish("", "mcp_transport")
             if text.strip():
                 logger.info("高德 MCP 工具调用成功: %s", name)
-            return text
+            return finish(text, "none" if text.strip() else "mcp_empty_result")
         span.set_attribute("error.type", "mcp_rate_limited")
         span.set_status(Status(StatusCode.ERROR))
         logger.warning("高德 MCP 限流重试耗尽，模型兜底: %s", name)
-        return ""
+        return finish("", "mcp_rate_limited")
 
 
 class AmapMcpBridge:

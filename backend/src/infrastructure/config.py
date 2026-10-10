@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     otel_environment: str = "development"
     otel_sample_ratio: float = 1.0
 
+    # Metrics 单独启用，与 trace 开关和采样率独立。
+    otel_metrics_enabled: bool = False
+    otel_exporter_otlp_metrics_endpoint: str = "http://localhost:9090/api/v1/otlp/v1/metrics"
+    otel_metric_export_interval: PositiveInt = 15000
+
     # 前端基址：用于拼接密码重置链接。本地前端经 mkcert 自签 https，默认须 https 否则链接不可达；
     # 生产由 env 覆盖。
     frontend_url: str = "https://localhost:3000"
