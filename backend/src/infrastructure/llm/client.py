@@ -1,17 +1,22 @@
+import asyncio
+from math import isfinite
 from typing import cast
 
-from litellm import ModelResponse, acompletion, completion_cost
+from litellm import ModelResponse, acompletion, completion_cost, get_model_info
 from litellm.exceptions import RateLimitError, Timeout
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
 from src.infrastructure.config import settings
 from src.infrastructure.observability.generation import record_llm_usage
+from src.infrastructure.observability.metrics import record_llm_call, record_llm_response
 
 tracer = trace.get_tracer(__name__)
 
 
-def _llm_error_type(exc: Exception) -> str:
+def _llm_error_type(exc: BaseException) -> str:
+    if isinstance(exc, asyncio.CancelledError):
+        return "worker_cancelled"
     if isinstance(exc, Timeout):
         return "llm_timeout"
     if isinstance(exc, RateLimitError):
@@ -24,8 +29,34 @@ def _usage_value(usage, *names: str) -> int | None:
         return None
     for name in names:
         value = getattr(usage, name, None)
-        if type(value) is int:
+        if type(value) is int and value >= 0:
             return value
+    return None
+
+
+def _cost_unknown_reason(
+    response: ModelResponse, request_model: str, input_tokens: int | None,
+    output_tokens: int | None, cost: float | None,
+) -> str | None:
+    if input_tokens is None or output_tokens is None:
+        return "usage_missing"
+    model = getattr(response, "model", None) or request_model
+    try:
+        info = get_model_info(model=model)
+        prices: list[float] = []
+        for key in ("input_cost_per_token", "output_cost_per_token"):
+            price = info.get(key)
+            if not isinstance(price, (int, float)) or isinstance(price, bool):
+                return "price_unknown"
+            if not isfinite(price) or price < 0:
+                return "price_unknown"
+            prices.append(price)
+    except Exception:  # noqa: BLE001 - LiteLLM can raise provider-specific pricing errors.
+        return "price_unknown"
+    if cost is None or not isfinite(cost) or cost < 0:
+        return "calculation_failed"
+    if cost == 0 and any(tokens > 0 and price > 0 for tokens, price in zip((input_tokens, output_tokens), prices, strict=True)):
+        return "calculation_failed"
     return None
 
 
@@ -41,7 +72,7 @@ def _observe_response(span, response: ModelResponse, request_model: str) -> None
         span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
     if output_tokens is not None:
         span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-    finish_reason = getattr(response.choices[0], "finish_reason", None)
+    finish_reason = getattr(response.choices[0], "finish_reason", None) if response.choices else None
     if finish_reason:
         span.set_attribute("gen_ai.response.finish_reasons", [str(finish_reason)])
     try:
@@ -51,6 +82,9 @@ def _observe_response(span, response: ModelResponse, request_model: str) -> None
     if cost is not None:
         span.set_attribute("tripilot.gen_ai.cost.usd", cost)
     record_llm_usage(input_tokens, output_tokens, cost)
+    record_llm_call(request_model, "success")
+    unknown_reason = _cost_unknown_reason(response, request_model, input_tokens, output_tokens, cost)
+    record_llm_response(request_model, input_tokens, output_tokens, cost, unknown_reason)
 
 
 def _resolve_model(model: str | None) -> str:
@@ -91,7 +125,8 @@ async def llm_complete(
                     timeout=120,
                 ),
             )
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
+            record_llm_call(resolved_model, "failure", _llm_error_type(exc))
             span.set_attribute("error.type", _llm_error_type(exc))
             span.set_status(Status(StatusCode.ERROR))
             raise
@@ -132,7 +167,8 @@ async def llm_chat(
                     timeout=120,
                 ),
             )
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
+            record_llm_call(resolved_model, "failure", _llm_error_type(exc))
             span.set_attribute("error.type", _llm_error_type(exc))
             span.set_status(Status(StatusCode.ERROR))
             raise

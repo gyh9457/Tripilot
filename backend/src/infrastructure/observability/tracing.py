@@ -11,6 +11,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 
 from src.infrastructure.config import settings
+from src.infrastructure.observability.metrics import configure_metrics
 
 TRIP_ID = "trip.id"
 
@@ -19,6 +20,7 @@ _configured_services: set[str] = set()
 
 def configure_observability(service_name: str) -> TracerProvider | None:
     """Configure process tracing once; export failures never enter request flow."""
+    configure_metrics(service_name)
     if not settings.otel_enabled or service_name in _configured_services:
         return None
 

@@ -670,3 +670,85 @@ async def test_create_trip_upsert_clears_old_failure_message():
         user_id, make_dest(), make_range(), make_prefs(), conversation_id=conv_id
     )
     assert all(m.type != MessageType.GENERATION_FAILED for m in conv_repo.messages)
+
+
+def _metric_points(reader, name):
+    data = reader.get_metrics_data()
+    return [point for resource in data.resource_metrics for scope in resource.scope_metrics
+            for metric in scope.metrics if metric.name == name for point in metric.data.data_points] if data else []
+
+
+@pytest.mark.parametrize("outcome,error_type", [("success", "none"), ("failure", "internal"),
+                                                 ("cancel", "worker_cancelled"), ("save", "database")])
+async def test_planning_metrics_records_one_started_terminal_and_duration(metric_reader, outcome, error_type):
+    class Repository(FakeTripRepository):
+        async def save(self, value):
+            if outcome == "save" and value.status == TripStatus.GENERATED:
+                raise RuntimeError("database unavailable")
+            return await super().save(value)
+
+    repo = Repository()
+    user_id = uuid4()
+    trip = Trip(user_id=user_id, destination=make_dest(), date_range=make_range(), preferences=make_prefs())
+    await repo.save(trip)
+    uc = make_uc(repo, FakePlanner(fail=outcome == "failure", cancel=outcome == "cancel"))
+    await uc.complete_generation(trip.id, user_id)
+    assert sum(p.value for p in _metric_points(metric_reader, "tripilot.planning.started")) == 1
+    points = _metric_points(metric_reader, "tripilot.planning.completed")
+    assert [(dict(p.attributes), p.value) for p in points] == [
+        ({"result": "success" if outcome == "success" else "failure", "error_type": error_type}, 1)]
+    assert sum(p.count for p in _metric_points(metric_reader, "tripilot.planning.duration")) == 1
+
+
+async def test_planning_metrics_skips_missing_and_completed_trips(metric_reader):
+    repo = FakeTripRepository()
+    trip = Trip(user_id=uuid4(), destination=make_dest(), date_range=make_range(), preferences=make_prefs(), status=TripStatus.GENERATED)
+    await repo.save(trip)
+    uc = make_uc(repo, FakePlanner())
+    await uc.complete_generation(uuid4(), trip.user_id)
+    await uc.complete_generation(trip.id, trip.user_id)
+    assert _metric_points(metric_reader, "tripilot.planning.started") == []
+    assert _metric_points(metric_reader, "tripilot.planning.completed") == []
+
+
+async def test_planning_metrics_superseded_after_start(metric_reader, monkeypatch):
+    repo = FakeTripRepository()
+    trip = Trip(user_id=uuid4(), destination=make_dest(), date_range=make_range(), preferences=make_prefs())
+    await repo.save(trip)
+    uc = make_uc(repo, FakePlanner())
+    states = iter([True, False])
+    async def current(*args):
+        return next(states)
+    monkeypatch.setattr(uc, "_run_is_current", current)
+    await uc.complete_generation(trip.id, trip.user_id)
+    points = _metric_points(metric_reader, "tripilot.planning.completed")
+    assert [(dict(p.attributes), p.value) for p in points] == [({"result": "superseded", "error_type": "none"}, 1)]
+    assert sum(p.count for p in _metric_points(metric_reader, "tripilot.planning.duration")) == 1
+
+
+async def test_planning_metrics_success_is_persisted_even_when_publish_fails(metric_reader):
+    class Events(FakeStatusPublisher):
+        async def publish(self, *args, **kwargs):
+            raise RuntimeError("publisher unavailable")
+
+    repo = FakeTripRepository()
+    trip = Trip(user_id=uuid4(), destination=make_dest(), date_range=make_range(), preferences=make_prefs())
+    await repo.save(trip)
+    uc = make_uc(repo, FakePlanner(), events=Events())
+    with pytest.raises(RuntimeError, match="publisher unavailable"):
+        await uc.complete_generation(trip.id, trip.user_id)
+    points = _metric_points(metric_reader, "tripilot.planning.completed")
+    assert [(dict(p.attributes), p.value) for p in points] == [({"result": "success", "error_type": "none"}, 1)]
+
+
+async def test_planning_metrics_skip_stale_before_start(metric_reader, monkeypatch):
+    repo = FakeTripRepository()
+    trip = Trip(user_id=uuid4(), destination=make_dest(), date_range=make_range(), preferences=make_prefs())
+    await repo.save(trip)
+    uc = make_uc(repo, FakePlanner())
+    async def current(*args):
+        return False
+    monkeypatch.setattr(uc, "_run_is_current", current)
+    await uc.complete_generation(trip.id, trip.user_id)
+    assert _metric_points(metric_reader, "tripilot.planning.started") == []
+    assert _metric_points(metric_reader, "tripilot.planning.completed") == []

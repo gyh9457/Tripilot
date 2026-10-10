@@ -251,3 +251,53 @@ async def test_call_tool_retries_on_rate_limit(monkeypatch: pytest.MonkeyPatch) 
 
     assert result == ""
     assert session._call_count == mcp_bridge._RATE_LIMIT_MAX_RETRIES + 1
+
+
+def _metric_points(reader, name):
+    data = reader.get_metrics_data()
+    return [point for resource in data.resource_metrics for scope in resource.scope_metrics
+            for metric in scope.metrics if metric.name == name for point in metric.data.data_points] if data else []
+
+
+@pytest.mark.parametrize("outcome,error_type", [("success", "none"), ("empty", "mcp_empty_result"),
+                                                 ("transport", "mcp_transport"), ("timeout", "mcp_timeout"),
+                                                 ("validation", "validation"), ("rate", "mcp_rate_limited")])
+async def test_mcp_metrics_record_one_logical_result(metric_reader, monkeypatch, outcome, error_type):
+    monkeypatch.setattr(mcp_bridge, "_CALL_TIMEOUT_SECONDS", 0.001)
+    monkeypatch.setattr(mcp_bridge, "_RATE_LIMIT_BACKOFF_BASE", 0)
+    session = _FakeSession(call_result=_FakeCallResult(
+        "EXCEEDED_THE_LIMIT" if outcome == "rate" else "" if outcome == "empty" else "ok",
+        is_error=outcome == "rate"), call_raises=outcome == "transport",
+        call_should_sleep=0.1 if outcome == "timeout" else 0)
+    cache = mcp_bridge._SchemaCache()
+    if outcome == "validation":
+        cache.value = [{"function": {"name": "tool", "parameters": {"required": ["q"]}}}]
+    await mcp_bridge.McpSession(session, cache).call_tool("tool", {})
+    points = _metric_points(metric_reader, "tripilot.mcp.calls")
+    assert [(dict(p.attributes), p.value) for p in points] == [
+        ({"result": "success" if outcome == "success" else "failure", "error_type": error_type}, 1)]
+    assert sum(p.count for p in _metric_points(metric_reader, "tripilot.mcp.duration")) == 1
+    assert sum(p.value for p in _metric_points(metric_reader, "tripilot.mcp.retries")) == (3 if outcome == "rate" else 0)
+
+
+async def test_mcp_metrics_rate_retry_success_is_one_call(metric_reader, monkeypatch):
+    monkeypatch.setattr(mcp_bridge, "_RATE_LIMIT_BACKOFF_BASE", 0)
+    class Session:
+        calls = 0
+        async def call_tool(self, name, arguments):
+            self.calls += 1
+            return _FakeCallResult("EXCEEDED_THE_LIMIT", is_error=True) if self.calls == 1 else _FakeCallResult("ok")
+    assert await mcp_bridge.McpSession(Session(), mcp_bridge._SchemaCache()).call_tool("tool", {}) == "ok"
+    assert sum(p.value for p in _metric_points(metric_reader, "tripilot.mcp.calls")) == 1
+    assert sum(p.value for p in _metric_points(metric_reader, "tripilot.mcp.retries")) == 1
+
+
+async def test_mcp_metrics_cancellation_records_failure_and_preserves_cancel(metric_reader):
+    class Session:
+        async def call_tool(self, name, arguments):
+            raise asyncio.CancelledError()
+    with pytest.raises(asyncio.CancelledError):
+        await mcp_bridge.McpSession(Session(), mcp_bridge._SchemaCache()).call_tool("tool", {})
+    points = _metric_points(metric_reader, "tripilot.mcp.calls")
+    assert [(dict(p.attributes), p.value) for p in points] == [({"result": "failure", "error_type": "worker_cancelled"}, 1)]
+    assert sum(p.count for p in _metric_points(metric_reader, "tripilot.mcp.duration")) == 1

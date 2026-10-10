@@ -28,6 +28,7 @@ from src.infrastructure.observability.generation import (
     generation_telemetry,
     set_generation_attributes,
 )
+from src.infrastructure.observability.metrics import planning_metrics
 from src.infrastructure.observability.tracing import TRIP_ID
 
 tracer = trace.get_tracer(__name__)
@@ -121,7 +122,7 @@ class TripUseCases:
             "trip.generation",
             attributes={TRIP_ID: str(trip_id)},
             record_exception=False,
-        ) as span, generation_telemetry() as stats:
+        ) as span, generation_telemetry() as stats, planning_metrics() as metrics:
             trip = await self.trips.get_by_id(trip_id, user_id)
             if trip is None or trip.status != TripStatus.PLANNING:
                 span.set_attribute("tripilot.generation.skipped", True)
@@ -152,6 +153,7 @@ class TripUseCases:
                     "redaction_count": context.redaction_count,
                 }.items():
                     span.set_attribute(f"tripilot.context.{name}", value)
+            metrics.start()
             try:
                 await report(GenerationStage.STARTED)
                 if run_id is None or self.progress is None:
@@ -159,12 +161,15 @@ class TripUseCases:
                 else:
                     trip = await self.planner.generate(trip, context, progress=report)
                 if not await self._run_is_current(trip_id, run_id):
+                    metrics.finish("superseded")
                     return
                 trip.status = TripStatus.GENERATED
             except (Exception, asyncio.CancelledError) as exc:
                 if not await self._run_is_current(trip_id, run_id):
+                    metrics.finish("superseded")
                     return
                 error_type = classify_error(exc)
+                metrics.finish("failure", error_type)
                 span.set_attribute("error.type", error_type)
                 span.set_status(Status(StatusCode.ERROR))
                 await self._write_failure_message(
@@ -185,6 +190,7 @@ class TripUseCases:
                     await report(GenerationStage.SAVING)
                     await self.trips.save(trip)
                 except Exception as exc:
+                    metrics.finish("failure", "database")
                     persist_span.set_attribute("error.type", "database")
                     persist_span.set_status(Status(StatusCode.ERROR))
                     trip.status = TripStatus.PLANNING
@@ -198,6 +204,7 @@ class TripUseCases:
                         await report(GenerationStage.FAILED)
                     set_generation_attributes(span, stats)
                     return
+            metrics.finish("success")
             try:
                 await self._publish(trip.id, trip.status, run_id=run_id)
             finally:

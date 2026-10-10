@@ -1,17 +1,27 @@
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
+from src.infrastructure.observability.metrics import get_metrics_provider, shutdown_metrics
 from src.infrastructure.observability.tracing import configure_observability, current_trace_id
 from src.presentation.error_handlers import register_exception_handlers
 from src.presentation.routes import auth, conversations, health, trips
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        yield
+    finally:
+        shutdown_metrics()
+
+
 def create_app() -> FastAPI:
     configure_observability("tripilot-api")
-    app = FastAPI(title="Tripilot API", version="0.1.0")
+    app = FastAPI(title="Tripilot API", version="0.1.0", lifespan=lifespan)
 
     # CORS 配置
     origins = os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
@@ -39,6 +49,7 @@ def create_app() -> FastAPI:
 
     FastAPIInstrumentor.instrument_app(
         app,
+        meter_provider=get_metrics_provider(),
         http_capture_headers_server_request=[],
         http_capture_headers_server_response=[],
     )
