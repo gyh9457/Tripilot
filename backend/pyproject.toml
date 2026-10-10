@@ -48,6 +48,7 @@ line-length = 100
 # 关闭 basedpyright 默认的 strict(all)模式，回到与官方 pyright 一致的 basic 模式，
 # 避免未做严格类型注解的仓库被海量 reportUnknown*/严格性警告淹没。
 typeCheckingMode = "basic"
+pythonVersion = "3.14"
 # `from src.xxx` 是合法的绝对导入（运行时 backend/ 在 sys.path 上，uvicorn src.presentation.main:app 可正常解析）。
 # 把 backend/ 本身加入分析路径（extraPaths，注意不是 python.analysis.extraPaths），
 # 让 `src` 被正确识别为顶层包，从而消除 reportImplicitRelativeImport 误报；

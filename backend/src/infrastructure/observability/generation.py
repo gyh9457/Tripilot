@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -23,7 +23,7 @@ _current: ContextVar[GenerationTelemetry | None] = ContextVar(
 
 
 @contextmanager
-def generation_telemetry() -> Iterator[GenerationTelemetry]:
+def generation_telemetry() -> Generator[GenerationTelemetry]:
     stats = GenerationTelemetry()
     token = _current.set(stats)
     try:
