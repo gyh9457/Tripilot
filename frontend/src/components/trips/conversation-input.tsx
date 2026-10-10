@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AssistantRuntimeProvider,
@@ -41,6 +41,8 @@ const DESTINATION_SUGGESTIONS = [
   { text: '大阪', prompt: '去大阪玩 3 天' },
   { text: '北海道', prompt: '去北海道玩 6 天' },
 ];
+
+const StableThread = memo(Thread);
 
 const COMPOSER_PLACEHOLDER: Record<FlowState, string> = {
   empty: '说说你想去哪，比如「东京 5 天」',
@@ -409,6 +411,11 @@ function ConversationThread({
     }
   }, []);
 
+  const AssistantMessageComponent = useCallback(
+    () => <FailureAwareAssistantMessage onRetry={retry} hideHistoricalFailure={hideHistoricalFailure} />,
+    [retry, hideHistoricalFailure],
+  );
+
   const runtime = useLocalRuntime(adapter, { initialMessages });
 
   const title = deriveConversationTitle(trip, firstUserMessageText(initialMessages));
@@ -445,6 +452,13 @@ function ConversationThread({
       <GenerationFailureBubble message={liveFailure} onRetry={retry} />
     </div>
   ) : null;
+  const threadComponents = useMemo(() => ({
+    Welcome: ConversationWelcome,
+    AssistantMessage: AssistantMessageComponent,
+    composerPlaceholder: COMPOSER_PLACEHOLDER[flowState],
+    composerDisabled: flowState === 'generating',
+    afterMessages: planSection ?? failureSection,
+  }), [AssistantMessageComponent, flowState, planSection, failureSection]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -460,15 +474,7 @@ function ConversationThread({
         {/* 会话区可滚动，composer 由 Thread 固定在 Viewport 下方常驻（D9） */}
         <div className="relative min-h-0 flex-1">
           <div className="h-full">
-            <Thread
-              components={{
-                Welcome: ConversationWelcome,
-                AssistantMessage: () => <FailureAwareAssistantMessage onRetry={retry} hideHistoricalFailure={hideHistoricalFailure} />,
-                composerPlaceholder: COMPOSER_PLACEHOLDER[flowState],
-                composerDisabled: flowState === 'generating',
-                afterMessages: planSection ?? failureSection,
-              }}
-            />
+            <StableThread components={threadComponents} />
           </div>
         </div>
 
