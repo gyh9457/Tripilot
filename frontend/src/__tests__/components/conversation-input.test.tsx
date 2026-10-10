@@ -6,6 +6,18 @@ import { subscribeConversationsChanged } from '@/lib/conversations-store';
 
 const push = vi.fn();
 const replace = vi.fn();
+const renderThread = vi.hoisted(() => vi.fn());
+
+vi.mock('@/components/assistant-ui/elements/thread.aui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/assistant-ui/elements/thread.aui')>();
+  return {
+    ...actual,
+    Thread: (props: React.ComponentProps<typeof actual.Thread>) => {
+      renderThread();
+      return <actual.Thread {...props} />;
+    },
+  };
+});
 
 const mockApi = vi.hoisted(() => ({
   parse: vi.fn(),
@@ -95,6 +107,7 @@ describe('ConversationInput', () => {
     mockApi.getConv.mockReset();
     mockApi.getTrip.mockReset();
     mockApi.streamTripStatus.mockReset();
+    renderThread.mockReset();
     mockApi.createConv.mockResolvedValue({
       id: 'c-1',
       user_id: 'u-1',
@@ -202,6 +215,49 @@ describe('ConversationInput', () => {
     );
     // 立刻呈现生成进度（D5：不再有"行程已生成 + 查看完整行程按钮"卡片）
     expect(await screen.findByText(/正在为你规划/)).toBeInTheDocument();
+  });
+
+  it('进度更新时保留已有助手消息节点', async () => {
+    let onProgress: ((event: { trip_id: string; run_id: string; stage: string; seq: number; occurred_at: string }) => void) | undefined;
+    mockApi.getConv.mockResolvedValue({
+      id: 'c-existing', user_id: 'u-1', created_at: '', updated_at: '', trip_id: 'trip-xyz',
+      messages: [
+        { id: 'u-1', role: 'user', content: '去上海玩三天', type: null, created_at: '' },
+        { id: 'a-1', role: 'assistant', content: '正在为你规划', type: null, created_at: '' },
+      ],
+    });
+    mockApi.getTrip.mockResolvedValue({
+      id: 'trip-xyz', status: 'PLANNING', conversation_id: 'c-existing', deleted_at: null,
+      destination: complete.destination, date_range: complete.date_range,
+      preferences: complete.preferences, days: [],
+    });
+    mockApi.streamTripStatus.mockImplementation(
+      (_tripId: string, _onStatus: unknown, _signal: unknown, callback: typeof onProgress) => {
+        onProgress = callback;
+        return new Promise<void>(() => {});
+      },
+    );
+
+    const { container } = render(<ConversationInput conversationId="c-existing" />);
+    await waitFor(() => expect(onProgress).toBeDefined());
+    const message = container.querySelector('[data-role="assistant"]');
+    expect(message).not.toBeNull();
+    const rendersBeforeProgress = renderThread.mock.calls.length;
+
+    for (const [seq, stage, label] of [
+      [1, 'gathering_information', '正在查询地图信息'],
+      [2, 'generating', '正在生成行程'],
+    ] as const) {
+      act(() => {
+        onProgress!({
+          trip_id: 'trip-xyz', run_id: 'run-1', stage, seq,
+          occurred_at: new Date().toISOString(),
+        });
+      });
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(container.querySelector('[data-role="assistant"]')).toBe(message);
+      expect(renderThread).toHaveBeenCalledTimes(rendersBeforeProgress);
+    }
   });
 
   it('进度失败帧使当前会话退出等待并显示可重试的失败消息', async () => {
