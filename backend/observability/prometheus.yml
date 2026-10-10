@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 15s
+storage:
+  tsdb:
+    out_of_order_time_window: 5m
+otlp:
+  # OTel service resource is also available for inspecting ingested series.
+  promote_resource_attributes:
+    - service.name
