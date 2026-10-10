@@ -77,7 +77,7 @@ make dev
 ### 分别启动（需要时）
 
 ```bash
-make dev          # 全部启动（含 Jaeger 可观测性）
+make dev          # 全部启动（含 Jaeger、Prometheus、Grafana）
 make dev-db       # 仅 PostgreSQL
 make dev-backend  # 仅后端 API（https://localhost:8000）
 make dev-frontend # 仅前端（https://localhost:3000）
@@ -245,25 +245,34 @@ presentation  →  application  →  domain  ←  infrastructure
 2. **Cookie secure 标志**：当前可通过 `COOKIE_SECURE` 环境变量控制（默认 `true`，HTTPS）。切换到 HTTP 开发时将 `COOKIE_SECURE` 设为 `false`。
 3. **CSRF**：Cookie 认证存在 CSRF 风险，`samesite="lax"` 已缓解大部分场景，后续可考虑添加 CSRF Token。
 
-## 本地链路追踪
+## 本地可观测性：链路、指标与 LLM 估算成本
 
-第一阶段可观测性通过 OpenTelemetry OTLP/HTTP 导出 trace。本地查看器 Jaeger 使用
-内存存储，仅用于开发与验收，容器重启后数据会丢失。`make dev` 默认启动 Jaeger
-并为 API 与 Worker 启用 trace 导出。
+API 与 Worker 使用独立的 OpenTelemetry trace 与 metrics provider。`make dev` 默认启用两者；单独启动 API/Worker 时从 `backend/.env` 读取开关。trace 发往 Jaeger，metrics 通过 Prometheus 原生 OTLP/HTTP receiver 接收，不需要额外 Collector。降低 `OTEL_SAMPLE_RATIO` 不会降低指标计数。
 
 ```bash
-make dev-observability # 只启动 Jaeger
+make dev-observability # 启动 Jaeger、Prometheus、Grafana
 ```
 
-`backend/.env.example` 默认启用导出：
+已有 `.env` 需要补充示例中的 metrics 配置：
 
 ```env
 OTEL_ENABLED=true
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces
+OTEL_METRICS_ENABLED=true
+OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=http://localhost:9090/api/v1/otlp/v1/metrics
+OTEL_METRIC_EXPORT_INTERVAL=15000
 ```
 
-启动 API 与 Worker 后访问 <http://localhost:16686>。可以直接输入响应头
-`X-Trace-Id` 打开 trace，或在 Search 页使用 span tag `trip.id=<trip_id>` 查询。
-会话轮次与生成 span 还提供 `tripilot.context.history_used`、`message_count`、
-`trip_included`、`truncated`、`character_count` 和 `redaction_count` 等布尔/数值属性；
-不会记录 Prompt、消息正文、行程全文或认证信息。
+本地入口：
+
+- [Jaeger](http://localhost:16686)：使用响应头 `X-Trace-Id` 打开 trace，或在 Search 页按 `trip.id=<trip_id>` 查询。
+- [Prometheus](http://localhost:9090)：查询 OTLP 接收到的指标，宿主机仅绑定 `127.0.0.1:9090`。
+- [Grafana 指标看板](http://localhost:3001/d/tripilot-internal-metrics)：宿主机仅绑定 `127.0.0.1:3001`，首次使用默认 `admin` / `admin` 登录并更改密码。Prometheus datasource 和看板自动加载。
+
+看板按 API/Worker 服务汇总 API 请求率、5xx 占比、4xx 数量和耗时，规划开始/终态与耗时，LLM 调用尝试、输入/输出 Token、模型估算美元成本、未知成本与缺失用量，以及 MCP 逻辑调用、失败、重试与耗时。数量和成本使用所选时间范围的 counter 增量，速率与分位数使用同一滚动窗口；新序列需要至少两次导出才能计算增量或速率。首次导出前已累计的调用和成本作为初始基线，通常不会计入 `increase`，因此新进程/新标签序列的区间总量可能低估。另有当前进程累计估算成本面板，包含首次导出前的已记录成本，进程重启后重置、退出进程不再显示，不代表所选时间范围的历史总额。无数据或没有可计算分母时显示无数据，不将缺失解释为零。服务资源 `service.name` 在 Prometheus 中映射为 `service_name`；查询汇总掉进程 instance。
+
+LLM 估算成本只包含响应返回后、用量和模型价格均可确认的调用，即使随后规划失败也保留。未知价格、计算失败或缺关键用量的调用不累加金额，需结合未知成本与缺失用量面板解读。输入/输出用量分别统计可确认的一侧。成本依据锁定 LiteLLM 版本的模型价目与响应 usage，可能与最终供应商账单不同，不包括 MCP、基础设施或无法确认的调用费用。部署前应在本地用实际配置模型查询 LiteLLM `get_model_info(model=...)`，核对输入/输出 Token 单价与供应商价格，并用假响应验证 `completion_cost`；零计算结果不能单独证明模型免费，缺少价格元数据应视为未知。
+
+Prometheus 的 `prometheus_data` 与 Grafana 的 `grafana_data` 命名卷保存历史指标和 Grafana 状态，普通停止/重启保留数据；`docker compose down -v` 会删除这些卷及数据库卷。Prometheus 默认保留 15 天。Jaeger 仍使用内存存储，重启后 trace 丢失。指标按周期导出（示例为 15 秒），进程异常退出可能丢失尚未导出的数据，因此看板不能用作计费账本。
+
+模型标签取规范化后的配置 `LLM_MODEL`，其他请求模型统一归为 `other`，不直接采用任意响应模型名。指标只使用服务、模型、结果、错误分类等有界技术维度，不包含用户/行程/run/trace 标识或 Prompt、工具参数和响应内容。会话轮次与生成 span 仍提供 `tripilot.context.history_used`、`message_count`、`trip_included`、`truncated`、`character_count` 和 `redaction_count` 等布尔/数值属性，不记录 Prompt、消息正文、行程全文或认证信息。

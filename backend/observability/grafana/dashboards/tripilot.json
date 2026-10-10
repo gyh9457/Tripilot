@@ -1,0 +1,684 @@
+{
+  "uid": "tripilot-internal-metrics",
+  "title": "Tripilot 内部指标与 LLM 估算成本",
+  "schemaVersion": 40,
+  "version": 1,
+  "editable": false,
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "tags": [
+    "tripilot",
+    "observability"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "服务",
+        "type": "custom",
+        "query": "tripilot-api,tripilot-worker",
+        "multi": true,
+        "includeAll": true,
+        "allValue": "tripilot-api|tripilot-worker",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "API 请求率",
+      "type": "timeseries",
+      "description": "",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (rate(http_server_duration_milliseconds_count{service_name=~\"$service\"}[$__rate_interval]))",
+          "legendFormat": "{{service_name}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "API 5xx 错误率",
+      "type": "timeseries",
+      "description": "分子与分母使用相同窗口；无请求或缺失数据时不补零。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (rate(http_server_duration_milliseconds_count{service_name=~\"$service\",http_status_code=~\"5..\"}[$__rate_interval])) / sum by (service_name) (rate(http_server_duration_milliseconds_count{service_name=~\"$service\"}[$__rate_interval]))",
+          "legendFormat": "{{service_name}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "API 请求量与 4xx 数量（所选时间范围）",
+      "type": "timeseries",
+      "description": "首次导出前的累计值成为初始基线，increase 通常不会补回，可能低估新序列的区间总量。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (increase(http_server_duration_milliseconds_count{service_name=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service_name}} 全部",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (service_name) (increase(http_server_duration_milliseconds_count{service_name=~\"$service\",http_status_code=~\"4..\"}[$__range]))",
+          "legendFormat": "{{service_name}} 4xx",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "API 请求耗时",
+      "type": "timeseries",
+      "description": "FastAPI 旧版 HTTP duration 直方图单位为毫秒，显示时换算为秒。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (service_name, le) (rate(http_server_duration_milliseconds_bucket{service_name=~\"$service\"}[$__rate_interval]))) / 1000",
+          "legendFormat": "{{service_name}} p50",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (service_name, le) (rate(http_server_duration_milliseconds_bucket{service_name=~\"$service\"}[$__rate_interval]))) / 1000",
+          "legendFormat": "{{service_name}} p95",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "规划开始次数（所选时间范围）",
+      "type": "timeseries",
+      "description": "首次导出前的累计值成为初始基线，increase 通常不会补回，可能低估新序列的区间总量。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (increase(tripilot_planning_started_total{service_name=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service_name}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "规划终态次数（所选时间范围）",
+      "type": "timeseries",
+      "description": "只计实际开始的规划；跳过或过期任务不计成功或失败。 首次导出前的累计值成为初始基线，increase 通常不会补回，可能低估新序列的区间总量。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name,result,error_type) (increase(tripilot_planning_completed_total{service_name=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service_name}} {{result}} {{error_type}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "规划耗时",
+      "type": "timeseries",
+      "description": "",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (service_name, le) (rate(tripilot_planning_duration_seconds_bucket{service_name=~\"$service\"}[$__rate_interval])))",
+          "legendFormat": "{{service_name}} p50",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (service_name, le) (rate(tripilot_planning_duration_seconds_bucket{service_name=~\"$service\"}[$__rate_interval])))",
+          "legendFormat": "{{service_name}} p95",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "LLM 调用尝试（所选时间范围）",
+      "type": "timeseries",
+      "description": "首次导出前的累计值成为初始基线，increase 通常不会补回，可能低估新序列的区间总量。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name,model,result,error_type) (increase(tripilot_llm_calls_total{service_name=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service_name}} {{model}} {{result}} {{error_type}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "LLM Token（所选时间范围）",
+      "type": "timeseries",
+      "description": "首次导出前的累计值成为初始基线，increase 通常不会补回，可能低估新序列的区间总量。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name,model,direction) (increase(tripilot_llm_tokens_total{service_name=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service_name}} {{model}} {{direction}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "LLM 估算成本 / 模型（所选时间范围）",
+      "type": "timeseries",
+      "description": "只包含可确认的已返回 LLM 调用成本；不等于供应商账单，不包括 MCP 或基础设施。未知成本见独立计数，不按零计。 首次导出前的累计值成为初始基线，increase 通常不会补回，可能低估新序列的区间总量。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name,model) (increase(tripilot_llm_estimated_cost_usd_total{service_name=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service_name}} {{model}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "LLM 未知成本（所选时间范围）",
+      "type": "timeseries",
+      "description": "首次导出前的累计值成为初始基线，increase 通常不会补回，可能低估新序列的区间总量。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 40
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name,model,reason) (increase(tripilot_llm_cost_unknown_total{service_name=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service_name}} {{model}} {{reason}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "LLM 缺失用量（所选时间范围）",
+      "type": "timeseries",
+      "description": "首次导出前的累计值成为初始基线，increase 通常不会补回，可能低估新序列的区间总量。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 40
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name,model,direction) (increase(tripilot_llm_usage_missing_total{service_name=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service_name}} {{model}} {{direction}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "MCP 逻辑调用及失败（所选时间范围）",
+      "type": "timeseries",
+      "description": "一次逻辑调用只计一个最终结果；内部重试独立记录。 首次导出前的累计值成为初始基线，increase 通常不会补回，可能低估新序列的区间总量。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 48
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name,result,error_type) (increase(tripilot_mcp_calls_total{service_name=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service_name}} {{result}} {{error_type}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "MCP 重试（所选时间范围）",
+      "type": "timeseries",
+      "description": "首次导出前的累计值成为初始基线，increase 通常不会补回，可能低估新序列的区间总量。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 48
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name,reason) (increase(tripilot_mcp_retries_total{service_name=~\"$service\"}[$__range]))",
+          "legendFormat": "{{service_name}} {{reason}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "MCP 逻辑调用耗时",
+      "type": "timeseries",
+      "description": "",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 56
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (service_name, le) (rate(tripilot_mcp_duration_seconds_bucket{service_name=~\"$service\"}[$__rate_interval])))",
+          "legendFormat": "{{service_name}} p50",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (service_name, le) (rate(tripilot_mcp_duration_seconds_bucket{service_name=~\"$service\"}[$__rate_interval])))",
+          "legendFormat": "{{service_name}} p95",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "当前进程累计 LLM 估算成本 / 模型",
+      "type": "timeseries",
+      "description": "包含首次导出前已记录的可确认成本；汇总当前可见进程，进程重启后计数重置，退出进程不再显示。不受所选时间范围限制，不是历史账本。未知成本不按零计，不包含 MCP 或基础设施。",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 56
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tripilot-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name,model) (tripilot_llm_estimated_cost_usd_total{service_name=~\"$service\"})",
+          "legendFormat": "{{service_name}} {{model}}",
+          "range": true
+        }
+      ]
+    }
+  ]
+}

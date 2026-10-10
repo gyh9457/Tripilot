@@ -5,12 +5,12 @@
 # 启动后端/worker 时显式清掉代理环境变量，避免继承失效的代理。
 UNPROXY = env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY
 
-# 启动全部服务（数据库 + Redis + Jaeger + 后端 + worker + 前端）
+# 启动全部服务（数据库 + Redis + Jaeger + Prometheus + Grafana + 后端 + worker + 前端）
 dev: dev-db dev-observability
-	(cd backend && $(UNPROXY) OTEL_ENABLED=true uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000 \
+	(cd backend && $(UNPROXY) OTEL_ENABLED=true OTEL_METRICS_ENABLED=true uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000 \
 		--ssl-certfile ../certs/localhost.pem \
 		--ssl-keyfile ../certs/localhost-key.pem) & \
-	(cd backend && $(UNPROXY) OTEL_ENABLED=true uv run arq src.infrastructure.jobs.worker.WorkerSettings) & \
+	(cd backend && $(UNPROXY) OTEL_ENABLED=true OTEL_METRICS_ENABLED=true uv run arq src.infrastructure.jobs.worker.WorkerSettings) & \
 	(cd frontend && npm run dev -- \
 		--experimental-https \
 		--experimental-https-cert ../certs/localhost.pem \
@@ -21,9 +21,9 @@ dev: dev-db dev-observability
 dev-db:
 	cd backend && docker compose up -d db redis
 
-# 启动本地 Jaeger（内存存储，重启后 trace 丢失）
+# 启动本地 Jaeger、Prometheus 和 Grafana
 dev-observability:
-	cd backend && docker compose --profile observability up -d jaeger
+	cd backend && docker compose --profile observability up -d jaeger prometheus grafana
 
 # 启动后台任务 worker（arq）
 dev-worker:
