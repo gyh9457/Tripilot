@@ -109,7 +109,7 @@ test('登录、澄清、生成、刷新和重新进入均使用真实持久化�
   expect(after.calls).toEqual(before.calls);
   expect(after.violations).toEqual([]);
   const persisted = inspectDatabase('success@tripilot.example', id, 'generated');
-  expect(persisted.days).toBe(2);
+  expect(persisted.days).toBe(99);
   expect(persisted.items).toBeGreaterThanOrEqual(2);
   await testInfo.attach('calls-and-persistence', { body: JSON.stringify({ records: after, persisted }), contentType: 'application/json' });
 });
