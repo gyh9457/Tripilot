@@ -4,3 +4,6 @@
 mine/
 certs/*.pem
 node_modules/
+.env
+.env.*
+!.env.example

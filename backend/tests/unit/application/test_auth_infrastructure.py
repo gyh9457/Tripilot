@@ -7,6 +7,44 @@ from src.infrastructure.auth.jwt import ALGORITHM, JWTTokenService
 from src.infrastructure.auth.password import BcryptPasswordHasher
 
 
+def test_token_service_requires_configured_secret(monkeypatch):
+    monkeypatch.delenv("JWT_SECRET", raising=False)
+    with pytest.raises(ValueError, match="JWT_SECRET"):
+        JWTTokenService()
+
+
+@pytest.mark.parametrize("secret", ["", "   ", "dev-secret-change-me", "change-me-in-prod"])
+def test_token_service_rejects_invalid_environment_secret(monkeypatch, secret):
+    monkeypatch.setenv("JWT_SECRET", secret)
+    with pytest.raises(ValueError, match="JWT_SECRET"):
+        JWTTokenService()
+
+
+@pytest.mark.parametrize("secret", ["", "   ", "dev-secret-change-me", "change-me-in-prod"])
+def test_explicit_invalid_secret_does_not_fall_back_to_environment(monkeypatch, secret):
+    monkeypatch.setenv("JWT_SECRET", "test-environment-secret")
+    with pytest.raises(ValueError, match="JWT_SECRET"):
+        JWTTokenService(secret=secret)
+
+
+def test_token_service_uses_environment_secret(monkeypatch):
+    monkeypatch.setenv("JWT_SECRET", "test-environment-secret")
+    svc = JWTTokenService()
+    user_id = uuid4()
+    token = svc.create_access_token(user_id, token_version=2)
+    assert svc.decode_access_token(token) == (user_id, 2)
+
+
+def test_explicit_secret_takes_precedence_over_environment(monkeypatch):
+    monkeypatch.setenv("JWT_SECRET", "test-environment-secret")
+    svc = JWTTokenService(secret="test-explicit-secret")
+    user_id = uuid4()
+    token = svc.create_access_token(user_id, token_version=2)
+    assert JWTTokenService(secret="test-explicit-secret").decode_access_token(token) == (user_id, 2)
+    with pytest.raises(InvalidTokenError):
+        JWTTokenService().decode_access_token(token)
+
+
 def test_hash_and_verify_password():
     hasher = BcryptPasswordHasher()
     hashed = hasher.hash("s3cret-pass")

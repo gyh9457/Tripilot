@@ -7,14 +7,18 @@ from jose import ExpiredSignatureError, JWTError, jwt
 from src.domain.exceptions import InvalidTokenError
 
 ALGORITHM = "HS256"
-DEFAULT_SECRET = "dev-secret-change-me"
 
 _INVALID_TYPE = "unexpected token type"
 
 
 class JWTTokenService:
     def __init__(self, secret: str | None = None) -> None:
-        self.secret = secret or os.getenv("JWT_SECRET", DEFAULT_SECRET)
+        configured_secret = secret if secret is not None else os.getenv("JWT_SECRET")
+        if not configured_secret or not configured_secret.strip() or configured_secret.strip() in {
+            "dev-secret-change-me", "change-me-in-prod",
+        }:
+            raise ValueError("JWT_SECRET must be explicitly configured with a non-placeholder secret")
+        self.secret = configured_secret
 
     def create_access_token(self, user_id: UUID, token_version: int, minutes: int = 15) -> str:
         exp = datetime.now(timezone.utc) + timedelta(minutes=minutes)
