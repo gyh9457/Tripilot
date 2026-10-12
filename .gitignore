@@ -4,6 +4,7 @@
 mine/
 certs/*.pem
 node_modules/
+scripts/__pycache__/
 .env
 .env.*
 !.env.example

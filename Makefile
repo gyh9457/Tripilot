@@ -1,4 +1,4 @@
-.PHONY: dev dev-db dev-observability dev-worker dev-backend dev-frontend worktree-dev install setup test test-backend test-frontend verify verify-backend verify-frontend
+.PHONY: dev dev-db dev-observability dev-worker dev-backend dev-frontend worktree-dev install setup test test-backend test-frontend verify verify-backend verify-frontend verify-e2e
 
 # CI passes JUnit reporter options through these same local entry points.
 PYTEST_ARGS ?=
@@ -72,6 +72,10 @@ test-frontend:
 
 # Requires locked dependencies and a dedicated PostgreSQL test database.
 verify: verify-backend verify-frontend
+
+# Builds and runs the real application with isolated data and local supplier fakes.
+verify-e2e:
+	./scripts/verify-browser-e2e.sh $(PLAYWRIGHT_ARGS)
 
 verify-backend:
 	cd backend && uv run --locked --extra dev pytest $(PYTEST_ARGS)
