@@ -28,14 +28,18 @@ describe('conversation message utilities', () => {
 
   it('finds the first user message and detects generation failures', () => {
     const messages = toThreadMessages([
-      { id: 'a-1', role: 'assistant', content: '你好', created_at: null } as ConversationMessage,
-      { id: 'u-1', role: 'user', content: '东京五日游', created_at: null } as ConversationMessage,
+      {
+        id: 'a-1', role: 'assistant', content: '你好', created_at: '2026-09-18T08:00:00Z',
+      } as ConversationMessage,
+      {
+        id: 'u-1', role: 'user', content: '东京五日游', created_at: '2026-09-18T08:00:01Z',
+      } as ConversationMessage,
       {
         id: 'a-2',
         role: 'assistant',
         content: '生成失败',
         type: 'GENERATION_FAILED',
-        created_at: null,
+        created_at: '2026-09-18T08:00:02Z',
       } as ConversationMessage,
     ]);
 

@@ -358,6 +358,47 @@ describe('ConversationInput', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it('微调完成后仅高亮新增条目，保留上一版方案作为比对基线', async () => {
+    const originalItem = { id: 'old-item', name: '外滩', type: 'attraction', order: 1 };
+    const original = {
+      id: 'trip-xyz', status: 'GENERATED', conversation_id: 'c-existing', deleted_at: null,
+      destination: complete.destination, date_range: complete.date_range,
+      preferences: complete.preferences,
+      days: [{ id: 'day-1', day_number: 1, items: [originalItem] }],
+    };
+    mockApi.getConv.mockResolvedValue({
+      id: 'c-existing', user_id: 'u-1', trip_id: 'trip-xyz',
+      messages: [{ id: 'u-old', role: 'user', content: '去上海', created_at: '' }],
+    });
+    mockApi.getTrip.mockResolvedValueOnce(original).mockResolvedValueOnce({
+      ...original,
+      days: [{ id: 'day-1', day_number: 1, items: [
+        originalItem, { id: 'new-item', name: '上海博物馆', type: 'attraction', order: 2 },
+      ] }],
+    });
+    mockApi.turn.mockResolvedValueOnce({
+      parsed: completeConfirm,
+      user_message: { id: 'u-new', role: 'user', content: '加一个博物馆', created_at: '' },
+      assistant_message: { id: 'a-new', role: 'assistant', content: '正在调整', created_at: '' },
+      trip: { ...original, status: 'PLANNING', days: [] },
+    });
+    let onStatus: ((event: { trip_id: string; status: string }) => void) | undefined;
+    mockApi.streamTripStatus.mockImplementationOnce((_id: string, callback: typeof onStatus) => {
+      onStatus = callback;
+      return new Promise<void>(() => {});
+    });
+    render(<ConversationInput conversationId="c-existing" />);
+    expect(await screen.findByText('外滩')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByPlaceholderText('说说你的想法，或让我继续优化…'), '加一个博物馆');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(onStatus).toBeDefined());
+    act(() => onStatus!({ trip_id: 'trip-xyz', status: 'GENERATED' }));
+    expect((await screen.findByText('上海博物馆')).closest('li')).toHaveAttribute('data-highlighted', 'true');
+    expect(screen.getByText('外滩').closest('li')).not.toHaveAttribute('data-highlighted');
+    expect(screen.getByText('已按你的要求更新安排，新增与调整的条目已标注。')).toBeInTheDocument();
+  });
+
   it('不传 conversationId = 新建模式', () => {
     render(<ConversationInput />);
     // 默认空 initialMessages（user can start typing）
