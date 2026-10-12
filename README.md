@@ -259,7 +259,7 @@ make verify \
 `Unexpected external calls` 表示遗漏测试替身。默认 CI 使用 `npm test` 的 jsdom 配置，
 不会自动切换到备用 `test:node-jsdom` 来掩盖失败。本地命令成功不能替代托管 CI 结果。
 GitHub 的触发、失败汇总和报告下载验收记录见
-[交付验证记录](openspec/changes/delivery-verification-baseline/verification.md)。
+[交付验证记录](openspec/changes/archive/2026-10-12-delivery-verification-baseline/verification.md)。
 
 ## 架构概要
 
