@@ -54,7 +54,7 @@ Tripilot/
 ### 前置条件
 
 - **Python 3.14+** + [uv](https://docs.astral.sh/uv/)
-- **Node.js 20+** + npm
+- **Node.js 24.12.0+** + npm（CI 固定为 24.12.0）
 - **Docker**（用于 PostgreSQL；推荐 [OrbStack](https://orbstack.dev/) 或 Docker Desktop）
 - **make**（macOS 自带）
 - **HTTPS 证书**：运行 `./scripts/setup-https.sh` 生成（推荐安装 [mkcert](https://github.com/FiloSottile/mkcert) 以获得浏览器信任的证书）
@@ -188,6 +188,73 @@ cd frontend
 npm test            # 单次运行
 npm run test:watch  # 监听模式
 ```
+
+### 交付验证基线
+
+GitHub Actions 的 `Delivery verification` 在 push、pull request 和手动触发时运行。
+后端和前端 job 并行执行；`verification` 只有在两者都成功时通过，可作为合并检查。
+日志记录实际检出的 Git SHA 和工具版本。CI 使用 Ubuntu 24.04、Python 3.14、
+uv 0.9.30、Node.js 24.12.0 及 PostgreSQL 16；每个检查 job 最多运行 15 分钟。
+依赖下载缓存按锁文件区分，仍执行锁文件一致性检查，不复用开发者的 `.env`、证书或数据库。
+
+本地复查使用相同检查命令。先安装依赖：
+
+```bash
+cd backend
+uv sync --locked --extra dev
+cd ../frontend
+npm ci
+cd ..
+```
+
+`uv --locked` 和 `npm ci` 在依赖声明与锁文件不一致时失败；不要用自动更新锁文件来绕过错误。
+测试会创建并删除 `DATABASE_URL_TEST` 指向数据库中的业务表，**不得指向生产或需要保留数据的数据库**。
+以下命令启动独立、无持久化卷的验证库，使用 55432 端口避免占用开发数据库的 5432：
+
+```bash
+docker run --name tripilot-verify-db --rm -d \
+  -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_USER=tripilot -e POSTGRES_PASSWORD=tripilot \
+  -e POSTGRES_DB=tripilot_test postgres:16
+
+# 确认返回 accepting connections 后继续；启动初期可重新执行此命令。
+docker exec tripilot-verify-db pg_isready -U tripilot -d tripilot_test
+docker exec tripilot-verify-db psql -U tripilot -d postgres \
+  -c 'CREATE DATABASE tripilot_migration_check'
+
+export DATABASE_URL_TEST=postgresql+asyncpg://tripilot:tripilot@127.0.0.1:55432/tripilot_test
+MIGRATION_DATABASE_URL=postgresql+asyncpg://tripilot:tripilot@127.0.0.1:55432/tripilot_migration_check \
+  ./scripts/verify-migrations.sh
+make verify
+
+# 验证完成后停止并移除这一个临时容器及其中的数据。
+docker stop tripilot-verify-db
+```
+
+`verify-migrations.sh` 必须显式指定迁移验证库，执行升级后核对数据库版本与仓库 head。
+它不会创建或删除数据库。迁移库独立于 pytest 测试库，避免测试直接建表掩盖迁移错误。
+`make verify-backend` 运行全部 pytest，`make verify-frontend` 依次运行 Vitest、ESLint 和
+`next build`；任一命令失败会返回非零退出码。验证入口不会启动开发服务。
+
+后端测试在应用导入前设置非敏感模型配置，并阻止遗漏 fake 的模型/MCP 出站调用；
+即使业务捕获异常并降级，测试仍失败。需要验证模型或地图行为的用例应当显式提供 fake。
+现有 HTTP 流程测试使用 ASGITransport、fake 队列和 Redis，不需要真实 Redis、ARQ Worker、
+观测服务或付费凭据；它们不覆盖浏览器完整流程与独立 Worker 联调。真实模型评测仍需显式单独运行。
+
+CI 保留已产生的 JUnit 报告七天，测试失败也上传；安装、迁移、lint、构建或超时问题查看对应步骤日志。
+本地可生成同样的报告：
+
+```bash
+make verify \
+  PYTEST_ARGS="--junitxml=test-results/pytest.xml" \
+  VITEST_ARGS="--reporter=default --reporter=junit --outputFile=test-results/vitest.xml"
+```
+
+报告位于 `backend/test-results/` 和 `frontend/test-results/`，不会提交到 Git。
+锁文件错误先检查依赖声明是否与锁文件同步；数据库连接错误先检查就绪状态和端口；
+`Unexpected external calls` 表示遗漏测试替身。默认 CI 使用 `npm test` 的 jsdom 配置，
+不会自动切换到备用 `test:node-jsdom` 来掩盖失败。GitHub 上的触发与报告上传需仓库接入后实际验收，
+本地命令成功不能替代托管 CI 结果。
 
 ## 架构概要
 

@@ -1,4 +1,8 @@
-.PHONY: dev dev-db dev-observability dev-worker dev-backend dev-frontend worktree-dev install setup test test-backend test-frontend
+.PHONY: dev dev-db dev-observability dev-worker dev-backend dev-frontend worktree-dev install setup test test-backend test-frontend verify verify-backend verify-frontend
+
+# CI passes JUnit reporter options through these same local entry points.
+PYTEST_ARGS ?=
+VITEST_ARGS ?=
 
 # 后端只访问国内端点（dashscope / mcp.amap.com）与 localhost，不需要系统 HTTP 代理。
 # 若用户终端导了代理（如 ~/.zshrc 的 Clash 7890）且代理未运行，LLM 调用会 Connection refused。
@@ -65,3 +69,14 @@ test-backend:
 
 test-frontend:
 	cd frontend && npm test
+
+# Requires locked dependencies and a dedicated PostgreSQL test database.
+verify: verify-backend verify-frontend
+
+verify-backend:
+	cd backend && uv run --locked --extra dev pytest $(PYTEST_ARGS)
+
+verify-frontend:
+	cd frontend && npm test -- $(VITEST_ARGS)
+	cd frontend && npm run lint
+	cd frontend && npm run build
