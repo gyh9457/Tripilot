@@ -2,11 +2,11 @@
 
 ## 状态与代码范围
 
-2026-10-12 完成本地实施与验证，当前改动尚未提交。工作区基于 `91070fe063f0bc6a41534c4c82769eaebe53deb9`；下列结果针对该工作区的未提交实现，不是该基础提交原有功能的 CI 结果。
+2026-10-12 完成本地及 GitHub 托管验收。实施按用户授权拆为 `99a8540`（change 文档）、`eb0dffe`（隔离服务及编排）、`9fc2edc`（浏览器与 CI 集成）并推送。下列本地结果来自基于 `91070fe063f0bc6a41534c4c82769eaebe53deb9` 的实施工作区，托管运行验证的是实施后的代码版本。
 
-新增 Chromium 浏览器用例、本地 LLM/MCP 协议假服务、测试启动器和出站防护、统一编排入口及 CI job。正常生产入口和业务逻辑未修改。正式 spec 尚未同步，change 保持活动状态。
+新增 Chromium 浏览器用例、本地 LLM/MCP 协议假服务、测试启动器和出站防护、统一编排入口及 CI job。正常生产入口和业务逻辑未修改。正式 spec 随本次归档同步。
 
-任务 4.3（实际 GitHub push / PR / 手动运行、受控失败及取消）仍未完成：提交和推送需要用户授权，不以本地结果代替托管验收。
+任务 4.3 已通过实际 push、PR、手动运行、受控失败与恢复、取消及报告下载验收，完整记录见下文。
 
 ## 测试与构建
 
@@ -38,7 +38,7 @@
 
 Linux 验证为 Debian 12 / aarch64，Python 3.14.3、uv 0.9.30、Node 24.12.0、npm 11.6.2；源码副本不含本机依赖和私有环境文件，使用 `uv sync --locked --extra dev`、`npm ci` 和匹配版本 Chromium 安装。三轮使用不同空数据库和 Redis，串行、零自动重试。
 
-自动审批拒绝把宿主机 Docker socket 挂载进 Linux 容器，因此 Linux 验证由宿主机准备和清理数据容器，Linux 容器执行迁移、构建、应用、Worker 和浏览器；没有挂载 socket。统一 `make verify-e2e` 编排入口在 macOS 上实际验证。GitHub Ubuntu 24.04 / x86_64 上的统一入口仍需托管验收，不能把这两种本地验证等同于已通过 Actions。
+自动审批拒绝把宿主机 Docker socket 挂载进 Linux 容器，因此 Linux 验证由宿主机准备和清理数据容器，Linux 容器执行迁移、构建、应用、Worker 和浏览器；没有挂载 socket。统一 `make verify-e2e` 编排入口在 macOS 上实际验证。随后 GitHub Ubuntu 24.04 / x86_64 上的统一入口也已实际通过；本地结果与托管结果分别记录，不相互替代。
 
 ## 负向验收与审查
 
@@ -62,4 +62,24 @@ Linux 验证为 Debian 12 / aarch64，Python 3.14.3、uv 0.9.30、Node 24.12.0�
 
 发现一个非阻塞的既有问题：收到第一条进度前，未带时区的 `created_at` 在 Asia/Shanghai 浏览器中可能短暂显示约 8 小时等待；真实进度到达后等待时间恢复。后续可独立统一 API 时间戳的 UTC 时区契约，并补充首次进度到达前的时间显示回归；本次没有扩大业务改动范围。
 
-生产 TLS、真实供应商连通性和容量测试仍应在对应部署验收中验证。change 尚未归档，等待用户确认提交、推送并完成任务 4.3。
+生产 TLS、真实供应商连通性和容量测试仍应在对应部署验收中验证。全部 16 项任务验收完成，change 随本次提交归档。
+
+
+## GitHub 托管验收
+
+| 入口 / 场景 | 运行 | 结果 |
+|---|---|---|
+| main 手动运行 | [38227000656](https://github.com/gyh9457/Tripilot/actions/runs/38227000656) | backend / frontend / browser-e2e / verification 全部成功 |
+| 同 ref 并发取消旧 push | [38226969004](https://github.com/gyh9457/Tripilot/actions/runs/38226969004) | 三个检查取消，verification 失败，整体 cancelled |
+| 临时分支受控失败 push | [38227072946](https://github.com/gyh9457/Tripilot/actions/runs/38227072946) | backend / frontend 成功，browser-e2e / verification 失败 |
+| 草稿 PR 受控失败 | [38227317252](https://github.com/gyh9457/Tripilot/actions/runs/38227317252) | 同上；只有故意破坏的浏览器断言失败 |
+| 恢复后的 push | [38227886675](https://github.com/gyh9457/Tripilot/actions/runs/38227886675) | 全部成功 |
+| 恢复后的 PR | [38227891274](https://github.com/gyh9457/Tripilot/actions/runs/38227891274) | 全部成功 |
+
+手动成功运行基于 `9fc2edc`。失败分支提交 `da560ae` 把两日断言临时改为 99 日；`be94233` 恢复断言。临时草稿 [PR #2](https://github.com/gyh9457/Tripilot/pull/2) 不合并；关闭并移除远端验收分支，main 不包含测试变异提交。
+
+成功、失败及恢复的三个报告均实际下载并解析：后端 399、前端 144、浏览器 2 个用例。成功/恢复均零 failure、error、skip；受控失败只有浏览器 1 failure，其余用例通过。失败报告中的 trace、截图和视频均可查看，API/Worker/假服务日志同时保留。下载保存在忽略目录 `.mine/ci-e2e-acceptance/`。
+
+Artifacts API 确认成功与失败的报告 `expired=false`，`expires_at` 为上传后七天。例如手动浏览器报告上传于 `2026-10-12T09:03:08Z`，到期于 `2026-10-19T09:03:07Z`。报告中没有出站违规，假服务 violations 为空；受控失败确由断言产生。
+
+托管手动运行的空库迁移 1.82 秒、账号准备 0.92 秒、前端构建 16.17 秒、两个浏览器用例 10.13 秒。CI 总时长还包括依赖与浏览器安装、资源启动、上传和缓存，不能用用例耗时代替完整运行耗时。

@@ -1,6 +1,6 @@
 # browser-e2e-main-flow — Tasks
 
-依据：[design.md](design.md) 与本 change 的两份 delta spec。实施已获用户确认；验证结果见 [verification.md](verification.md)。托管验收在授权提交和推送后执行，提交仍需等待用户同意。
+依据：[design.md](design.md) 与本 change 的两份 delta spec。实施、提交和推送已获用户确认；本地及托管验收均已完成，验证结果见 [verification.md](verification.md)。
 
 ## 1. 协议场景与测试隔离
 
@@ -25,7 +25,7 @@
 
 - [x] 4.1 在 `verify.yml` 增加 browser-e2e job，沿用固定工具版本、冻结安装、只读权限和所有触发入口；安装 Chromium，调用统一编排入口，设置 20 分钟 job 上限。
 - [x] 4.2 更新 verification 汇总依赖与状态检查；已有报告与服务日志即使失败也上传七天，核对敏感配置不进入产物；验证失败/取消/跳过不能显示通过。
-- [ ] 4.3 在用户授权提交/推送后取得实际 push、PR、手动成功与受控失败/取消记录，检查报告可下载和结果关联代码版本；未取得时如实标记托管验收未完成。
+- [x] 4.3 在用户授权提交/推送后取得实际 push、PR、手动成功与受控失败/取消记录，检查报告可下载和结果关联代码版本；未取得时如实标记托管验收未完成。
 
 ## 5. 文档与收尾验证
 

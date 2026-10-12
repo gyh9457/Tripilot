@@ -314,6 +314,8 @@ Python 测试进程和浏览器页面请求有出站防护；遗漏替身即使�
 这不是整个 runner 的网络沙箱；依赖下载在业务测试前执行。`make verify` 保留现有快速验证入口，
 浏览器验证单独运行；CI 汇总两者结果。托管 CI 验收需在授权提交和推送后取得实际运行记录。
 
+浏览器 E2E 的本地、托管及失败恢复验收见[验证记录](openspec/changes/archive/2026-10-12-browser-e2e-main-flow/verification.md)。
+
 ## 架构概要
 
 ### 后端分层
