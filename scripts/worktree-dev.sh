@@ -13,7 +13,7 @@ if [[ ! -e "$repo_dir/backend/.env" ]]; then
         echo "已复用主工作区的 backend/.env"
     else
         cp "$repo_dir/backend/.env.example" "$repo_dir/backend/.env"
-        echo "已生成 backend/.env；请填入 LLM_API_KEY 后重新运行。" >&2
+        echo "已生成 backend/.env；请填入 LLM_API_KEY 和随机 JWT_SECRET 后重新运行。" >&2
         exit 1
     fi
 fi

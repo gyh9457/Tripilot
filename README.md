@@ -62,13 +62,17 @@ Tripilot/
 ### 首次启动
 
 ```bash
-# 1. 配置环境变量（按需编辑 backend/.env，至少填入 LLM_API_KEY）
+# 1. 初始化依赖和本地环境文件
 make setup
 
-# 2. 生成 HTTPS 证书（首次运行）
+# 2. 编辑 backend/.env，填入 LLM_API_KEY 和随机 JWT_SECRET
+# 用以下命令生成 JWT_SECRET，将输出保存到本地 .env，勿提交或分享
+python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
+
+# 3. 生成 HTTPS 证书（首次运行）
 ./scripts/setup-https.sh
 
-# 3. 一键启动全部服务
+# 4. 一键启动全部服务
 make dev
 ```
 
@@ -89,7 +93,7 @@ make dev-frontend # 仅前端（https://localhost:3000）
 make worktree-dev
 ```
 
-在目标 worktree 根目录执行即可；也可从任意目录运行 `make -C /path/to/worktree/Tripilot worktree-dev`。启动时会打印实际使用的工作树路径。该入口优先链接主工作区现有的 `backend/.env` 与 HTTPS 证书，首次运行时安装当前 worktree 的依赖、启动数据库并执行迁移，随后启动完整开发服务。若主工作区没有已配置的 `.env`，会从示例文件生成一份并提示填写 `LLM_API_KEY` 后重试。多个 worktree 共用固定的本机端口和数据库，因此同一时间只运行其中一套服务。
+在目标 worktree 根目录执行即可；也可从任意目录运行 `make -C /path/to/worktree/Tripilot worktree-dev`。启动时会打印实际使用的工作树路径。该入口优先链接主工作区现有的 `backend/.env` 与 HTTPS 证书，首次运行时安装当前 worktree 的依赖、启动数据库并执行迁移，随后启动完整开发服务。若主工作区没有已配置的 `.env`，会从示例文件生成一份并提示填写 `LLM_API_KEY` 和随机 `JWT_SECRET` 后重试。多个 worktree 共用固定的本机端口和数据库，因此同一时间只运行其中一套服务。
 
 ### 手动启动（逐步了解每个环节）
 
@@ -104,7 +108,7 @@ cd backend
 
 # 配置环境变量
 cp .env.example .env
-# 编辑 .env：至少要配置 LLM_API_KEY（如使用 OpenAI 兼容接口则填入真实 key）
+# 编辑 .env：配置真实 LLM_API_KEY 和随机 JWT_SECRET（生成方式见上文）
 
 # 启动 PostgreSQL（首次运行会自动创建 tripilot_dev 和 tripilot_test 数据库）
 docker compose up -d db
@@ -148,7 +152,7 @@ npm run dev
 |------|------|--------|
 | `DATABASE_URL` | 主数据库连接串 | `postgresql+asyncpg://tripilot:tripilot@localhost:5432/tripilot_dev` |
 | `DATABASE_URL_TEST` | 测试数据库连接串 | `postgresql+asyncpg://tripilot:tripilot@localhost:5432/tripilot_test` |
-| `JWT_SECRET` | JWT 签名密钥 | 需修改为随机字符串 |
+| `JWT_SECRET` | JWT 签名密钥 | 必须显式配置随机字符串；认证服务拒绝空值和已知占位值 |
 | `LLM_BASE_URL` | LLM API 地址 | `https://api.openai.com/v1` |
 | `LLM_MODEL` | 模型名称 | `gpt-4o-mini` |
 | `LLM_API_KEY` | LLM API 密钥 | 需填入真实 key |

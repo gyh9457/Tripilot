@@ -49,3 +49,16 @@
 ## 尚需托管环境验收
 
 当前仓库没有 Git remote，且未获得 commit/push 授权。GitHub 的 push/PR/手动触发、实际 workflow 汇总结果及 artifact 上传/下载仍待仓库接入后验收；本地脚本及 Linux 容器结果不能替代这些记录。`tasks.md` 保留该步骤未完成，暂不归档 change。
+
+## 上传前的安全修正（2026-10-12）
+
+用户授权处理敏感信息审计发现，并选择在独立副本中脱敏历史。
+
+- 当前文件中的五处个人电脑路径已替换为通用路径；根目录与后端忽略 `.env` / `.env.*`，保留 `.env.example` 模板。
+- JWT 不再回退到开发默认密钥；缺失、空白或两个已知占位值会在认证服务初始化时被拒绝。示例配置留空，README 和 worktree 提示要求填写随机密钥。
+- 新增无效配置回归先得到 9 failed / 11 passed，修复后认证基础设施 20 passed。完整 `make verify-backend` 在专用临时 PostgreSQL 16 库上运行，346 passed / 97 个既有警告，59.71 秒；临时数据库容器已清理。JWT 文件与原测试文件仍有 4 条既有 Ruff 提示，规则与数量已对照 HEAD 核对，本次未新增。
+- 独立发布副本位于被忽略的 `.mine/github-publication`，分支 `codex/publication`。git-filter-repo 2.47.0 清理历史路径，并将作者、提交者姓名及邮箱匿名化；所有原命名分支的提交日期和 subject 顺序保持一致，当前 HEAD 保留 239 个提交。原仓库 HEAD 和全部 refs 经核对未变化。
+- 当前待交付文件同步至副本，仍为未提交改动；副本没有 remote。后续上传应从该副本执行，原仓库保留原始历史。旧/新 commit SHA 的映射保存在副本 `docs/publication/commit-map.txt`，可据此查找 Eval 报告引用的旧版本。
+- 最终 Gitleaks 8.30.1 对发布副本当前文件及全部可达历史扫描均为零告警；补充逐对象核对未发现个人路径或原作者邮箱。独立只读审查未发现阻塞问题。
+
+GitHub 托管验收仍待仓库接入及提交/推送授权。
