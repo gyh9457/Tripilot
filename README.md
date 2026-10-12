@@ -257,8 +257,9 @@ make verify \
 报告位于 `backend/test-results/` 和 `frontend/test-results/`，不会提交到 Git。
 锁文件错误先检查依赖声明是否与锁文件同步；数据库连接错误先检查就绪状态和端口；
 `Unexpected external calls` 表示遗漏测试替身。默认 CI 使用 `npm test` 的 jsdom 配置，
-不会自动切换到备用 `test:node-jsdom` 来掩盖失败。GitHub 上的触发与报告上传需仓库接入后实际验收，
-本地命令成功不能替代托管 CI 结果。
+不会自动切换到备用 `test:node-jsdom` 来掩盖失败。本地命令成功不能替代托管 CI 结果。
+GitHub 的触发、失败汇总和报告下载验收记录见
+[交付验证记录](openspec/changes/delivery-verification-baseline/verification.md)。
 
 ## 架构概要
 

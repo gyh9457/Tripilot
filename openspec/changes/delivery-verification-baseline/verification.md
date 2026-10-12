@@ -1,6 +1,6 @@
 # delivery-verification-baseline — 实施与验证记录
 
-日期：2026-10-12。改动尚未提交，验证对象为本工作树；基准 HEAD 为 `328cb69458bc07cc3e1742c8d0dc40b1efe40710`。
+日期：2026-10-12。本记录包含本地实施与后续 GitHub 托管验收。原始基准 HEAD 为 `328cb69458bc07cc3e1742c8d0dc40b1efe40710`，脱敏后对应 `a66b05f`；旧/新 SHA 映射见 `docs/publication/commit-map.txt`。
 
 ## 已实现
 
@@ -46,9 +46,31 @@
 
 默认测试没有真实模型、高德或邮件调用。现有 HTTPX Cookie 弃用提示、部分 React 测试 act 提示及 lint warnings 保留可见。`npm ci` 的依赖审计报告 21 项（4 moderate、15 high、2 critical），本 change 未通过自动升级依赖处理审计项；公网安全验收需继续评估具体依赖及可达路径。
 
-## 尚需托管环境验收
+## GitHub 托管环境验收
 
-当前仓库没有 Git remote，且未获得 commit/push 授权。GitHub 的 push/PR/手动触发、实际 workflow 汇总结果及 artifact 上传/下载仍待仓库接入后验收；本地脚本及 Linux 容器结果不能替代这些记录。`tasks.md` 保留该步骤未完成，暂不归档 change。
+目标仓库：[gyh9457/Tripilot](https://github.com/gyh9457/Tripilot)，保持 private。用户授权后从独立脱敏副本将以下三个实施提交推送至 `main`：
+
+| 提交 | 内容 |
+|------|------|
+| `ac64666` | 前端验证阻塞修复及行为回归 |
+| `c9785d9` | CI、本地入口、迁移检查、外部调用防护与文档 |
+| `d48727f` | JWT 配置、环境文件忽略规则、历史映射及上传安全修正 |
+
+| 场景 | 实际结果与链接 |
+|------|----------------|
+| 首次 push | [成功](https://github.com/gyh9457/Tripilot/actions/runs/38201210673)，backend / frontend / verification 均成功 |
+| main 手动触发 | [成功](https://github.com/gyh9457/Tripilot/actions/runs/38204345627) |
+| PR 受控失败 | [按预期失败](https://github.com/gyh9457/Tripilot/actions/runs/38204394299)：backend 成功，frontend / verification 失败 |
+| 移除故意失败用例后的 PR | [成功](https://github.com/gyh9457/Tripilot/actions/runs/38204669812)：三个 job 均成功 |
+| 实际取消 | [cancelled](https://github.com/gyh9457/Tripilot/actions/runs/38204590791)：两端 cancelled，verification 失败，未被汇总为成功 |
+
+正式 runner 为 Ubuntu 24.04 x86_64、Node.js 24.12.0、uv 0.9.30、PostgreSQL 16。setup-python 解析到 Python 3.14.8，但项目 `.python-version` 固定为 3.14.3，uv 安装与 pytest 实际使用 Python 3.14.3，已从运行日志核对。
+
+成功运行的 JUnit 已下载并解析：后端 346 tests、前端 144 tests，均为 0 failures / errors / skipped；迁移 heads 验证成功，lint 为 0 errors / 9 warnings，完整生产构建通过。首次运行的前端 job 约 1 分 56 秒，后端约 1 分 49 秒；包括汇总在内的整次运行约 2 分钟。
+
+PR 失败运行的两端报告也已下载并解析：后端 346 tests 全通过，前端 145 tests 中只有故意加入的 `reports a controlled CI acceptance failure` 失败。实际 artifact 元数据确认七天保留期。用于验收的临时草稿 [PR #1](https://github.com/gyh9457/Tripilot/pull/1) 已关闭且未合并到 main，远端验收分支已删除；故意失败用例已在恢复提交中删除。
+
+首次 HTTPS 推送的大包传输返回 HTTP 400；认证与仓库权限正常。本次请求临时增大 `http.postBuffer` 后，约 1.4 MB 的完整包以 Content-Length 发送成功，未修改全局 Git 配置、未强制推送。此问题发生于本机上传链路，应用代码及 Actions 不受影响。
 
 ## 上传前的安全修正（2026-10-12）
 
@@ -57,8 +79,8 @@
 - 当前文件中的五处个人电脑路径已替换为通用路径；根目录与后端忽略 `.env` / `.env.*`，保留 `.env.example` 模板。
 - JWT 不再回退到开发默认密钥；缺失、空白或两个已知占位值会在认证服务初始化时被拒绝。示例配置留空，README 和 worktree 提示要求填写随机密钥。
 - 新增无效配置回归先得到 9 failed / 11 passed，修复后认证基础设施 20 passed。完整 `make verify-backend` 在专用临时 PostgreSQL 16 库上运行，346 passed / 97 个既有警告，59.71 秒；临时数据库容器已清理。JWT 文件与原测试文件仍有 4 条既有 Ruff 提示，规则与数量已对照 HEAD 核对，本次未新增。
-- 独立发布副本位于被忽略的 `.mine/github-publication`，分支 `codex/publication`。git-filter-repo 2.47.0 清理历史路径，并将作者、提交者姓名及邮箱匿名化；所有原命名分支的提交日期和 subject 顺序保持一致，当前 HEAD 保留 239 个提交。原仓库 HEAD 和全部 refs 经核对未变化。
-- 当前待交付文件同步至副本，仍为未提交改动；副本没有 remote。后续上传应从该副本执行，原仓库保留原始历史。旧/新 commit SHA 的映射保存在副本 `docs/publication/commit-map.txt`，可据此查找 Eval 报告引用的旧版本。
+- 独立发布副本位于被忽略的 `.mine/github-publication`，分支 `codex/publication`。git-filter-repo 2.47.0 清理历史路径，并将作者、提交者姓名及邮箱匿名化；所有原命名分支的提交日期和 subject 顺序保持一致，脱敏时 HEAD 保留 239 个提交。原仓库 HEAD 和全部 refs 经核对未变化。
+- 上传前待交付文件同步至副本，当时未提交且没有 remote。后续已获用户授权，提交及推送见上文；原仓库保留原始历史。旧/新 commit SHA 的映射保存在副本 `docs/publication/commit-map.txt`，可据此查找 Eval 报告引用的旧版本。
 - 最终 Gitleaks 8.30.1 对发布副本当前文件及全部可达历史扫描均为零告警；补充逐对象核对未发现个人路径或原作者邮箱。独立只读审查未发现阻塞问题。
 
-GitHub 托管验收仍待仓库接入及提交/推送授权。
+本地复查后又对实际发布副本执行完整验证：后端 346 passed / 97 warnings，61.93 秒；干净 Linux 前端 144 passed，5.03 秒，lint 和生产构建通过。该次临时数据库与 Node 容器均已清理。

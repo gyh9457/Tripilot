@@ -25,7 +25,7 @@
 - [x] 4.1 创建 `.github/workflows/verify.yml`，提供 push、pull_request、workflow_dispatch；设置只读权限、PR/ref 并发取消、固定 runner/运行版本及 15 分钟 job 上限，所用 actions 固定 SHA，uv 固定到兼容版本，记录实际工具版本与 Git SHA。
 - [x] 4.2 后端 job 使用带 healthcheck 的 PostgreSQL 16 service；由容器内 psql 创建独立迁移库，先运行迁移脚本，再运行完整 pytest。前端 job 运行冻结安装、默认 Vitest、lint 和生产构建；真实 Redis/Worker 不作为现有测试的启动依赖。
 - [x] 4.3 配置两端 JUnit 报告、失败时上传和七天保留期，补齐报告目录忽略规则；添加 `verification` 汇总 job，只有后端与前端 job 均成功时才通过。
-- [ ] 4.4 校验工作流结构、shell 脚本和本地对应命令。托管仓库接入后验证 push/PR 自动运行及手动触发，保留一次成功、一次受控失败的结果链接；确认失败/取消不被汇总为成功，已有报告仍能查看。未接入托管仓库时如实报告该验收未完成，不擅自推送或配置保护规则。
+- [x] 4.4 校验工作流结构、shell 脚本和本地对应命令。托管仓库接入后验证 push/PR 自动运行及手动触发，保留一次成功、一次受控失败的结果链接；确认失败/取消不被汇总为成功，已有报告仍能查看。未接入托管仓库时如实报告该验收未完成，不擅自推送或配置保护规则。
 
 ## 5. 文档与最终复查
 
@@ -35,6 +35,6 @@
 
 ## 实际验收记录
 
-本地及独立 Linux 容器验证已完成，详见 [verification.md](verification.md)。后端 335 个测试通过，前端 144 个测试通过、lint 为 0 errors / 9 warnings、生产构建通过；临时验证容器、数据库及网络已清理。
+本地及独立 Linux 容器验证、GitHub 托管验收均已完成，详见 [verification.md](verification.md)。安全修正后的完整后端 346 个测试通过，前端 144 个测试通过、lint 为 0 errors / 9 warnings、生产构建通过；临时验证容器、数据库已清理。
 
-4.4 的工作流静态检查、shell 检查、本地对应命令与受控失败均已验证；由于当前没有 Git remote，托管 push/PR/手动触发及 artifact 下载验收仍未完成，因此保留该项未勾选，暂不归档 change。未执行 commit 或 push。
+4.4 已通过真实 push、PR、手动触发、受控失败与恢复、取消及成功/失败报告下载验收。三个实施提交已按用户授权推送至私有仓库 main，验收结果以独立文档提交补充。临时 PR 不合并应用代码，原仓库保留原始历史。
