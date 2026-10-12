@@ -6,6 +6,7 @@ import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
   useLocalRuntime,
+  type ChatModelAdapter,
   type ThreadMessageLike,
 } from '@assistant-ui/react';
 import { Thread } from '@/components/assistant-ui/elements/thread.aui';
@@ -19,7 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api, streamTripStatus, type TripProgressEvent } from '@/lib/api';
 import { acceptProgress } from '@/lib/generation-progress';
 import { notifyConversationsChanged } from '@/lib/conversations-store';
-import { ApiError, ConversationMessage, Day, Trip } from '@/types';
+import { ApiError, ConversationMessage, ConversationTurn, Day, Trip } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
 import {
   firstUserMessageText,
@@ -124,7 +125,6 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
   useEffect(() => {
     if (!conversationId) return;
     let cancelled = false;
-    setHistoryError('');
     api.conversations
       .get(conversationId)
       .then(async (detail) => {
@@ -201,7 +201,11 @@ function ConversationThread({
   const [parseError, setParseError] = useState<string | null>(null);
   const [failedText, setFailedText] = useState<string | null>(null);
   // 生成任务：创建或重试后置位，驱动状态流订阅（G1/D5）
-  const [activeGeneration, setActiveGeneration] = useState<ActiveGeneration | null>(null);
+  const [activeGeneration, setActiveGeneration] = useState<ActiveGeneration | null>(() =>
+    initialTrip?.status === 'PLANNING' && !initialFailure
+      ? { tripId: initialTrip.id, token: 0 }
+      : null,
+  );
   const [generationProgress, setGenerationProgress] = useState<TripProgressEvent | null>(null);
   const generationProgressRef = useRef<TripProgressEvent | null>(null);
   const [trip, setTrip] = useState<Trip | null>(initialTrip);
@@ -213,10 +217,11 @@ function ConversationThread({
   const [liveFailure, setLiveFailure] = useState<Pick<ConversationMessage, 'id' | 'content'> | null>(null);
   const [hasMessages, setHasMessages] = useState(initialMessages.length > 0);
   // 上一版方案快照（D6）：仅在本会话内触发生成时记录，用于微调回显的高亮比对。
-  const previousDaysRef = useRef<Day[] | null>(null);
+  const [previousDays, setPreviousDays] = useState<Day[] | null>(null);
   const runTokenRef = useRef(0);
   // 当前会话 id：续聊模式由路由锁定；新建模式在首次提交时创建。
   const conversationIdRef = useRef<string | null>(conversationId ?? null);
+  const [resolvedConversationId, setResolvedConversationId] = useState(conversationId ?? null);
   const draftIdRef = useRef<string | null>(null);
   const conversationInitRef = useRef<Promise<string | null> | null>(null);
   const pendingTurn = useMemo<{
@@ -233,11 +238,11 @@ function ConversationThread({
   });
 
   const highlightedIds = useMemo(
-    () => diffHighlightedItemIds(previousDaysRef.current, generatedPlan?.days ?? []),
-    [generatedPlan],
+    () => diffHighlightedItemIds(previousDays, generatedPlan?.days ?? []),
+    [previousDays, generatedPlan],
   );
   // 微调回显：存在上一版快照说明本轮是在已有方案上的修改
-  const isRefinement = previousDaysRef.current !== null;
+  const isRefinement = previousDays !== null;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -253,6 +258,7 @@ function ConversationThread({
         .create({ client_conversation_id: id })
         .then((created) => {
           conversationIdRef.current = created.id;
+          if (mountedRef.current) setResolvedConversationId(created.id);
           return created.id;
         })
         .catch(() => {
@@ -262,16 +268,6 @@ function ConversationThread({
     }
     return conversationInitRef.current;
   }, []);
-
-  /**
-   * 重新进入会话时按行程状态恢复呈现（D2/4.7）：
-   * 行程仍为 PLANNING 且尚无失败消息 → 续订状态流，不呈现空白。
-   */
-  useEffect(() => {
-    if (!initialTrip || initialTrip.status !== 'PLANNING' || initialFailure) return;
-    runTokenRef.current += 1;
-    setActiveGeneration({ tripId: initialTrip.id, token: runTokenRef.current });
-  }, [initialTrip, initialFailure]);
 
   /** 回查会话是否已写入失败消息，用于订阅中断时退出生成态（D8）。 */
   const refreshFailureState = useCallback(async () => {
@@ -351,41 +347,43 @@ function ConversationThread({
     };
   }, [activeGeneration, finishFailedGeneration, refreshFailureState]);
 
-  const adapter = useMemo(
-    () =>
-      createRequirementAdapter({
-        onTurn: (turn) => {
-          setHasMessages(true);
-          setParseError(null);
-          setFailedText(null);
-          notifyConversationsChanged();
-          if (!conversationId && mountedRef.current && conversationIdRef.current) {
-            router.replace(`/conversations/${conversationIdRef.current}`);
-          }
-          if (turn.trip?.status === 'PLANNING') {
-            previousDaysRef.current = generatedPlan?.days ?? null;
-            setGeneratedPlan(null);
-            setHasFailure(false);
-            setHideHistoricalFailure(true);
-            setLiveFailure(null);
-            setTrip(turn.trip);
-            setGenerationProgress(null);
-            generationProgressRef.current = null;
-            runTokenRef.current += 1;
-            setActiveGeneration({ tripId: turn.trip.id, token: runTokenRef.current });
-          }
-        },
-        onError: (_error, text) => {
-          setHasMessages(true);
-          setParseError('没能理解这段需求，换种说法试试。');
-          setFailedText(text);
-          // 服务端可能已保存用户消息、但回复失败；重新读取摘要以反映真实状态。
-          notifyConversationsChanged();
-        },
-        getConversationId,
-        pendingTurn,
-      }),
-    [conversationId, generatedPlan, getConversationId, pendingTurn, router],
+  const onTurn = useCallback((turn: ConversationTurn) => {
+    setHasMessages(true);
+    setParseError(null);
+    setFailedText(null);
+    notifyConversationsChanged();
+    if (!conversationId && mountedRef.current && conversationIdRef.current) {
+      router.replace(`/conversations/${conversationIdRef.current}`);
+    }
+    if (turn.trip?.status === 'PLANNING') {
+      setPreviousDays(generatedPlan?.days ?? null);
+      setGeneratedPlan(null);
+      setHasFailure(false);
+      setHideHistoricalFailure(true);
+      setLiveFailure(null);
+      setTrip(turn.trip);
+      setGenerationProgress(null);
+      generationProgressRef.current = null;
+      runTokenRef.current += 1;
+      setActiveGeneration({ tripId: turn.trip.id, token: runTokenRef.current });
+    }
+  }, [conversationId, generatedPlan, router]);
+
+  const onError = useCallback((_error: unknown, text: string) => {
+    setHasMessages(true);
+    setParseError('没能理解这段需求，换种说法试试。');
+    setFailedText(text);
+    // 服务端可能已保存用户消息、但回复失败；重新读取摘要以反映真实状态。
+    notifyConversationsChanged();
+  }, []);
+
+  const adapter = useMemo<ChatModelAdapter>(
+    () => ({
+      async *run(options) {
+        yield* createRequirementAdapter({ onTurn, onError, getConversationId, pendingTurn }).run(options);
+      },
+    }),
+    [onTurn, onError, getConversationId, pendingTurn],
   );
 
   // 行内重试只提交会话 ID，需求与 Trip 从服务端恢复。
@@ -467,7 +465,7 @@ function ConversationThread({
           <ConversationHeader
             title={title}
             state={flowState}
-            conversationId={conversationId ?? conversationIdRef.current}
+            conversationId={conversationId ?? resolvedConversationId}
           />
         )}
 

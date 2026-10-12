@@ -1,27 +1,29 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { useShallow } from 'zustand/react/shallow';
 
+const createFileSource = (file: File | undefined) => {
+  let url: string | undefined;
+  return {
+    getSnapshot: () => url,
+    subscribe: (notify: () => void) => {
+      if (!file) return () => {};
+      const objectUrl = URL.createObjectURL(file);
+      url = objectUrl;
+      notify();
+      return () => {
+        url = undefined;
+        URL.revokeObjectURL(objectUrl);
+      };
+    },
+  };
+};
+
 const useFileSrc = (file: File | undefined) => {
-  const [entry, setEntry] = useState<{ file: File; url: string } | undefined>(undefined);
-
-  useEffect(() => {
-    if (!file) {
-      setEntry(undefined);
-      return;
-    }
-
-    const objectUrl = URL.createObjectURL(file);
-    setEntry({ file, url: objectUrl });
-
-    return () => {
-      URL.revokeObjectURL(objectUrl);
-    };
-  }, [file]);
-
-  return entry !== undefined && entry.file === file ? entry.url : undefined;
+  const source = useMemo(() => createFileSource(file), [file]);
+  return useSyncExternalStore(source.subscribe, source.getSnapshot, () => undefined);
 };
 
 export const useAttachmentSrc = () => {

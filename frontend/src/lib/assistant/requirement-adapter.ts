@@ -30,7 +30,7 @@ export function getMissingTokens(parsed: ParsedRequirement): string[] {
 }
 
 /** The server owns persistence, context, parsing, reply, and generation for each turn. */
-export function createRequirementAdapter(handlers: RequirementAdapterHandlers): ChatModelAdapter {
+export function createRequirementAdapter(handlers: RequirementAdapterHandlers) {
   let pending: { conversationId: string; text: string; messageId: string } | null = null;
   return {
     async *run({ messages }) {
@@ -65,5 +65,5 @@ export function createRequirementAdapter(handlers: RequirementAdapterHandlers): 
         yield { content: [{ type: 'text', text: '没能理解这段需求，换种说法试试。' }] };
       }
     },
-  };
+  } satisfies ChatModelAdapter;
 }
