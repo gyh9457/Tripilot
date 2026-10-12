@@ -196,9 +196,9 @@ npm run test:watch  # 监听模式
 ### 交付验证基线
 
 GitHub Actions 的 `Delivery verification` 在 push、pull request 和手动触发时运行。
-后端和前端 job 并行执行；`verification` 只有在两者都成功时通过，可作为合并检查。
+后端、前端和浏览器 E2E job 并行执行；`verification` 只有在三者都成功时通过，可作为合并检查。
 日志记录实际检出的 Git SHA 和工具版本。CI 使用 Ubuntu 24.04、Python 3.14、
-uv 0.9.30、Node.js 24.12.0 及 PostgreSQL 16；每个检查 job 最多运行 15 分钟。
+uv 0.9.30、Node.js 24.12.0 及 PostgreSQL 16；后端/前端 job 最多运行 15 分钟，浏览器 E2E 最多运行 20 分钟。
 依赖下载缓存按锁文件区分，仍执行锁文件一致性检查，不复用开发者的 `.env`、证书或数据库。
 
 本地复查使用相同检查命令。先安装依赖：
@@ -260,6 +260,59 @@ make verify \
 不会自动切换到备用 `test:node-jsdom` 来掩盖失败。本地命令成功不能替代托管 CI 结果。
 GitHub 的触发、失败汇总和报告下载验收记录见
 [交付验证记录](openspec/changes/archive/2026-10-12-delivery-verification-baseline/verification.md)。
+
+### 浏览器完整主路径验证
+
+`make verify-e2e` 使用生产构建的 Next.js、真实 FastAPI、独立 ARQ Worker、PostgreSQL 16
+和 Redis 7，覆盖 UI 登录、首次发送创建会话、澄清日期、对话确认、真实进度、行程展示、
+刷新与侧栏重新进入、只读行程，以及生成失败后恢复输入和保存失败消息。
+LLM 和地图使用本地 OpenAI 兼容 / MCP 协议假服务；无需真实凭据，不产生模型费用。
+它验证生产项目的应用集成，生产 TLS、真实供应商连通性与容量仍需部署环境单独验收。
+
+在没有根目录、`backend/`、`frontend/` 私有 `.env*` 文件的干净 checkout 中运行
+（`.env.example` 允许保留）；脚本发现私有环境文件时直接拒绝，不会改写或删除文件。
+需要运行中的 Docker、Python 3.14、uv、Node 24.12.0。先按上文冻结安装两端依赖，再准备浏览器：
+
+```bash
+cd frontend
+npx playwright install --with-deps chromium  # Linux 安装浏览器及系统依赖
+# macOS 可使用 npx playwright install chromium
+cd ..
+make verify-e2e
+
+# 定位单个场景（仍启动完整隔离环境）
+make verify-e2e PLAYWRIGHT_ARGS='--grep Worker'
+```
+
+入口自动创建名称为 `tripilot-e2e-<run-id>-pg/redis` 的临时容器，随机端口只绑定
+`127.0.0.1`，每轮使用新的空数据库和队列。数据库从 Alembic 迁移建表，测试账号通过现有
+账号创建逻辑准备，浏览器通过登录界面获取 Cookie。环境变量由入口生成，不接受开发库连接串。
+测试使用同 hostname 的 HTTP / 跨端口 Cookie 和精确 CORS；测试中 `COOKIE_SECURE=false`
+不代表生产应关闭 Secure。运行会重建当前 checkout 的 `.next`，不要同时运行该 checkout 的开发前端。
+
+成功、失败和可捕获中断后，入口采集日志并清理自己创建的进程及容器，不停止其他服务。
+硬终止或 Docker 故障后的资源可按终端打印的 run-id 显式清理：
+
+```bash
+docker rm -fv tripilot-e2e-<run-id>-pg tripilot-e2e-<run-id>-redis
+```
+
+报告在 `frontend/test-results/browser-e2e/<run-id>/`：JUnit、HTML、失败 trace/截图/视频、
+API/Worker/假服务/容器日志、调用记录、资源标识和分阶段耗时。查看 HTML 报告或失败 trace：
+
+```bash
+cd frontend
+npx playwright show-report test-results/browser-e2e/<run-id>/html-report
+npx playwright show-trace test-results/browser-e2e/<run-id>/browser-artifacts/<case>/trace.zip
+```
+
+CI 失败时也上传已产生的报告，保留七天。首版仅 Chromium、串行、零自动重试；启动等待上限
+90 秒，单场景上限 120 秒，断言上限 15 秒。假服务的生成 gate 最长等待 30 秒，浏览器观察进度后释放。
+Python 测试进程和浏览器页面请求有出站防护；遗漏替身即使被业务捕获也会使入口失败。
+已有外部字体样式使用本地空样式夹具，页面采用系统回退字体；不改变业务响应或验证字体外观。
+`network-violations.jsonl` 表示意外出站，`fake-records.json` 的 violations 表示夹具契约不匹配。
+这不是整个 runner 的网络沙箱；依赖下载在业务测试前执行。`make verify` 保留现有快速验证入口，
+浏览器验证单独运行；CI 汇总两者结果。托管 CI 验收需在授权提交和推送后取得实际运行记录。
 
 ## 架构概要
 

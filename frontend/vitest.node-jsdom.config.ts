@@ -3,7 +3,7 @@
 //
 // 用途：当 `npm test` 在受限环境报 "Timeout waiting for worker to respond"
 // （vitest 内部 START_TIMEOUT 写死 60s、无法调参）时，改用本配置即可跑通，代价是慢。
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
@@ -13,6 +13,7 @@ export default defineConfig({
     environment: 'node',
     setupFiles: ['./jsdom-bootstrap.ts', './src/__tests__/setup.ts'],
     globals: true,
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
   resolve: {
     alias: {
