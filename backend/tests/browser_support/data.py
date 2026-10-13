@@ -3,12 +3,14 @@
 import argparse
 import asyncio
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from tests.browser_support.bootstrap import prepare_environment
 
-ACCOUNTS = ("success@tripilot.example", "failure@tripilot.example")
+ACCOUNTS = ("success@tripilot.example", "failure@tripilot.example",
+            "quota@tripilot.example", "session@tripilot.example",
+            "cookie-old@tripilot.example", "cookie-new@tripilot.example")
 PASSWORD = "E2e-password-2099!"
 
 
@@ -140,19 +142,57 @@ async def check(email: str, conversation_id: UUID, status: str) -> dict:
         }
 
 
+async def snapshot(email: str, exhaust: bool = False) -> dict:
+    """Read real rows; exhaust only this run's actor while the fake Worker gate is held."""
+    from sqlmodel import select
+
+    from src.infrastructure.persistence.database import get_session_factory
+    from src.infrastructure.persistence.models import ModelQuotaModel, UserModel
+
+    day = datetime.now(UTC).date()
+    async with get_session_factory()() as session:
+        user = (await session.execute(
+            select(UserModel).where(UserModel.email == email)
+        )).scalar_one_or_none()
+        if user is None:
+            return {"account_exists": False}
+        rows = {}
+        # Same lock order as production admission; no provider request holds these locks.
+        for scope in ("global", str(user.id)):
+            rows[scope] = (await session.execute(select(ModelQuotaModel).where(
+                ModelQuotaModel.day == day, ModelQuotaModel.scope == scope
+            ).with_for_update())).scalar_one_or_none()
+        own = rows[str(user.id)]
+        if exhaust:
+            if email != "quota@tripilot.example" or own is None or rows["global"] is None:
+                raise AssertionError("Only the gated quota actor may be exhausted")
+            rows["global"].used += 1000 - own.used
+            own.used = 1000
+            await session.commit()
+        return {"account_exists": True, "used": own.used if own else 0,
+                "global_used": rows["global"].used if rows["global"] else 0}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed")
+    snapshotter = commands.add_parser("snapshot")
+    snapshotter.add_argument("--email", required=True)
+    snapshotter.add_argument("--exhaust", action="store_true")
     checker = commands.add_parser("check")
     checker.add_argument("--email", choices=ACCOUNTS, required=True)
     checker.add_argument("--conversation-id", type=UUID, required=True)
     checker.add_argument("--status", choices=("generated", "failed"), required=True)
     args = parser.parse_args()
     prepare_environment()
-    result = asyncio.run(
-        seed() if args.command == "seed" else check(args.email, args.conversation_id, args.status)
-    )
+    if args.command == "seed":
+        operation = seed()
+    elif args.command == "snapshot":
+        operation = snapshot(args.email, args.exhaust)
+    else:
+        operation = check(args.email, args.conversation_id, args.status)
+    result = asyncio.run(operation)
     print(json.dumps(result))
 
 

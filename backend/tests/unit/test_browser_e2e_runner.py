@@ -26,6 +26,11 @@ def test_child_environment_discards_real_credentials(runner, tmp_path, monkeypat
     monkeypatch.setenv("HTTP_PROXY", "must-not-inherit")
     ports = {"pg": 41001, "redis": 41002, "fake": 41003, "api": 41004, "frontend": 41005}
     env = runner.child_environment("abc123", ports, tmp_path)
+    assert env["APP_ENV"] == "test"
+    assert env["REGISTRATION_ENABLED"] == "false"
+    assert env["NEXT_PUBLIC_REGISTRATION_ENABLED"] == "false"
+    assert env["MODEL_USER_DAILY_LIMIT"] == "1000"
+    assert env["MODEL_GLOBAL_DAILY_LIMIT"] == "5000"
     assert env["LLM_API_KEY"] == "e2e-only"
     assert env["AMAP_MCP_KEY"] == "e2e-only"
     assert env["DATABASE_URL"].endswith(":41001/tripilot_e2e_abc123")

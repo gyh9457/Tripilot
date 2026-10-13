@@ -133,3 +133,202 @@ test('Worker 生成失败传递到页面且刷新后保留失败消息', async (
   expect(records.calls.some((call) => call.stage === 'generation_tools')).toBeTruthy();
   await testInfo.attach('calls-and-persistence', { body: JSON.stringify({ records, persisted }), contentType: 'application/json' });
 });
+
+function accountSnapshot(email: string, exhaust = false) {
+  const output = execFileSync(path.join(root, 'backend/.venv/bin/python'), [
+    '-m', 'tests.browser_support.data', 'snapshot', '--email', email,
+    ...(exhaust ? ['--exhaust'] : []),
+  ], { cwd: path.join(root, 'backend'), env: process.env, encoding: 'utf8', timeout: 15_000 });
+  return JSON.parse(output.trim().split('\n').at(-1)!);
+}
+
+async function login(page: Page, email: string) {
+  await page.goto('/login');
+  await page.getByLabel('邮箱').fill(email);
+  await page.getByLabel('密码', { exact: true }).fill('E2e-password-2099!');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(page).toHaveURL(frontendURL + '/');
+}
+
+test('注册关闭且不可信来源在业务和模型调用前被拒绝', async ({ page, request }, testInfo) => {
+  await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } });
+  await page.goto('/login');
+  await expect(page.getByRole('link', { name: /注册|忘记密码/ })).toHaveCount(0);
+  await page.goto('/register');
+  await expect(page.getByText('注册暂未开放')).toBeVisible();
+  await expect(page.getByLabel('邮箱')).toHaveCount(0);
+  await page.getByRole('link', { name: '返回登录' }).click();
+  const email = 'closed@tripilot.example';
+  const registration = await request.post(apiURL + '/api/v1/auth/register', {
+    headers: { Origin: frontendURL }, data: { email, password: 'E2e-password-2099!', name: 'closed' },
+  });
+  expect(registration.status()).toBe(403);
+  expect(await registration.json()).toMatchObject({ error: 'registration_closed' });
+  expect(registration.headers()['set-cookie']).toBeUndefined();
+  expect(accountSnapshot(email).account_exists).toBe(false);
+  await login(page, 'session@tripilot.example');
+  const before = accountSnapshot('session@tripilot.example');
+  const denied = await page.context().request.post(apiURL + '/api/v1/trips/parse', {
+    headers: { Origin: 'https://untrusted.example' }, data: { text: '厦门两日游' },
+  });
+  expect(denied.status()).toBe(403);
+  expect(await denied.json()).toMatchObject({ error: 'untrusted_origin' });
+  expect(accountSnapshot('session@tripilot.example')).toEqual(before);
+  const records = await (await request.get(fakeURL + '/control/records')).json() as Records;
+  expect(records.calls).toEqual([]);
+  expect(records.violations).toEqual([]);
+  fs.writeFileSync(path.join(results, 'source-denial-evidence.json'), JSON.stringify({ records, before }, null, 2));
+  await testInfo.attach('source-and-registration-denial', { body: JSON.stringify({ records, before }), contentType: 'application/json' });
+});
+
+test('生成中途额度用尽持久化失败并恢复输入，个人用量匹配真实出站', async ({ page, request }, testInfo) => {
+  await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } });
+  const id = await confirmPlanning(page, 'quota@tripilot.example');
+  await expect.poll(async () => {
+    const records = await (await request.get(fakeURL + '/control/records')).json() as Records;
+    return records.calls.filter((call) => call.kind === 'llm' && call.stage?.startsWith('generation_')).length;
+  }).toBe(1);
+  const admitted = await (await request.get(fakeURL + '/control/records')).json() as Records;
+  const counted = accountSnapshot('quota@tripilot.example');
+  expect(counted.used).toBe(admitted.calls.filter((call) => call.kind === 'llm').length);
+  await page.getByRole('button', { name: '设置' }).click();
+  const usageResponse = await page.context().request.get(apiURL + '/api/v1/usage/me');
+  expect(usageResponse.status()).toBe(200);
+  const usage = await usageResponse.json();
+  expect(usage).toMatchObject({ used: counted.used, limit: 1000, remaining: 1000 - counted.used });
+  expect(usage.reset_at).toMatch(/(?:\+00:00|Z)$/);
+  const localReset = await page.evaluate((value) => new Date(value).toLocaleString(), usage.reset_at);
+  await expect(page.getByTestId('model-usage')).toContainText(`已用 ${counted.used} / 1000 · 剩余 ${1000 - counted.used}`);
+  await expect(page.getByTestId('usage-reset-time')).toContainText(localReset);
+  await page.screenshot({ path: path.join(results, 'account-usage.png') });
+  await page.keyboard.press('Escape');
+  const exhausted = accountSnapshot('quota@tripilot.example', true);
+  expect(exhausted.used).toBe(1000);
+  await request.post(fakeURL + '/control/release');
+  await expect(page.getByTestId('conversation-header')).toContainText('生成失败');
+  await expect(page.getByTestId('generation-progress-card')).toHaveCount(0);
+  await expect(page.getByTestId('generation-failure-bubble')).toContainText('额度');
+  await expect(page.getByTestId('quota-recovery-time')).toContainText(localReset);
+  await expect(page.getByRole('textbox', { name: 'Message input' })).toBeEnabled();
+  await page.reload();
+  await expect(page.getByTestId('generation-failure-bubble')).toContainText('额度');
+  await expect(page.getByTestId('quota-recovery-time')).toContainText(localReset);
+  await expect(page.getByRole('textbox', { name: 'Message input' })).toBeEnabled();
+  await page.screenshot({ path: path.join(results, 'quota-recovery.png') });
+  const after = await (await request.get(fakeURL + '/control/records')).json() as Records;
+  expect(after.calls.filter((call) => call.kind === 'llm')).toEqual(admitted.calls.filter((call) => call.kind === 'llm'));
+  expect(after.violations).toEqual([]);
+  expect(accountSnapshot('quota@tripilot.example')).toEqual(exhausted);
+  const persisted = inspectDatabase('quota@tripilot.example', id, 'failed');
+  expect(persisted.failure_messages).toBe(1);
+  fs.writeFileSync(path.join(results, 'quota-evidence.json'), JSON.stringify({ admitted, after, counted, usage, exhausted, persisted }, null, 2));
+  await testInfo.attach('quota-calls-and-persistence', { body: JSON.stringify({ admitted, after, counted, usage, persisted }), contentType: 'application/json' });
+});
+
+test('另一页面退出后受保护请求401清除页面和旧Cookie权限', async ({ page, context, request }) => {
+  await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } });
+  await login(page, 'session@tripilot.example');
+  await send(page, '想去厦门玩两天，两人同行，喜欢文化');
+  await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]+$/);
+  await expect(page.getByText('打算什么时候出发、玩几天？', { exact: false })).toBeVisible();
+  const conversationURL = page.url();
+  const other = await context.newPage();
+  await other.goto(conversationURL);
+  await expect(other.getByTestId('conversation-header')).toBeVisible();
+  await expect(other.getByRole('textbox', { name: 'Message input' })).toBeEnabled();
+  const copiedCookies = (await context.cookies(apiURL + '/api/v1/usage/me')).map((cookie) => `${cookie.name}=${cookie.value}`).join('; ');
+  expect(copiedCookies).toContain('access_token=');
+  await page.getByRole('button', { name: '设置' }).click();
+  await page.getByRole('menuitem', { name: '退出登录' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  const unauthorized = other.waitForResponse((response) => response.url().endsWith('/usage/me') && response.status() === 401);
+  await other.getByRole('button', { name: '设置' }).click();
+  await unauthorized;
+  await expect(other).toHaveURL(/\/login$/);
+  await expect(other.getByTestId('conversation-header')).toHaveCount(0);
+  await expect(other.getByRole('textbox', { name: 'Message input' })).toHaveCount(0);
+  await expect(other.locator('aside')).toHaveCount(0);
+  expect((await request.get(apiURL + '/api/v1/usage/me', { headers: { Cookie: copiedCookies } })).status()).toBe(401);
+});
+
+for (const oldStatus of [200, 401]) {
+  test(`同源双页面延迟真实refresh${oldStatus}不会覆盖新登录Cookie`, async ({ page, context, request }, testInfo) => {
+    await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } });
+    await login(page, 'cookie-old@tripilot.example');
+    const oldResource = await context.request.post(apiURL + '/api/v1/conversations', {
+      headers: { Origin: frontendURL }, data: {},
+    });
+    expect(oldResource.ok()).toBeTruthy();
+    const oldConversation = await oldResource.json();
+    const other = await context.newPage();
+    const otherInitialized = other.waitForResponse((response) => response.url().endsWith('/auth/refresh'));
+    await other.goto('/login');
+    expect((await otherInitialized).status()).toBe(200);
+    await expect(other.getByLabel('邮箱')).toBeVisible();
+    if (oldStatus === 401) {
+      const refresh = (await context.cookies(apiURL + '/api/v1/auth/refresh')).find(cookie => cookie.name === 'refresh_token');
+      expect(refresh).toBeDefined();
+      await context.addCookies([{ ...refresh!, value: 'invalid-old-refresh' }]);
+    }
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    let observedStatus = 0;
+    let notifyResponse!: () => void;
+    const responseReady = new Promise<void>(resolve => { notifyResponse = resolve; });
+    // Delay delivery of the unchanged actual API response, including its real
+    // Set-Cookie headers. No business status, data, or auth result is invented.
+    await page.route(apiURL + '/api/v1/auth/refresh', async route => {
+      const response = await route.fetch({ maxRetries: 0 });
+      observedStatus = response.status();
+      notifyResponse();
+      await held;
+      await route.fulfill({ response });
+    });
+    let newLoginStarted = false;
+    other.on('request', req => { if (req.url().endsWith('/auth/login')) newLoginStarted = true; });
+    const newLoginResponse = other.waitForResponse(response => response.url().endsWith('/auth/login'));
+    await page.reload();
+    await responseReady;
+    try {
+      expect(observedStatus).toBe(oldStatus);
+      await other.getByLabel('邮箱').fill('cookie-new@tripilot.example');
+      await other.getByLabel('密码', { exact: true }).fill('E2e-password-2099!');
+      await other.getByRole('button', { name: '登录', exact: true }).click();
+      await expect.poll(async () => other.evaluate(async () => {
+        const locks = await navigator.locks.query();
+        return locks.pending?.filter(lock => lock.name === 'tripilot-auth-cookie-writer').length ?? 0;
+      })).toBe(1);
+      expect(newLoginStarted).toBe(false);
+    } finally {
+      release();
+    }
+    const actualLogin = await newLoginResponse;
+    expect(actualLogin.status()).toBe(200);
+    const newUser = await actualLogin.json();
+    expect(newUser.email).toBe('cookie-new@tripilot.example');
+    await expect(other).toHaveURL(frontendURL + '/');
+    const access = (await context.cookies(apiURL + '/api/v1/conversations')).find(cookie => cookie.name === 'access_token');
+    expect(access).toBeDefined();
+    const cookieActor = JSON.parse(Buffer.from(access!.value.split('.')[1], 'base64url').toString()).sub;
+    expect(cookieActor).toBe(newUser.id);
+    expect((await context.request.get(apiURL + `/api/v1/conversations/${oldConversation.id}`)).status()).toBe(404);
+    const created = await context.request.post(apiURL + '/api/v1/conversations', {
+      headers: { Origin: frontendURL }, data: {},
+    });
+    expect(created.ok()).toBeTruthy();
+    const resource = await created.json();
+    const actualDetail = await context.request.get(apiURL + `/api/v1/conversations/${resource.id}`);
+    expect(actualDetail.status()).toBe(200);
+    expect((await actualDetail.json()).user_id).toBe(newUser.id);
+    const records = await (await request.get(fakeURL + '/control/records')).json() as Records;
+    expect(records.calls).toEqual([]);
+    expect(records.violations).toEqual([]);
+    const evidence = { oldStatus, newLoginStartedBeforeRelease: false, cookieActor, newActor: newUser.id, ownedConversation: resource.id, oldResourceDenied: true, records };
+    fs.writeFileSync(path.join(results, `cross-page-cookie-${oldStatus}.json`), JSON.stringify(evidence, null, 2));
+    await testInfo.attach(`cross-page-cookie-${oldStatus}`, {
+      body: JSON.stringify(evidence),
+      contentType: 'application/json',
+    });
+    await other.close();
+  });
+}
