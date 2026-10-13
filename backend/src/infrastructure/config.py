@@ -1,11 +1,109 @@
-from pydantic import PositiveInt
+import ipaddress
+import re
+from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import PositiveInt, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def is_exact_origin(value: str, *, https_only: bool = False) -> bool:
+    try:
+        parsed = urlsplit(value)
+        _ = parsed.port  # Access validates malformed or out-of-range ports.
+        host = parsed.hostname or ""
+        if ":" in host:
+            ipaddress.IPv6Address(host)
+        elif not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?", host) or any(
+            not label or label.startswith("-") or label.endswith("-") for label in host.split(".")
+        ):
+            return False
+        return (
+            parsed.scheme in (("https",) if https_only else ("http", "https"))
+            and bool(parsed.hostname)
+            and parsed.username is None
+            and parsed.password is None
+            and not parsed.path
+            and not parsed.query
+            and not parsed.fragment
+            and value == f"{parsed.scheme}://{parsed.netloc}"
+            and not any(char.isspace() for char in value)
+            and "," not in value
+            and "\\" not in value
+            and "?" not in value
+            and "#" not in value
+            and not parsed.netloc.endswith(":")
+        )
+    except ValueError:
+        return False
 
 
 class Settings(BaseSettings):
     """应用配置，从 backend/.env 读取（相对 CWD 的 backend 目录）。"""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
+
+    app_env: Literal["development", "test", "production"] = "development"
+    jwt_secret: str = ""
+    cookie_secure: bool = False
+    cors_origins: str = "http://localhost:3000"
+    request_body_max_bytes: PositiveInt = 64 * 1024
+    login_ip_per_minute: PositiveInt = 20
+    login_email_ip_per_minute: PositiveInt = 5
+    paid_user_per_minute: PositiveInt = 15
+    paid_ip_per_minute: PositiveInt = 60
+    model_user_daily_limit: PositiveInt = 1000
+    model_global_daily_limit: PositiveInt = 5000
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",")]
+
+    @model_validator(mode="after")
+    def validate_production(self):
+        if self.app_env != "production":
+            return self
+        invalid = []
+        if not self.cookie_secure:
+            invalid.append("COOKIE_SECURE")
+        if len(self.jwt_secret.strip().encode()) < 32 or self.jwt_secret.strip().lower() in {
+            "dev-secret-change-me",
+            "change-me-in-prod",
+            "your-secret-key",
+            "your-jwt-secret",
+        }:
+            invalid.append("JWT_SECRET")
+        if not all(is_exact_origin(origin, https_only=True) for origin in self.allowed_origins):
+            invalid.append("CORS_ORIGINS")
+        for item, value, require_allowed in (
+            ("FRONTEND_URL", self.frontend_url, True),
+            ("LLM_BASE_URL", self.llm_base_url, False),
+        ):
+            try:
+                parsed = urlsplit(value)
+                origin = f"{parsed.scheme}://{parsed.netloc}"
+                valid = (
+                    is_exact_origin(origin, https_only=True)
+                    and not parsed.query
+                    and not parsed.fragment
+                    and "?" not in value
+                    and "#" not in value
+                )
+                if require_allowed:
+                    valid = valid and origin in self.allowed_origins
+            except ValueError:
+                valid = False
+            if not valid:
+                invalid.append(item)
+        if self.registration_enabled:
+            invalid.append("REGISTRATION_ENABLED")
+        if invalid:
+            raise ValueError("Unsafe production configuration: " + ", ".join(invalid))
+        return self
+
+    registration_enabled: bool = False
 
     # LLM（OpenAI 兼容端点）
     llm_base_url: str = ""

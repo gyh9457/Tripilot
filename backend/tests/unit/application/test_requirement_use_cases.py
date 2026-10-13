@@ -77,12 +77,12 @@ async def test_parsed_result_maps_to_existing_contract(monkeypatch):
     out = ParsedRequirementOut.from_domain(parsed)
     assert out.destination is not None
     assert out.date_range is not None
-    request = CreateTripRequest(
-        destination=out.destination,
-        date_range=out.date_range,
-        preferences=out.preferences,
-        conversation_id=uuid.uuid4(),
-    )
+    request = CreateTripRequest.model_validate({
+        "destination": out.destination.model_dump(),
+        "date_range": out.date_range.model_dump(),
+        "preferences": out.preferences.model_dump(),
+        "conversation_id": uuid.uuid4(),
+    })
 
     assert request.destination.city == "上海"
     assert request.date_range.start_date == date(2026, 9, 12)
@@ -112,3 +112,13 @@ async def test_use_case_forwards_history_to_extractor(monkeypatch):
     )
 
     assert "成都" in captured["user_prompt"]
+
+
+async def test_parse_rejects_model_dates_longer_than_30_days(monkeypatch):
+    import pytest
+    from src.domain.exceptions import InvalidDateRangeError
+    payload = json.loads(_VALID_JSON)
+    payload['date_range'] = {'start_date': '2026-01-01', 'end_date': '2026-01-31'}
+    patch_llm(monkeypatch, json.dumps(payload))
+    with pytest.raises(InvalidDateRangeError):
+        await ParseRequirementUseCase(LLMRequirementExtractor()).parse('31 days in Tokyo')

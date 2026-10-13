@@ -74,7 +74,7 @@ class ConversationRename(BaseModel):
 
 class MessageCreate(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(max_length=4000)
 
 
 class MessageOut(BaseModel):

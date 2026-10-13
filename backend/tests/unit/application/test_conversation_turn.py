@@ -295,3 +295,53 @@ async def test_off_topic_streak_is_restored_from_persisted_replies():
     second = await uc.submit(conv.id, user_id, uuid4(), "继续写代码")
     assert first.assistant_message.content.startswith("我专注旅行规划")
     assert second.assistant_message.content.startswith("我是旅行规划助手")
+
+
+@pytest.mark.parametrize('existing_trip', [False, True])
+async def test_model_long_dates_are_rejected_before_create_or_regenerate(existing_trip):
+    from src.domain.exceptions import InvalidDateRangeError
+    user_id = uuid4()
+    conv = Conversation(user_id=user_id)
+    trip = Trip(user_id=user_id, conversation_id=conv.id, destination=Destination('Tokyo', 'Japan'), date_range=DateRange(date(2026, 1, 1), date(2026, 1, 2)))
+    trip.status = TripStatus.GENERATED
+    parsed = replace(_parsed('confirm'), date_range=DateRange(date(2026, 1, 1), date(2026, 1, 31)))
+    generation = FakeGeneration(trip)
+    use_case = SubmitConversationTurnUseCase(MemoryConversations(conv), MemoryTrips(trip if existing_trip else None), FakeExtractor(parsed), generation)
+    with pytest.raises(InvalidDateRangeError):
+        await use_case.submit(conv.id, user_id, uuid4(), '生成')
+    assert generation.contexts == []
+    assert trip.date_range.num_days == 2
+
+
+@pytest.mark.parametrize('field', ['travelers', 'constraints', 'must_visit', 'missing_required'])
+@pytest.mark.parametrize('values', [['x'] * 51, ['x' * 2001]])
+async def test_retry_rejects_extracted_lists_before_regeneration(field, values):
+    from src.domain.exceptions import RequirementLimitError
+
+    user_id = uuid4()
+    conv = Conversation(user_id=user_id)
+    trip = Trip(
+        user_id=user_id, conversation_id=conv.id,
+        destination=Destination('Tokyo', 'Japan'),
+        date_range=DateRange(date(2026, 1, 1), date(2026, 1, 2)),
+        preferences=TravelPreferences(), status=TripStatus.PLANNING,
+    )
+    conversations = MemoryConversations(conv)
+    conversations.messages = [
+        Message(conversation_id=conv.id, role=MessageRole.USER, content='生成'),
+        Message(conversation_id=conv.id, role=MessageRole.ASSISTANT,
+                type=MessageType.GENERATION_FAILED, content='failed'),
+    ]
+    original_messages = list(conversations.messages)
+    generation = FakeGeneration(trip)
+    extractor = FakeExtractor(replace(_parsed(), **{field: values}))
+    use_case = SubmitConversationTurnUseCase(conversations, MemoryTrips(trip), extractor, generation)
+
+    with pytest.raises(RequirementLimitError) as caught:
+        await use_case.retry_generation(conv.id, user_id)
+
+    assert caught.value.http_status == 422
+    assert generation.contexts == []
+    assert conversations.messages == original_messages
+    assert trip.date_range.num_days == 2
+    assert trip.status == TripStatus.PLANNING

@@ -103,6 +103,7 @@ async def test_two_conversations_for_one_user_do_not_share_history(client):
 
 
 async def test_stateless_parse_rejects_client_supplied_history(client):
+    await _user(client)
     response = await client.post(
         "/api/v1/trips/parse",
         json={"text": "去东京", "history": {"destination": {"city": "巴黎", "country": "法国"}}},

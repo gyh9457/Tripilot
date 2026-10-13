@@ -26,7 +26,7 @@ from src.infrastructure.auth.jwt import JWTTokenService
 from src.infrastructure.auth.password import BcryptPasswordHasher
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.persistence.conversation_repository import SQLModelConversationRepository
-from src.infrastructure.persistence.database import get_session
+from src.infrastructure.persistence.database import get_session, get_session_factory
 from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
 from src.infrastructure.persistence.user_repository import SQLModelUserRepository
 from src.presentation.app import create_app
@@ -34,6 +34,7 @@ from src.presentation.dependencies import (
     get_auth_use_cases,
     get_conversation_turn_use_case,
     get_redis,
+    get_rate_limiter,
     get_trip_use_cases,
 )
 
@@ -125,8 +126,13 @@ class FakeEmailSender(EmailSender):
 
 
 @pytest_asyncio.fixture
-async def client(db_engine) -> AsyncGenerator["TestClient", None]:
+async def client(db_engine, rate_redis) -> AsyncGenerator["TestClient", None]:
+    from src.infrastructure.rate_limits import RedisRateLimiter
+    keys = [key async for key in rate_redis.scan_iter(match="tripilot:rate:*")]
+    if keys:
+        await rate_redis.delete(*keys)
     app = create_app()
+    app.dependency_overrides[get_rate_limiter] = lambda: RedisRateLimiter(rate_redis)
     factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
     queue = FakeJobQueue()
@@ -177,6 +183,7 @@ async def client(db_engine) -> AsyncGenerator["TestClient", None]:
             turn_extractor, override_trip_uc(session),
         )
 
+    app.dependency_overrides[get_session_factory] = lambda: factory
     app.dependency_overrides[get_session] = override_get_session
     app.dependency_overrides[get_auth_use_cases] = override_auth_uc
     app.dependency_overrides[get_trip_use_cases] = override_trip_uc
@@ -184,7 +191,7 @@ async def client(db_engine) -> AsyncGenerator["TestClient", None]:
     app.dependency_overrides[get_conversation_turn_use_case] = override_turn_uc
 
     transport = ASGITransport(app=app)
-    async with TestClient(transport=transport, base_url="http://test") as c:
+    async with TestClient(transport=transport, base_url="http://test", headers={"Origin": "http://localhost:3000"}) as c:
         c.queue = queue
         c.redis = redis
         c.email_sender = email_sender

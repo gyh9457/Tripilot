@@ -1,3 +1,4 @@
+from src.application.requirement_limits import validate_parsed_requirement
 from src.domain.services.requirement_extractor import RequirementExtractor
 from src.domain.value_objects.requirement import ParsedRequirement
 
@@ -11,4 +12,6 @@ class ParseRequirementUseCase:
     async def parse(
         self, text: str, history: ParsedRequirement | None = None
     ) -> ParsedRequirement:
-        return await self.extractor.parse(text, history)
+        parsed = await self.extractor.parse(text, history)
+        validate_parsed_requirement(parsed)
+        return parsed

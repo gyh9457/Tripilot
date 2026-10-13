@@ -23,6 +23,12 @@ class FakeUserRepository(UserRepository):
     async def get_by_id(self, user_id) -> User | None:
         return next((u for u in self._users.values() if u.id == user_id), None)
 
+    async def update_password_and_revoke(self, user_id, hashed_password):
+        user = await self.get_by_id(user_id)
+        assert user is not None
+        user.hashed_password = hashed_password
+        user.token_version += 1
+
     async def get_by_email(self, email: str) -> User | None:
         return self._users.get(email)
 

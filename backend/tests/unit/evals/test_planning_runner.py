@@ -57,7 +57,11 @@ async def test_provider_failure_is_not_a_quality_failure(monkeypatch):
         raise RuntimeError("Bearer secret-do-not-persist")
 
     monkeypatch.setattr(client, "llm_chat", fail)
-    report = await run_suite(load_cases()[:1], mode="model")
+    from uuid import uuid4
+
+    from src.application.model_actor import model_actor
+    with model_actor(uuid4()):
+        report = await run_suite(load_cases()[:1], mode="model")
     assert report["cases"][0]["output"]["error"] == "llm_provider"
     assert all(s["status"] == "execution_error" for s in report["cases"][0]["scores"])
     assert "secret-do-not-persist" not in str(report)
@@ -235,9 +239,15 @@ async def test_model_run_overrides_request_timeout_and_records_effective_config(
         )
 
     monkeypatch.setattr(client, "acompletion", completion)
-    report = await run_suite([case], mode="model", request_timeout_seconds=900)
-    assert captured == [900, 900, 900, 900]
-    assert report["metadata"]["model"]["timeout_seconds"] == 900
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from src.application.model_actor import model_actor
+    monkeypatch.setattr(client, "get_model_quota", lambda: AsyncMock())
+    with model_actor(uuid4()):
+        report = await run_suite([case], mode="model", request_timeout_seconds=45)
+    assert captured == [45, 45, 45, 45]
+    assert report["metadata"]["model"]["timeout_seconds"] == 45
     assert report["cases"][0]["output"]["plan"]
     with pytest.raises(ValueError):
         await run_suite([case], request_timeout_seconds=0)

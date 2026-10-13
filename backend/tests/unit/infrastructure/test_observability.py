@@ -1,9 +1,13 @@
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
 
+import pytest
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from src.application.model_actor import model_actor
 from src.infrastructure.llm import client
 from src.infrastructure.observability.generation import (
     generation_telemetry,
@@ -150,3 +154,11 @@ def test_w3c_carrier_restores_parent_trace():
         "consumer", context=extract_trace_context(carrier)
     ) as consumer:
         assert consumer.get_span_context().trace_id == producer.get_span_context().trace_id
+
+
+@pytest.fixture(autouse=True)
+def admitted_model_actor(monkeypatch):
+    """Observability tests exercise supplier outcomes after successful admission."""
+    monkeypatch.setattr(client, "get_model_quota", lambda: AsyncMock())
+    with model_actor(uuid4()):
+        yield

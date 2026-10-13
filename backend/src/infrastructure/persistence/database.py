@@ -1,6 +1,7 @@
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 
+from anyio import CancelScope
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -30,6 +31,12 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
     return _session_factory
 
 
-async def get_session() -> AsyncIterator[AsyncSession]:
-    async with get_session_factory()() as session:
+async def get_session() -> AsyncGenerator[AsyncSession]:
+    session = get_session_factory()()
+    try:
         yield session
+    finally:
+        # Streaming disconnects cancel the surrounding AnyIO scope repeatedly.
+        # Finish rollback/close before returning this connection to the pool.
+        with CancelScope(shield=True):
+            await session.close()

@@ -4,6 +4,7 @@ class DomainError(Exception):
 
 
 class InvalidDateRangeError(DomainError):
+    http_status = 422
     code = "invalid_date_range"
 
 
@@ -52,3 +53,61 @@ class ResetTokenError(DomainError):
 
 class IncompleteRequirementError(DomainError):
     code = "incomplete_requirement"
+
+
+class RegistrationClosedError(DomainError):
+    http_status = 403
+    code = "registration_closed"
+
+
+class RateLimitUnavailableError(DomainError):
+    code = "rate_limit_unavailable"
+    http_status = 503
+
+
+class RateLimitExceededError(DomainError):
+    code = "rate_limit_exceeded"
+    http_status = 429
+
+    def __init__(self, message: str, retry_after: int):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+class RequirementLimitError(DomainError):
+    code = "requirement_limit_exceeded"
+    http_status = 422
+
+
+class ModelAdmissionError(DomainError):
+    """A refusal must escape parser retries and planner fallbacks unchanged."""
+
+
+class ModelActorRequiredError(ModelAdmissionError):
+    code = "model_actor_required"
+    http_status = 401
+
+
+class ModelAccountInactiveError(ModelAdmissionError):
+    code = "model_account_inactive"
+    http_status = 403
+
+
+class ModelUnavailableError(ModelAdmissionError):
+    code = "model_unavailable"
+    http_status = 503
+
+
+class ModelQuotaUnavailableError(ModelAdmissionError):
+    code = "model_quota_unavailable"
+    http_status = 503
+
+
+class ModelQuotaExceededError(ModelAdmissionError):
+    code = "model_quota_exceeded"
+    http_status = 429
+
+    def __init__(self, reset_at, retry_after: int):
+        super().__init__(f"今日模型调用额度已用尽，请于 {reset_at.isoformat()} 后重试。")
+        self.reset_at = reset_at
+        self.retry_after = retry_after

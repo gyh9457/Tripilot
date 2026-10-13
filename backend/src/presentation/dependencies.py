@@ -1,9 +1,10 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 
 import redis.asyncio as aioredis
 from fastapi import Depends, Request
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from src.application.model_actor import model_actor
 from src.application.use_cases.auth_use_cases import AuthUseCases
 from src.application.use_cases.conversation_turn_use_case import SubmitConversationTurnUseCase
 from src.application.use_cases.conversation_use_cases import ConversationUseCases
@@ -22,15 +23,16 @@ from src.infrastructure.auth.jwt import JWTTokenService
 from src.infrastructure.auth.password import BcryptPasswordHasher
 from src.infrastructure.config import settings
 from src.infrastructure.email.console_email import ConsoleEmailSender
-from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.jobs.progress import RedisGenerationProgress
+from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.jobs.queue import ArqJobQueue
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
 from src.infrastructure.llm.requirement_parser import LLMRequirementExtractor
 from src.infrastructure.persistence.conversation_repository import SQLModelConversationRepository
-from src.infrastructure.persistence.database import get_session
+from src.infrastructure.persistence.database import get_session, get_session_factory
 from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
 from src.infrastructure.persistence.user_repository import SQLModelUserRepository
+from src.infrastructure.rate_limits import RedisRateLimiter, rate_key
 
 
 def get_trip_repository(session: AsyncSession = Depends(get_session)) -> TripRepository:
@@ -71,6 +73,22 @@ def get_auth_use_cases(
         token_service=tokens,
         email_sender=email_sender,
     )
+
+
+def get_stream_session_check(
+    request: Request,
+    auth: AuthUseCases = Depends(get_auth_use_cases),
+    factory: async_sessionmaker[AsyncSession] = Depends(get_session_factory),
+) -> Callable[[], Awaitable[User]]:
+    """Each SSE revalidation uses its own short session and injected auth services."""
+    async def check() -> User:
+        async with factory() as session:
+            independent_auth = AuthUseCases(
+                SQLModelUserRepository(session), auth.password_hasher,
+                auth.token_service, auth.email_sender,
+            )
+            return await independent_auth.get_user_from_token(request.cookies["access_token"])
+    return check
 
 
 def get_redis() -> aioredis.Redis:
@@ -127,3 +145,21 @@ async def get_current_user(
     if not token:
         raise InvalidCredentialsError("未登录")
     return await auth.get_user_from_token(token)
+
+
+def get_rate_limiter(redis=Depends(get_redis)) -> RedisRateLimiter:
+    return RedisRateLimiter(redis)
+
+
+async def get_paid_user(
+    request: Request,
+    user: User = Depends(get_current_user),
+    limiter: RedisRateLimiter = Depends(get_rate_limiter),
+) -> AsyncGenerator[User]:
+    ip = request.client.host if request.client else "unknown"
+    await limiter.check([
+        (rate_key("paid-user", str(user.id)), settings.paid_user_per_minute),
+        (rate_key("paid-ip", ip), settings.paid_ip_per_minute),
+    ])
+    with model_actor(user.id):
+        yield user

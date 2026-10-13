@@ -10,7 +10,7 @@ from src.infrastructure.auth.password import BcryptPasswordHasher
 from src.infrastructure.persistence.database import get_session
 from src.infrastructure.persistence.user_repository import SQLModelUserRepository
 from src.presentation.app import create_app
-from src.presentation.dependencies import get_auth_use_cases
+from src.presentation.dependencies import get_auth_use_cases, get_rate_limiter
 
 
 class FakeEmailSender:
@@ -22,8 +22,13 @@ class FakeEmailSender:
 
 
 @pytest_asyncio.fixture
-async def client(db_engine):
+async def client(db_engine, rate_redis):
+    from src.infrastructure.rate_limits import RedisRateLimiter
+    keys = [key async for key in rate_redis.scan_iter(match="tripilot:rate:*")]
+    if keys:
+        await rate_redis.delete(*keys)
     app = create_app()
+    app.dependency_overrides[get_rate_limiter] = lambda: RedisRateLimiter(rate_redis)
     factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
     email_sender = FakeEmailSender()
 
@@ -43,7 +48,7 @@ async def client(db_engine):
     app.dependency_overrides[get_auth_use_cases] = override_auth_uc
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
+    async with AsyncClient(transport=transport, base_url="http://test", headers={"Origin": "http://localhost:3000"}) as c:
         c.email_sender = email_sender
         yield c
 

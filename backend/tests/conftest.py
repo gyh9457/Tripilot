@@ -2,12 +2,15 @@ import os
 
 # Set these before application imports; never inherit real service credentials.
 os.environ.update({
+    "APP_ENV": "test",
+    "CORS_ORIGINS": "http://localhost:3000",
     "LLM_API_KEY": "test-only",
     "LLM_BASE_URL": "http://127.0.0.1:9/v1",
     "LLM_MODEL": "gpt-4o-mini",
     "AMAP_MCP_KEY": "",
     "JWT_SECRET": "test-secret",
     "COOKIE_SECURE": "false",
+    "REGISTRATION_ENABLED": "true",
     "FRONTEND_URL": "https://localhost:3000",
     "OTEL_ENABLED": "false",
     "OTEL_METRICS_ENABLED": "false",
@@ -59,3 +62,21 @@ async def db_engine():
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.drop_all)
     await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def rate_redis():
+    """Use only an explicitly named loopback Redis test database (never application data)."""
+    from urllib.parse import urlsplit
+    import redis.asyncio as redis
+
+    url = os.environ.get("REDIS_URL_TEST")
+    if not url:
+        pytest.fail("REDIS_URL_TEST must name a dedicated loopback Redis test database")
+    parsed = urlsplit(url)
+    if parsed.hostname not in {"localhost", "127.0.0.1", "::1"} or parsed.path != "/15":
+        pytest.fail("REDIS_URL_TEST must use loopback and dedicated database 15")
+    connection = redis.from_url(url, decode_responses=True)
+    await connection.ping()
+    yield connection
+    await connection.aclose()

@@ -1,5 +1,7 @@
 import asyncio
 from typing import Any, cast
+from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -10,6 +12,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.sdk.trace.sampling import TraceIdRatioBased
 
+from src.application.model_actor import model_actor
 from src.infrastructure.llm import client
 
 
@@ -217,9 +220,11 @@ async def test_explicit_free_model_is_known_and_arbitrary_model_label_is_bounded
         return response(model="free-model")
 
     monkeypatch.setattr(client, "acompletion", complete)
-    await client.llm_chat([], model="arbitrary/request-id-model")
+    await client.llm_chat([])
     cost = points(metric_reader, "tripilot.llm.estimated_cost")
-    assert cost[0].value == 0 and cost[0].attributes["model"] == "other"
+    assert cost[0].value == 0 and cost[0].attributes["model"] == "openai/gpt-4o-mini"
+    from src.infrastructure.observability.metrics import _model_label
+    assert _model_label("arbitrary/request-id-model") == "other"
     assert not points(metric_reader, "tripilot.llm.cost_unknown")
 
 
@@ -312,3 +317,11 @@ def test_export_failure_on_shutdown_does_not_escape(monkeypatch):
     monkeypatch.setattr(metrics, "_provider", FailedProvider())
     metrics.shutdown_metrics()
     assert metrics._provider is None
+
+
+@pytest.fixture(autouse=True)
+def admitted_model_actor(monkeypatch):
+    """Observability tests exercise supplier outcomes after successful admission."""
+    monkeypatch.setattr(client, "get_model_quota", lambda: AsyncMock())
+    with model_actor(uuid4()):
+        yield

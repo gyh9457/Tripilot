@@ -1,10 +1,10 @@
-import os
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from jose import ExpiredSignatureError, JWTError, jwt
 
 from src.domain.exceptions import InvalidTokenError
+from src.infrastructure.config import settings
 
 ALGORITHM = "HS256"
 
@@ -13,7 +13,7 @@ _INVALID_TYPE = "unexpected token type"
 
 class JWTTokenService:
     def __init__(self, secret: str | None = None) -> None:
-        configured_secret = secret if secret is not None else os.getenv("JWT_SECRET")
+        configured_secret = secret if secret is not None else settings.jwt_secret
         if not configured_secret or not configured_secret.strip() or configured_secret.strip() in {
             "dev-secret-change-me", "change-me-in-prod",
         }:

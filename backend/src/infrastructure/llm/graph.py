@@ -1,3 +1,5 @@
+from src.domain.exceptions import ModelAdmissionError
+
 """行程生成的 LangGraph 编排。
 
 图结构:
@@ -21,8 +23,8 @@ from pydantic import ValidationError
 
 from src.domain.entities.trip import Trip
 from src.domain.services.text_redaction import redact_sensitive
-from src.domain.value_objects.planning_context import PlanningContext
 from src.domain.value_objects.generation_progress import GenerationStage, ProgressCallback
+from src.domain.value_objects.planning_context import PlanningContext
 from src.infrastructure.llm import client
 from src.infrastructure.llm.mcp_bridge import McpSession, amap_bridge
 from src.infrastructure.llm.prompts import SYSTEM_PROMPT, build_context_messages, build_user_prompt
@@ -264,7 +266,9 @@ async def _generate(state: PlanState) -> dict[str, Any]:
                 result["messages"] = messages
                 return result
             content = await _run_tool_loop(messages, tool_schemas, mcp, progress)
-    except Exception:
+    except ModelAdmissionError:
+        raise
+    except Exception:  # noqa: BLE001 — supplier failures use the existing fallback
         if progress is not None:
             await progress(GenerationStage.GENERATING)
         logger.warning("高德 MCP 工具循环异常，降级纯模型")

@@ -3,8 +3,10 @@
 import argparse
 import asyncio
 import json
+import os
 from pathlib import Path
 from unittest.mock import patch
+from uuid import UUID
 
 from evals.planning.cases import CASE_FILE, load_cases
 from evals.planning.reports import (
@@ -15,8 +17,12 @@ from evals.planning.reports import (
     write_report,
 )
 from evals.planning.runner import run_suite
+from src.application.model_actor import model_actor
+from src.domain.exceptions import ModelAdmissionError
+from src.infrastructure import model_quota
 from src.infrastructure.config import Settings
 from src.infrastructure.llm import client
+from src.infrastructure.observability.diagnostics import configure_diagnostics
 
 
 def main():
@@ -26,13 +32,14 @@ def main():
     run.add_argument("--mode", choices=["contract", "model"], default="contract")
     run.add_argument("--cases", type=Path, default=CASE_FILE)
     run.add_argument("--case", action="append", dest="ids")
-    run.add_argument("--env-file", type=Path)
+    run.add_argument("--env-file", type=Path, help="Model settings file; model mode also requires exported DATABASE_URL")
     run.add_argument(
         "--request-timeout",
         type=int,
         default=120,
         help="Model request timeout in seconds; applies only to this evaluation process",
     )
+    run.add_argument("--actor", type=UUID, help="Active account UUID required for model mode")
     run.add_argument("--output", type=Path, required=True)
     review = commands.add_parser("review")
     review.add_argument("report", type=Path)
@@ -59,9 +66,16 @@ def main():
                 if args.env_file
                 else client.settings
             )
+            configure_diagnostics(settings)
+            if args.mode == "model" and not os.environ.get("DATABASE_URL"):
+                parser.error("model mode requires exported DATABASE_URL")
+            if args.mode == "model" and args.actor is None:
+                parser.error("model mode requires --actor")
+            if args.mode == "model" and not 0 < args.request_timeout <= 120:
+                parser.error("model request timeout must be between 1 and 120 seconds")
             if args.mode == "model" and not settings.llm_api_key:
                 raise ValueError("model mode requires configured LLM_API_KEY")
-            with patch.object(client, "settings", settings):
+            with model_actor(args.actor), patch.object(client, "settings", settings), patch.object(model_quota, "settings", settings):
                 report = asyncio.run(
                     run_suite(
                         cases,
@@ -96,6 +110,8 @@ def main():
             )
             if failed:
                 raise SystemExit(1)
+    except ModelAdmissionError as exc:
+        parser.exit(2, f"Evaluation rejected: {exc.code}.\n")
     except (ValueError, KeyError, OSError) as exc:
         # Do not expose provider/config parsing errors or environment values.
         parser.exit(2, f"Evaluation input rejected ({type(exc).__name__}).\n")

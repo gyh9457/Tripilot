@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import datetime
 from datetime import date, time
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.domain.entities.trip import Trip, TripStatus
 from src.domain.value_objects.date_range import DateRange
@@ -12,23 +13,47 @@ from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
 from src.domain.value_objects.requirement import ParsedRequirement
 
+Description = Annotated[str, Field(max_length=2000)]
+BoundedList = Annotated[list[Description], Field(max_length=50)]
 
-class DestinationIn(BaseModel):
+
+class DestinationOut(BaseModel):
     city: str
     country: str
     region: str | None = None
 
 
-class DateRangeIn(BaseModel):
+class DestinationIn(DestinationOut):
+    city: str = Field(max_length=4000)
+    country: str = Field(max_length=4000)
+    region: str | None = Field(default=None, max_length=4000)
+
+
+class DateRangeOut(BaseModel):
     start_date: date
     end_date: date
 
 
-class PreferencesIn(BaseModel):
+class DateRangeIn(DateRangeOut):
+    @model_validator(mode="after")
+    def bounded_dates(self):
+        if not 1 <= (self.end_date - self.start_date).days + 1 <= 30:
+            raise ValueError("date range must contain 1 to 30 days")
+        return self
+
+
+class PreferencesOut(BaseModel):
     interests: list[str] = Field(default_factory=list)
     budget_level: str = "medium"
     pace: str = "moderate"
     accommodation_type: str | None = None
+
+
+class PreferencesIn(PreferencesOut):
+    interests: BoundedList = Field(default_factory=list)
+    budget_level: str = Field(default="medium", max_length=4000)
+    pace: str = Field(default="moderate", max_length=4000)
+    accommodation_type: str | None = Field(default=None, max_length=4000)
 
 
 class CreateTripRequest(BaseModel):
@@ -41,9 +66,9 @@ class CreateTripRequest(BaseModel):
 
 
 class ParsedRequirementOut(BaseModel):
-    destination: DestinationIn | None = None
-    date_range: DateRangeIn | None = None
-    preferences: PreferencesIn = Field(default_factory=PreferencesIn)
+    destination: DestinationOut | None = None
+    date_range: DateRangeOut | None = None
+    preferences: PreferencesOut = Field(default_factory=PreferencesOut)
     travelers: list[str] = Field(default_factory=list)
     constraints: list[str] = Field(default_factory=list)
     must_visit: list[str] = Field(default_factory=list)
@@ -55,7 +80,7 @@ class ParsedRequirementOut(BaseModel):
     def from_domain(cls, parsed: ParsedRequirement) -> "ParsedRequirementOut":
         return cls(
             destination=(
-                DestinationIn(
+                DestinationOut(
                     city=parsed.destination.city,
                     country=parsed.destination.country,
                     region=parsed.destination.region,
@@ -64,14 +89,14 @@ class ParsedRequirementOut(BaseModel):
                 else None
             ),
             date_range=(
-                DateRangeIn(
+                DateRangeOut(
                     start_date=parsed.date_range.start_date,
                     end_date=parsed.date_range.end_date,
                 )
                 if parsed.date_range
                 else None
             ),
-            preferences=PreferencesIn(
+            preferences=PreferencesOut(
                 interests=parsed.preferences.interests,
                 budget_level=parsed.preferences.budget_level,
                 pace=parsed.preferences.pace,
@@ -121,7 +146,14 @@ class ParsedRequirementOut(BaseModel):
 
 class ParseRequirementRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    text: str
+    text: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("text")
+    @classmethod
+    def nonblank(cls, value):
+        if not value.strip():
+            raise ValueError("text must not be blank")
+        return value
 
 
 class TripItemOut(BaseModel):
@@ -146,9 +178,9 @@ class DayOut(BaseModel):
 
 class TripOut(BaseModel):
     id: str
-    destination: DestinationIn
-    date_range: DateRangeIn
-    preferences: PreferencesIn = Field(default_factory=PreferencesIn)
+    destination: DestinationOut
+    date_range: DateRangeOut
+    preferences: PreferencesOut = Field(default_factory=PreferencesOut)
     status: str
     days: list[DayOut] = Field(default_factory=list)
     conversation_id: UUID | None = None
@@ -188,16 +220,16 @@ class TripOut(BaseModel):
             )
         return cls(
             id=str(trip.id),
-            destination=DestinationIn(
+            destination=DestinationOut(
                 city=trip.destination.city,
                 country=trip.destination.country,
                 region=trip.destination.region,
             ),
-            date_range=DateRangeIn(
+            date_range=DateRangeOut(
                 start_date=trip.date_range.start_date,
                 end_date=trip.date_range.end_date,
             ),
-            preferences=PreferencesIn(
+            preferences=PreferencesOut(
                 interests=trip.preferences.interests,
                 budget_level=trip.preferences.budget_level,
                 pace=trip.preferences.pace,
@@ -211,9 +243,41 @@ class TripOut(BaseModel):
         )
 
 
+class TripItemIn(TripItemOut):
+    id: str = Field(max_length=4000)
+    type: str = Field(max_length=4000)
+    name: str = Field(max_length=4000)
+    description: str = Field(default="", max_length=2000)
+
+    @field_validator("location")
+    @classmethod
+    def bounded_location(cls, value: dict | None) -> dict | None:
+        pending: list[object] = [value]
+        while pending:
+            item = pending.pop()
+            if isinstance(item, str) and len(item) > 4000:
+                raise ValueError("location strings must contain at most 4000 characters")
+            if isinstance(item, list):
+                if len(item) > 50:
+                    raise ValueError("location lists must contain at most 50 items")
+                pending.extend(item)
+            elif isinstance(item, dict):
+                pending.extend(item.keys())
+                pending.extend(item.values())
+        return value
+
+
+class DayIn(BaseModel):
+    id: str = Field(max_length=4000)
+    day_number: int
+    date: datetime.date | None = None
+    items: list[TripItemIn] = Field(default_factory=list, max_length=50)
+    cover_image: str | None = Field(default=None, max_length=4000)
+
+
 class UpdateTripRequest(BaseModel):
     status: str | None = None
-    days: list[DayOut] | None = None
+    days: list[DayIn] | None = Field(default=None, max_length=50)
 
     @field_validator("status")
     @classmethod

@@ -3,32 +3,33 @@ from jose import ExpiredSignatureError, jwt as jose_jwt
 from uuid import uuid4
 
 from src.domain.exceptions import InvalidTokenError
+from src.infrastructure.config import settings
 from src.infrastructure.auth.jwt import ALGORITHM, JWTTokenService
 from src.infrastructure.auth.password import BcryptPasswordHasher
 
 
 def test_token_service_requires_configured_secret(monkeypatch):
-    monkeypatch.delenv("JWT_SECRET", raising=False)
+    monkeypatch.setattr(settings, "jwt_secret", "")
     with pytest.raises(ValueError, match="JWT_SECRET"):
         JWTTokenService()
 
 
 @pytest.mark.parametrize("secret", ["", "   ", "dev-secret-change-me", "change-me-in-prod"])
 def test_token_service_rejects_invalid_environment_secret(monkeypatch, secret):
-    monkeypatch.setenv("JWT_SECRET", secret)
+    monkeypatch.setattr(settings, "jwt_secret", secret)
     with pytest.raises(ValueError, match="JWT_SECRET"):
         JWTTokenService()
 
 
 @pytest.mark.parametrize("secret", ["", "   ", "dev-secret-change-me", "change-me-in-prod"])
 def test_explicit_invalid_secret_does_not_fall_back_to_environment(monkeypatch, secret):
-    monkeypatch.setenv("JWT_SECRET", "test-environment-secret")
+    monkeypatch.setattr(settings, "jwt_secret", "test-environment-secret")
     with pytest.raises(ValueError, match="JWT_SECRET"):
         JWTTokenService(secret=secret)
 
 
 def test_token_service_uses_environment_secret(monkeypatch):
-    monkeypatch.setenv("JWT_SECRET", "test-environment-secret")
+    monkeypatch.setattr(settings, "jwt_secret", "test-environment-secret")
     svc = JWTTokenService()
     user_id = uuid4()
     token = svc.create_access_token(user_id, token_version=2)
@@ -36,7 +37,7 @@ def test_token_service_uses_environment_secret(monkeypatch):
 
 
 def test_explicit_secret_takes_precedence_over_environment(monkeypatch):
-    monkeypatch.setenv("JWT_SECRET", "test-environment-secret")
+    monkeypatch.setattr(settings, "jwt_secret", "test-environment-secret")
     svc = JWTTokenService(secret="test-explicit-secret")
     user_id = uuid4()
     token = svc.create_access_token(user_id, token_version=2)

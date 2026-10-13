@@ -7,7 +7,11 @@ from litellm.exceptions import RateLimitError, Timeout
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
+from src.application.model_actor import current_model_actor
+from src.domain.exceptions import ModelUnavailableError
 from src.infrastructure.config import settings
+from src.infrastructure.model_quota import get_model_quota
+from src.infrastructure.observability.diagnostics import configure_diagnostics
 from src.infrastructure.observability.generation import record_llm_usage
 from src.infrastructure.observability.metrics import record_llm_call, record_llm_response
 
@@ -17,7 +21,7 @@ tracer = trace.get_tracer(__name__)
 def _llm_error_type(exc: BaseException) -> str:
     if isinstance(exc, asyncio.CancelledError):
         return "worker_cancelled"
-    if isinstance(exc, Timeout):
+    if isinstance(exc, (Timeout, TimeoutError)):
         return "llm_timeout"
     if isinstance(exc, RateLimitError):
         return "llm_rate_limited"
@@ -77,7 +81,7 @@ def _observe_response(span, response: ModelResponse, request_model: str) -> None
         span.set_attribute("gen_ai.response.finish_reasons", [str(finish_reason)])
     try:
         cost = float(completion_cost(completion_response=response))
-    except Exception:
+    except Exception:  # noqa: BLE001 — supplier pricing metadata may be unavailable
         cost = None
     if cost is not None:
         span.set_attribute("tripilot.gen_ai.cost.usd", cost)
@@ -98,31 +102,47 @@ def _resolve_model(model: str | None) -> str:
     return resolved
 
 
+async def _admit(model: str | None) -> str:
+    configure_diagnostics(settings)
+    actor = current_model_actor()
+    configured = settings.llm_model
+    if not configured or not settings.llm_base_url or not settings.llm_api_key or (model is not None and _resolve_model(model) != _resolve_model(None)):
+        raise ModelUnavailableError("模型服务配置不可用，请联系管理员。")
+    await get_model_quota().consume(actor)
+    return _resolve_model(None)
+
+
+async def _request(**kwargs):
+    # Bound the entire supplier operation as well as each SDK network timeout.
+    async with asyncio.timeout(120):
+        return await acompletion(**kwargs)
+
+
 async def llm_complete(
     system_prompt: str,
     user_prompt: str,
     *,
     model: str | None = None,
 ) -> str:
-    resolved_model = _resolve_model(model)
+    messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
+    resolved_model = await _admit(model)
     with tracer.start_as_current_span(
         "gen_ai.chat", record_exception=False
     ) as span:
         try:
             response = cast(
                 ModelResponse,
-                await acompletion(
+                await _request(
                     model=resolved_model,
                     api_base=settings.llm_base_url or None,
                     api_key=settings.llm_api_key or None,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
+                    messages=messages,
                     temperature=0.7,
                     stream=False,
                     drop_params=True,
                     timeout=120,
+                    num_retries=0,
+                    max_retries=0,
                 ),
             )
         except (Exception, asyncio.CancelledError) as exc:
@@ -147,14 +167,14 @@ async def llm_chat(
 
     仅用于需要工具调用的生成链路；纯文本场景仍用 `llm_complete`。
     """
-    resolved_model = _resolve_model(model)
+    resolved_model = await _admit(model)
     with tracer.start_as_current_span(
         "gen_ai.chat", record_exception=False
     ) as span:
         try:
             response = cast(
                 ModelResponse,
-                await acompletion(
+                await _request(
                     model=resolved_model,
                     api_base=settings.llm_base_url or None,
                     api_key=settings.llm_api_key or None,
@@ -165,6 +185,8 @@ async def llm_chat(
                     stream=False,
                     drop_params=True,
                     timeout=120,
+                    num_retries=0,
+                    max_retries=0,
                 ),
             )
         except (Exception, asyncio.CancelledError) as exc:

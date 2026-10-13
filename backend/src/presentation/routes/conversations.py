@@ -10,6 +10,7 @@ from src.presentation.dependencies import (
     get_conversation_turn_use_case,
     get_conversation_use_cases,
     get_current_user,
+    get_paid_user,
 )
 from src.presentation.schemas.conversations import (
     ConversationCreate,
@@ -30,7 +31,7 @@ router = APIRouter(prefix="/conversations", tags=["conversations"])
 async def submit_turn(
     conversation_id: UUID,
     body: TurnRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_paid_user),
     turns: SubmitConversationTurnUseCase = Depends(get_conversation_turn_use_case),
 ) -> TurnResponse:
     result = await turns.submit(conversation_id, current_user.id, body.message_id, body.text)
@@ -45,7 +46,7 @@ async def submit_turn(
 @router.post("/{conversation_id}/generation/retry", response_model=TripOut)
 async def retry_generation(
     conversation_id: UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_paid_user),
     turns: SubmitConversationTurnUseCase = Depends(get_conversation_turn_use_case),
 ) -> TripOut:
     return TripOut.from_domain(await turns.retry_generation(conversation_id, current_user.id))

@@ -1,7 +1,7 @@
 import uuid
 from datetime import date as date_type, datetime, time, timezone
 
-from sqlalchemy import JSON, Column, Integer, Text
+from sqlalchemy import JSON, Boolean, Column, Integer, Text
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -19,6 +19,7 @@ class UserModel(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_utc_now)
     # 会话吊销计数：重置密码时自增，旧令牌因 token_version 不匹配而失效（auth-password-reset）。
     token_version: int = Field(default=0, sa_column=Column(Integer(), nullable=False, server_default="0"))
+    is_active: bool = Field(default=True, sa_column=Column(Boolean(), nullable=False, server_default="true"))
     trips: list["TripModel"] = Relationship(back_populates="user")
 
 
@@ -106,3 +107,10 @@ class MessageModel(SQLModel, table=True):
     # 与 alembic 迁移 c3d4e5f6a7b8 列宽对齐。无 DB CHECK（设计决策 5）。
     type: str | None = Field(default=None, max_length=32)
     created_at: datetime = Field(default_factory=_utc_now)
+
+
+class ModelQuotaModel(SQLModel, table=True):
+    __tablename__ = "model_daily_quotas"  # type: ignore[assignment]
+    day: date_type = Field(primary_key=True)
+    scope: str = Field(primary_key=True, max_length=64)
+    used: int = Field(default=0)

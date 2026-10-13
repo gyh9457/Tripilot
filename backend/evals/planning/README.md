@@ -62,10 +62,13 @@ uv run python -m evals.planning.run run --mode contract --output /tmp/planning-c
 ### 运行真实模型评测
 
 ```bash
-uv run python -m evals.planning.run run --mode model --request-timeout 900 --output evals/planning/runs/2026-10-09-initial/initial-run.json
+export DATABASE_URL="postgresql+asyncpg://USER:PASSWORD@HOST:5432/DATABASE"
+uv run python -m evals.planning.run run --mode model --actor ACTIVE_ACCOUNT_UUID --request-timeout 120 --output /tmp/planning-model.json
 ```
 
-`--request-timeout 900` 表示每次模型请求最多等待 900 秒，整个评测可能更久。不指定时默认是 120 秒。模型生成行程可能需要几分钟，终端会显示正在等待哪一步，以及响应耗时。
+真实模式必须提供有效且启用的账号 UUID，并显式导出目标数据库 `DATABASE_URL`；`--env-file` 只选择模型与额度设置，不替代导出的数据库地址。每次供应商请求均扣除该账号和全局当日额度，失败也不退还。`--request-timeout` 默认且最大为 120 秒，可设置更短时间，大于 120 会被拒绝。额度或账号拒绝会终止评测，不生成规划回退。终端会显示当前步骤和响应耗时。
+
+已有 900 秒报告和冻结基线保持历史记录；不同请求超时条件的新报告不可直接比较，应按新的条件建立独立基线。contract 模式仍使用固定响应，无需账号或数据库。
 
 其他常用参数：
 

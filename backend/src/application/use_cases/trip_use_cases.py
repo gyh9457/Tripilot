@@ -5,9 +5,11 @@ from uuid import UUID
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
+from src.application.requirement_limits import validate_trip_requirements
 from src.domain.entities.conversation import Message, MessageRole, MessageType
 from src.domain.entities.trip import Trip, TripStatus
 from src.domain.exceptions import (
+    ModelAdmissionError,
     ConversationNotFoundError,
     ConversationRequiredError,
     TripNotFoundError,
@@ -64,6 +66,7 @@ class TripUseCases:
         conversation_id: UUID,
         context: PlanningContext | None = None,
     ) -> tuple[Trip, bool]:
+        validate_trip_requirements(destination, date_range, preferences)
         # 行程不能脱离会话独立存在（trip-generation spec）。
         # 应用层防御性拦截：通常 presentation 层 Pydantic 已拦截 None，
         # 此处应对内部调用/worker 路径的 type drift。
@@ -287,6 +290,6 @@ class TripUseCases:
 
 
 def _summarize_exception(exc: BaseException) -> str:
-    # 截短错误消息防止对话流被超长堆栈污染。
-    msg = str(exc) or exc.__class__.__name__
-    return msg[:500]
+    if isinstance(exc, ModelAdmissionError):
+        return f"{exc.code}: {exc}"
+    return "生成暂时失败，请稍后重试。"

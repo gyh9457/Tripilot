@@ -1,5 +1,3 @@
-import os
-
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from jose import ExpiredSignatureError
@@ -8,9 +6,12 @@ from src.application.use_cases.auth_use_cases import AuthUseCases
 from src.domain.exceptions import (
     InvalidCredentialsError,
     InvalidTokenError,
+    RegistrationClosedError,
     ResetTokenError,
 )
-from src.presentation.dependencies import get_auth_use_cases
+from src.infrastructure.config import settings
+from src.infrastructure.rate_limits import RedisRateLimiter, rate_key
+from src.presentation.dependencies import get_auth_use_cases, get_rate_limiter
 from src.presentation.schemas.auth import (
     ForgotPasswordRequest,
     LoginRequest,
@@ -21,7 +22,7 @@ from src.presentation.schemas.auth import (
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+COOKIE_SECURE = settings.cookie_secure
 
 
 def _set_auth_cookies(response: JSONResponse, access_token: str, refresh_token: str):
@@ -50,6 +51,8 @@ async def register(
     body: RegisterRequest,
     auth: AuthUseCases = Depends(get_auth_use_cases),
 ):
+    if not settings.registration_enabled:
+        raise RegistrationClosedError("注册暂未开放，请联系管理员")
     user = await auth.register(body.email, body.password, body.display_name)
     access, refresh = await auth.login(body.email, body.password)
     response = JSONResponse(
@@ -65,8 +68,16 @@ async def register(
 @router.post("/login")
 async def login(
     body: LoginRequest,
+    request: Request,
+    limiter: RedisRateLimiter = Depends(get_rate_limiter),
     auth: AuthUseCases = Depends(get_auth_use_cases),
 ):
+    ip = request.client.host if request.client else "unknown"
+    await limiter.check([
+        (rate_key("login-ip", ip), settings.login_ip_per_minute),
+        (rate_key("login-email-ip", body.email.strip().lower() + "|" + ip),
+         settings.login_email_ip_per_minute),
+    ])
     access, refresh = await auth.login(body.email, body.password)
     user = await auth.get_user_from_token(access)
     response = JSONResponse(
@@ -117,7 +128,8 @@ async def refresh(
 
 
 @router.post("/logout")
-async def logout():
+async def logout(request: Request, auth: AuthUseCases = Depends(get_auth_use_cases)):
+    await auth.logout(request.cookies.get("access_token"), request.cookies.get("refresh_token"))
     response = JSONResponse(content={"message": "logged out"})
     response.delete_cookie("access_token", path="/api")
     response.delete_cookie("refresh_token", path="/api/v1/auth")

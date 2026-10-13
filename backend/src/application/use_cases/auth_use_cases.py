@@ -1,5 +1,3 @@
-from uuid import UUID
-
 from src.domain.entities.user import User
 from src.domain.exceptions import (
     EmailAlreadyRegisteredError,
@@ -39,7 +37,7 @@ class AuthUseCases:
 
     async def login(self, email: str, password: str) -> tuple[str, str]:
         user = await self.users.get_by_email(email)
-        if user is None or not self.password_hasher.verify(password, user.hashed_password):
+        if user is None or not user.is_active or not self.password_hasher.verify(password, user.hashed_password):
             raise InvalidCredentialsError("invalid email or password")
         return (
             self.token_service.create_access_token(user.id, user.token_version),
@@ -49,7 +47,7 @@ class AuthUseCases:
     async def refresh(self, refresh_token: str) -> str:
         user_id, token_version = self.token_service.decode_refresh_token(refresh_token)
         user = await self.users.get_by_id(user_id)
-        if user is None:
+        if user is None or not user.is_active:
             raise InvalidCredentialsError("user no longer exists")
         if user.token_version != token_version:
             raise InvalidCredentialsError("session revoked")
@@ -58,11 +56,25 @@ class AuthUseCases:
     async def get_user_from_token(self, token: str) -> User:
         user_id, token_version = self.token_service.decode_access_token(token)
         user = await self.users.get_by_id(user_id)
-        if user is None:
+        if user is None or not user.is_active:
             raise InvalidCredentialsError("user no longer exists")
         if user.token_version != token_version:
             raise InvalidCredentialsError("session revoked")
         return user
+
+    async def logout(self, access_token: str | None, refresh_token: str | None) -> None:
+        for token, decode in ((access_token, self.token_service.decode_access_token),
+                              (refresh_token, self.token_service.decode_refresh_token)):
+            if not token:
+                continue
+            try:
+                user_id, version = decode(token)
+            except InvalidTokenError:
+                continue
+            user = await self.users.get_by_id(user_id)
+            if user is not None and user.is_active and user.token_version == version:
+                await self.users.revoke_sessions(user.id)
+                return
 
     async def request_password_reset(self, email: str) -> None:
         # 防邮箱枚举：任意邮箱均不报错，仅已注册用户才生成并发送重置链接。
@@ -78,7 +90,6 @@ class AuthUseCases:
         user = await self.users.get_by_id(user_id)
         if user is None:
             raise InvalidTokenError("invalid token")
-        user.hashed_password = self.password_hasher.hash(new_password)
-        # 吊销既有会话：版本自增后，旧 access/refresh 因 token_version 不匹配而失效。
-        user.token_version += 1
-        await self.users.save(user)
+        await self.users.update_password_and_revoke(
+            user.id, self.password_hasher.hash(new_password)
+        )

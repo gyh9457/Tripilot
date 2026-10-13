@@ -447,11 +447,17 @@ async def test_complete_generation_success_flips_to_generated(monkeypatch):
     assert generation_attributes["tripilot.llm.call_count"] == 0
 
 
-async def test_complete_generation_failure_writes_message_keeps_planning():
+@pytest.mark.parametrize("admission_refusal", [False, True])
+async def test_complete_generation_failure_writes_message_keeps_planning(admission_refusal):
     repo = FakeTripRepository()
     conv_repo = FakeConversationRepository()
     events = FakeStatusPublisher()
-    uc = make_uc(repo, FakePlanner(fail=True), conv_repo=conv_repo, events=events)
+    planner = FakePlanner(fail=True)
+    if admission_refusal:
+        from src.domain.exceptions import ModelQuotaUnavailableError
+        from unittest.mock import AsyncMock
+        planner.generate = AsyncMock(side_effect=ModelQuotaUnavailableError("额度服务暂不可用"))
+    uc = make_uc(repo, planner, conv_repo=conv_repo, events=events)
     user_id = uuid4()
     conv_id = await _seed_conversation(conv_repo, user_id)
     trip, _ = await uc.create_trip(
@@ -472,7 +478,9 @@ async def test_complete_generation_failure_writes_message_keeps_planning():
     assert msg.role == MessageRole.ASSISTANT
     assert msg.type == MessageType.GENERATION_FAILED
     assert msg.conversation_id == conv_id
-    assert "llm down" in msg.content
+    assert msg.content == ("model_quota_unavailable: 额度服务暂不可用" if admission_refusal
+                           else "生成暂时失败，请稍后重试。")
+    assert "llm down" not in msg.content
 
 
 async def test_complete_generation_cancelled_writes_failure_and_publishes_failed():
@@ -752,3 +760,34 @@ async def test_planning_metrics_skip_stale_before_start(metric_reader, monkeypat
     await uc.complete_generation(trip.id, trip.user_id)
     assert _metric_points(metric_reader, "tripilot.planning.started") == []
     assert _metric_points(metric_reader, "tripilot.planning.completed") == []
+
+
+async def test_create_rejects_model_extracted_long_dates_before_trip_write():
+    from src.domain.exceptions import InvalidDateRangeError
+    user_id = uuid4()
+    conv = Conversation(user_id=user_id)
+    conversations = FakeConversationRepository()
+    await conversations.create(conv)
+    trips = FakeTripRepository()
+    use_cases = TripUseCases(trips=trips, planner=FakePlanner(), conversations=conversations)
+    with pytest.raises(InvalidDateRangeError):
+        await use_cases.create_trip(user_id, Destination('Tokyo', 'Japan'),
+            DateRange(date(2026, 1, 1), date(2026, 1, 31)), TravelPreferences(), conv.id)
+    assert await trips.list_by_user(user_id) == []
+
+
+@pytest.mark.parametrize('interests', [['x'] * 51, ['x' * 2001]])
+async def test_model_preferences_cannot_bypass_bounds_before_trip_write(interests):
+    from src.domain.exceptions import DomainError
+    user_id = uuid4()
+    conv = Conversation(user_id=user_id)
+    conversations = FakeConversationRepository()
+    await conversations.create(conv)
+    trips = FakeTripRepository()
+    use_cases = TripUseCases(trips=trips, planner=FakePlanner(), conversations=conversations)
+    with pytest.raises(DomainError) as caught:
+        await use_cases.create_trip(user_id, Destination('Tokyo', 'Japan'),
+            DateRange(date(2026, 1, 1), date(2026, 1, 2)),
+            TravelPreferences(interests=interests), conv.id)
+    assert caught.value.http_status == 422
+    assert await trips.list_by_user(user_id) == []

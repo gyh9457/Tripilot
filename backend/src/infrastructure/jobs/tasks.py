@@ -4,10 +4,11 @@ from arq.worker import Worker
 from opentelemetry import trace
 from opentelemetry.trace import SpanKind, Status, StatusCode
 
+from src.application.model_actor import model_actor
 from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.value_objects.planning_context import PlanningContext
-from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.jobs.progress import RedisGenerationProgress
+from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
 from src.infrastructure.observability.tracing import TRIP_ID, extract_trace_context
 from src.infrastructure.persistence.conversation_repository import SQLModelConversationRepository
@@ -26,7 +27,7 @@ async def generate_itinerary(
     run_id: str | None = None,
 ) -> None:
     parent = extract_trace_context(trace_carrier)
-    with tracer.start_as_current_span(
+    with model_actor(UUID(user_id)), tracer.start_as_current_span(
         "process generate_itinerary",
         context=parent,
         kind=SpanKind.CONSUMER,

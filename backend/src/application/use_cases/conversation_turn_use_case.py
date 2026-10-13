@@ -7,6 +7,7 @@ from uuid import UUID, uuid5
 from opentelemetry import trace
 
 from src.application.planning_context import build_planning_context, with_requirement
+from src.application.requirement_limits import validate_parsed_requirement
 from src.domain.entities.conversation import Conversation, Message, MessageRole, MessageType
 from src.domain.entities.trip import Trip, TripStatus
 from src.domain.exceptions import ConversationMessageConflictError, ConversationNotFoundError
@@ -157,6 +158,7 @@ class SubmitConversationTurnUseCase:
         }.items():
             span.set_attribute(f"tripilot.context.{name}", value)
         parsed = await self.extractor.parse(text, context=context)
+        validate_parsed_requirement(parsed)
         context = with_requirement(context, parsed)
         span.set_attribute("tripilot.context.redaction_count", context.redaction_count)
         assistant_id = uuid5(message_id, "assistant")
@@ -230,6 +232,7 @@ class SubmitConversationTurnUseCase:
             messages, conversation_id, latest.id, latest.content, trip=trip
         )
         parsed = await self.extractor.parse(latest.content, context=context)
+        validate_parsed_requirement(parsed)
         if not parsed.is_complete:
             raise ConversationMessageConflictError("requirements are incomplete")
         context = with_requirement(context, parsed)

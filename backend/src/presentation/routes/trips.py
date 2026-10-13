@@ -1,8 +1,11 @@
+import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import suppress
 from uuid import UUID
 
 import redis.asyncio as aioredis
+from anyio import CancelScope
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
 from opentelemetry import trace
@@ -12,22 +15,25 @@ from src.application.use_cases.requirement_use_cases import ParseRequirementUseC
 from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.entities.trip import Day, TripItem, TripStatus
 from src.domain.entities.user import User
+from src.domain.exceptions import InvalidCredentialsError, InvalidTokenError
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
 from src.domain.value_objects.time_slot import TimeSlot
-from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.jobs.progress import RedisGenerationProgress
+from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.observability.tracing import TRIP_ID, extract_trace_context
 from src.presentation.dependencies import (
     get_current_user,
+    get_paid_user,
     get_redis,
     get_requirement_use_cases,
+    get_stream_session_check,
     get_trip_use_cases,
 )
 from src.presentation.schemas.trips import (
     CreateTripRequest,
-    DayOut,
+    DayIn,
     ParsedRequirementOut,
     ParseRequirementRequest,
     TripOut,
@@ -42,7 +48,7 @@ def _set_trip_id(trip_id: UUID) -> None:
     trace.get_current_span().set_attribute(TRIP_ID, str(trip_id))
 
 
-def _day_from_out(d: DayOut) -> Day:
+def _day_from_out(d: DayIn) -> Day:
     items = [
         TripItem(
             type=it.type,
@@ -63,7 +69,7 @@ def _day_from_out(d: DayOut) -> Day:
 async def create_trip(
     body: CreateTripRequest,
     response: Response,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_paid_user),
     trips: TripUseCases = Depends(get_trip_use_cases),
 ) -> TripOut:
     # conversation-native-ui D1：创建 upsert —— 同会话已存在行程返回 200，新建返回 201。
@@ -93,6 +99,7 @@ async def create_trip(
 @router.post("/parse", response_model=ParsedRequirementOut, status_code=200)
 async def parse_requirement(
     body: ParseRequirementRequest,
+    current_user: User = Depends(get_paid_user),
     parse_use_cases: ParseRequirementUseCase = Depends(get_requirement_use_cases),
 ) -> ParsedRequirementOut:
     parsed = await parse_use_cases.parse(body.text)
@@ -158,7 +165,7 @@ async def _status_stream(
     user_id: UUID,
     trips: TripUseCases,
     redis: aioredis.Redis,
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str, None]:
     pubsub = redis.pubsub()
     channel = RedisStatusPublisher.channel(trip_id)
     progress = RedisGenerationProgress(redis)
@@ -240,9 +247,45 @@ async def _status_stream(
         await pubsub.aclose()
 
 
+async def _authenticated_stream(
+    events: AsyncGenerator[str, None],
+    check: Callable[[], Awaitable[object]],
+    interval: float = 15,
+) -> AsyncGenerator[str, None]:
+    pending = None
+    try:
+        with CancelScope(shield=True):
+            await check()
+        while True:
+            pending = asyncio.ensure_future(anext(events))
+            while True:
+                done, _ = await asyncio.wait({pending}, timeout=interval)
+                # Complete an in-flight DB revalidation even on disconnect;
+                # repeated AnyIO cancellation can otherwise poison the pool.
+                with CancelScope(shield=True):
+                    await check()
+                if done:
+                    break
+            try:
+                event = pending.result()
+            except StopAsyncIteration:
+                return
+            yield event
+    except (InvalidCredentialsError, InvalidTokenError):
+        return
+    finally:
+        with CancelScope(shield=True):
+            if pending is not None:
+                pending.cancel()
+                with suppress(asyncio.CancelledError, StopAsyncIteration):
+                    await pending
+            await events.aclose()
+
+
 @router.get("/{trip_id}/stream")
 async def stream_trip_status(
     trip_id: UUID,
+    check: Callable[[], Awaitable[User]] = Depends(get_stream_session_check),
     current_user: User = Depends(get_current_user),
     trips: TripUseCases = Depends(get_trip_use_cases),
     redis: aioredis.Redis = Depends(get_redis),
@@ -250,7 +293,10 @@ async def stream_trip_status(
     _set_trip_id(trip_id)
     await trips.get_trip(trip_id, current_user.id)  # 404 if not owner
     return StreamingResponse(
-        _status_stream(trip_id, current_user.id, trips, redis),
+        _authenticated_stream(
+            _status_stream(trip_id, current_user.id, trips, redis),
+            check,
+        ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache"},
     )

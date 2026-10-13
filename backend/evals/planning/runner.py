@@ -15,9 +15,11 @@ from litellm import ModelResponse
 
 from evals.planning.cases import validate_cases
 from evals.planning.scoring import score_case, summarize
+from src.application.model_actor import current_model_actor
 from src.application.use_cases.conversation_turn_use_case import SubmitConversationTurnUseCase
 from src.domain.entities.conversation import Conversation, Message, MessageRole
 from src.domain.entities.trip import Day, Trip, TripItem, TripStatus
+from src.domain.exceptions import ModelAdmissionError
 from src.infrastructure.llm import client, graph
 from src.infrastructure.llm.requirement_parser import LLMRequirementExtractor
 
@@ -160,6 +162,8 @@ async def run_case(
                         f"{case['id']} {phase}: response received after {monotonic() - started:.1f}s"
                     )
                 return response
+            except ModelAdmissionError:
+                raise
             except Exception as exc:  # noqa: BLE001 — isolate provider errors without raw text
                 raise ProviderFailure(client._llm_error_type(exc)) from None
         if is_parse:
@@ -226,6 +230,8 @@ async def run_case(
                 output["plan"] = plan.model_dump()
             else:
                 output["quality_error"] = "generation_not_triggered"
+        except ModelAdmissionError:
+            raise
         except graph.ItineraryPlanError:
             output["quality_error"] = "invalid_plan"
         except ValueError as exc:
@@ -273,6 +279,10 @@ async def run_suite(
         raise ValueError("unknown evaluation mode")
     if type(request_timeout_seconds) is not int or request_timeout_seconds <= 0:
         raise ValueError("request timeout must be a positive integer")
+    if mode == "model":
+        if request_timeout_seconds > 120:
+            raise ValueError("model request timeout must be at most 120 seconds")
+        current_model_actor()
     started = datetime.now(UTC).isoformat()
     settings = client.settings
     metadata = {
