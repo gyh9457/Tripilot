@@ -1,5 +1,7 @@
 'use client';
 
+import { accessErrorMessage } from '@/lib/access-errors';
+
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -20,7 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api, streamTripStatus, type TripProgressEvent } from '@/lib/api';
 import { acceptProgress } from '@/lib/generation-progress';
 import { notifyConversationsChanged } from '@/lib/conversations-store';
-import { ApiError, ConversationMessage, ConversationTurn, Day, Trip } from '@/types';
+import { ConversationMessage, ConversationTurn, Day, Trip } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
 import {
   firstUserMessageText,
@@ -369,9 +371,9 @@ function ConversationThread({
     }
   }, [conversationId, generatedPlan, router]);
 
-  const onError = useCallback((_error: unknown, text: string) => {
+  const onError = useCallback((error: unknown, text: string) => {
     setHasMessages(true);
-    setParseError('没能理解这段需求，换种说法试试。');
+    setParseError(accessErrorMessage(error));
     setFailedText(text);
     // 服务端可能已保存用户消息、但回复失败；重新读取摘要以反映真实状态。
     notifyConversationsChanged();
@@ -403,7 +405,7 @@ function ConversationThread({
       runTokenRef.current += 1;
       setActiveGeneration({ tripId: retried.id, token: runTokenRef.current });
     } catch (err) {
-      setParseError(err instanceof ApiError ? err.message : '重试失败，请稍后再试。');
+      setParseError(accessErrorMessage(err));
     } finally {
       retryingRef.current = false;
     }
@@ -478,7 +480,7 @@ function ConversationThread({
 
         {parseError && (
           <div className="mx-auto w-full max-w-2xl rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-            <p>{parseError}</p>
+            <p data-testid="access-error">{parseError}</p>
             <p className="mt-1">你可以修改上方的描述重新发送。</p>
             {failedText && (
               <button

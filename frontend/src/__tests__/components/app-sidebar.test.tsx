@@ -27,6 +27,7 @@ vi.mock('next/link', () => ({
 
 vi.mock('@/lib/api', () => ({
   api: {
+    usage: { me: vi.fn().mockResolvedValue({ used: 0, limit: 1000, remaining: 1000, reset_at: '2026-10-14T00:00:00+00:00' }) },
     conversations: {
       list: listMock.list,
       create: createMock.create,

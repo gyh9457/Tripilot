@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth-context';
+import { accessErrorMessage } from '@/lib/access-errors';
 import { ApiError } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,7 +32,7 @@ export function LoginForm() {
       router.push('/');
     } catch (err) {
       if (err instanceof ApiError) {
-        setError(err.status === 401 ? '邮箱或密码错误' : err.message);
+        setError(err.status === 401 ? '邮箱或密码错误' : accessErrorMessage(err));
       } else {
         setError('登录失败，请重试');
       }
@@ -76,17 +77,13 @@ export function LoginForm() {
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? '登录中...' : '登录'}
           </Button>
-          <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <Link
-              href="/forgot-password"
-              className="underline underline-offset-4 hover:text-primary"
-            >
-              忘记密码？
-            </Link>
-            <Link href="/register" className="underline underline-offset-4 hover:text-primary">
-              立即注册
-            </Link>
-          </div>
+          {process.env.NEXT_PUBLIC_REGISTRATION_ENABLED === 'true' && (
+            <div className="flex items-center justify-end text-sm text-muted-foreground">
+              <Link href="/register" className="underline underline-offset-4 hover:text-primary">
+                立即注册
+              </Link>
+            </div>
+          )}
         </form>
       </CardContent>
     </Card>

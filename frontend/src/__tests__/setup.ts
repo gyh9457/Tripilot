@@ -42,3 +42,17 @@ if (!Element.prototype.scrollIntoView) {
 if (!Element.prototype.scrollTo) {
   Element.prototype.scrollTo = () => {};
 }
+
+// jsdom has no Web Locks. This test-only origin queue models its async lock
+// lifetime; cross-page tests share this primitive between separate API modules.
+const testLocks = new Map<string, Promise<void>>();
+Object.defineProperty(navigator, 'locks', {
+  configurable: true,
+  value: {
+    request<T>(name: string, callback: () => Promise<T>): Promise<T> {
+      const result = (testLocks.get(name) ?? Promise.resolve()).then(callback);
+      testLocks.set(name, result.then(() => undefined, () => undefined));
+      return result;
+    },
+  },
+});

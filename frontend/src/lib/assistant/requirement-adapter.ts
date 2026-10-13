@@ -1,4 +1,5 @@
 import type { ChatModelAdapter, ThreadMessage } from '@assistant-ui/react';
+import { accessErrorMessage } from '@/lib/access-errors';
 import { api } from '@/lib/api';
 import type { ConversationTurn, ParsedRequirement } from '@/types';
 
@@ -42,8 +43,10 @@ export function createRequirementAdapter(handlers: RequirementAdapterHandlers) {
         return;
       }
       const previous = handlers.pendingTurn?.current ?? pending;
-      const messageId = previous?.conversationId === conversationId && previous.text === text
-        ? previous.messageId : crypto.randomUUID();
+      const messageId =
+        previous?.conversationId === conversationId && previous.text === text
+          ? previous.messageId
+          : crypto.randomUUID();
       try {
         let turn: ConversationTurn;
         try {
@@ -62,7 +65,7 @@ export function createRequirementAdapter(handlers: RequirementAdapterHandlers) {
         pending = { conversationId, text, messageId };
         if (handlers.pendingTurn) handlers.pendingTurn.current = pending;
         handlers.onError(error, text);
-        yield { content: [{ type: 'text', text: '没能理解这段需求，换种说法试试。' }] };
+        yield { content: [{ type: 'text', text: accessErrorMessage(error) }] };
       }
     },
   } satisfies ChatModelAdapter;

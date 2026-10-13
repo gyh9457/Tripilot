@@ -15,23 +15,90 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:8000/api/v1';
 
+let authEpoch = 0;
+let invalidated = false;
+const authListeners = new Set<() => void>();
+const activeRequests = new Set<AbortController>();
+const activeStreams = new Set<() => void>();
+
+export function subscribeAuthInvalidated(listener: () => void): () => void {
+  authListeners.add(listener);
+  return () => {
+    authListeners.delete(listener);
+  };
+}
+
+export function beginAuthSession(): void {
+  authEpoch += 1;
+  invalidated = false;
+  for (const controller of activeRequests) controller.abort();
+  for (const close of activeStreams) close();
+}
+
+export function invalidateAuthSession(): void {
+  if (invalidated) return;
+  beginAuthSession();
+  invalidated = true;
+  for (const listener of authListeners) listener();
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...options?.headers,
-    },
-  });
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new ApiError(body.message || '请求失败', res.status, body.error || 'unknown');
+  const protectedRequest = !path.startsWith('/auth/');
+  if (protectedRequest && invalidated) throw new DOMException('Session invalidated', 'AbortError');
+  const epoch = authEpoch;
+  const controller = new AbortController();
+  if (protectedRequest) activeRequests.add(controller);
+  const assertCurrent = () => {
+    if (protectedRequest && epoch !== authEpoch)
+      throw new DOMException('Session changed', 'AbortError');
+  };
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      signal: protectedRequest ? controller.signal : options?.signal,
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...options?.headers },
+    });
+    assertCurrent();
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      assertCurrent();
+      if (protectedRequest && res.status === 401) invalidateAuthSession();
+      const retryHeader = res.headers?.get('Retry-After');
+      const retryAfter = retryHeader ? Number(retryHeader) : undefined;
+      throw new ApiError(
+        body.message || '请求失败',
+        res.status,
+        body.error || 'unknown',
+        body.reset_at,
+        retryAfter !== undefined && Number.isFinite(retryAfter) ? retryAfter : undefined,
+      );
+    }
+    if (res.status === 204) return undefined as T;
+    const body = await res.json();
+    assertCurrent();
+    return body;
+  } finally {
+    activeRequests.delete(controller);
   }
+}
 
-  if (res.status === 204) return undefined as T;
-  return res.json();
+// HttpOnly cookies are shared across pages. Hold one origin-wide lock until
+// the whole response is consumed, so old refresh cannot overwrite a new login.
+let authRequestQueue: Promise<void> = Promise.resolve();
+function authRequest<T>(path: string, options?: RequestInit): Promise<T> {
+  const result = authRequestQueue.then(async () => {
+    if (typeof navigator === 'undefined' || !navigator.locks) {
+      throw new ApiError(
+        '浏览器不支持安全登录，请使用 HTTPS 地址及新版 Chrome、Edge、Firefox 或 Safari。',
+        503,
+        'auth_coordination_unavailable',
+      );
+    }
+    return await navigator.locks.request('tripilot-auth-cookie-writer', () => request<T>(path, options));
+  });
+  authRequestQueue = result.then(() => undefined, () => undefined);
+  return result;
 }
 
 export interface TripStatusEvent {
@@ -67,6 +134,7 @@ export function streamTripStatus(
   signal?: AbortSignal,
   onProgress?: (event: TripProgressEvent) => void,
 ): Promise<void> {
+  if (invalidated) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
     const es = new EventSource(`${API_BASE}/trips/${id}/stream`, {
       withCredentials: true,
@@ -78,17 +146,20 @@ export function streamTripStatus(
       settled = true;
       es.close();
       signal?.removeEventListener('abort', onAbort);
+      activeStreams.delete(onAbort);
       if (ok) resolve();
       else reject(err);
     };
 
     const onAbort = () => finish(true);
+    activeStreams.add(onAbort);
     if (signal) {
       if (signal.aborted) return finish(true);
       signal.addEventListener('abort', onAbort, { once: true });
     }
 
     es.addEventListener('status', (e) => {
+      if (settled) return;
       const data = (e as MessageEvent).data;
       try {
         onEvent(JSON.parse(data) as TripStatusEvent);
@@ -98,6 +169,7 @@ export function streamTripStatus(
     });
 
     es.addEventListener('progress', (e) => {
+      if (settled) return;
       try {
         onProgress?.(JSON.parse((e as MessageEvent).data) as TripProgressEvent);
       } catch {
@@ -134,20 +206,28 @@ export function streamTripStatus(
   });
 }
 
+export interface ModelUsage {
+  used: number;
+  limit: number;
+  remaining: number;
+  reset_at: string;
+}
+
 export const api = {
+  usage: { me: () => request<ModelUsage>('/usage/me') },
   auth: {
     register: (data: { email: string; password: string; display_name?: string }) =>
-      request<User>('/auth/register', {
+      authRequest<User>('/auth/register', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
     login: (data: { email: string; password: string }) =>
-      request<User>('/auth/login', {
+      authRequest<User>('/auth/login', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    logout: () => request<void>('/auth/logout', { method: 'POST' }),
-    me: () => request<User>('/auth/refresh', { method: 'POST' }),
+    logout: () => authRequest<void>('/auth/logout', { method: 'POST' }),
+    me: () => authRequest<User>('/auth/refresh', { method: 'POST' }),
     forgotPassword: (email: string) =>
       request<void>('/auth/forgot-password', {
         method: 'POST',

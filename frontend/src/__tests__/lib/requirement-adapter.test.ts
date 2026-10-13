@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
 import { createRequirementAdapter, getMissingTokens } from '@/lib/assistant/requirement-adapter';
+import { ApiError } from '@/types';
 import type { ConversationTurn, ParsedRequirement } from '@/types';
 
 vi.mock('@/lib/api', () => ({ api: { conversations: { turn: vi.fn() } } }));
@@ -50,6 +51,19 @@ describe('conversation-aware requirement adapter', () => {
     const result = await run('去东京', null);
     expect(api.conversations.turn).not.toHaveBeenCalled();
     expect(result.onError).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [403, 'untrusted_origin', '管理员'],
+    [429, 'rate_limit_exceeded', '等待 60 秒'],
+    [429, 'model_quota_exceeded', new Date('2026-10-14T00:00:00+00:00').toLocaleString()],
+    [503, 'model_unavailable', '服务暂不可用'],
+  ])('renders actionable %s %s refusal without retry', async (status, code, expected) => {
+    vi.mocked(api.conversations.turn).mockRejectedValue(new ApiError('refused', Number(status), String(code), '2026-10-14T00:00:00+00:00', 60));
+    const result = await run('去东京');
+    expect(result.chunks[0].content[0].text).toContain(expected);
+    expect(api.conversations.turn).toHaveBeenCalledOnce();
+    expect(result.onTurn).not.toHaveBeenCalled();
   });
 
   it('reports a failed server turn', async () => {

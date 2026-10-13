@@ -1,5 +1,6 @@
 'use client';
 
+import { generationFailureMessage } from '@/lib/access-errors';
 import { ConversationMessage } from '@/types';
 
 // 语义色（conversation-native-ui D4）：浅红底 + 错误红字，沿用画布错误态令牌。
@@ -20,6 +21,7 @@ export function GenerationFailureBubble({
   retrying?: boolean;
   onRetry?: () => void;
 }) {
+  const failure = generationFailureMessage(message.content);
   return (
     <div
       data-testid="generation-failure-bubble"
@@ -27,7 +29,12 @@ export function GenerationFailureBubble({
       style={{ backgroundColor: FAILURE_BG, color: FAILURE_TEXT }}
     >
       <span className="rounded-full bg-white/70 px-2 py-0.5 text-xs font-medium">生成失败</span>
-      <p className="mt-2 whitespace-pre-wrap">{message.content}</p>
+      <p
+        data-testid={failure.resetAt ? 'quota-recovery-time' : undefined}
+        className="mt-2 whitespace-pre-wrap"
+      >
+        {failure.text}
+      </p>
       {onRetry && (
         // 单个行内文本按钮（D4 唯一的交互控件例外）
         <button

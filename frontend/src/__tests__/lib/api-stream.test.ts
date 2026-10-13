@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { streamTripStatus } from '@/lib/api';
+import { streamTripStatus, beginAuthSession, invalidateAuthSession } from '@/lib/api';
 
 // 原生 EventSource 在 jsdom/node 下不存在，用最小 mock 替身。
 // 只需覆盖本实现用到的能力：构造时传 url + withCredentials、addEventListener('status')、onerror、close。
@@ -39,12 +39,31 @@ function stubFetch(status: number, body: unknown = {}) {
 
 describe('streamTripStatus', () => {
   beforeEach(() => {
+    beginAuthSession();
     MockEventSource.instances = [];
     vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource);
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('does not start reconnecting streams after session invalidation', async () => {
+    invalidateAuthSession();
+    await streamTripStatus('1', () => {});
+    expect(MockEventSource.instances).toHaveLength(0);
+  });
+
+  it('closes every stream and suppresses queued frames on session invalidation', async () => {
+    const onEvent = vi.fn();
+    const p = streamTripStatus('1', onEvent);
+    const es = MockEventSource.instances[0];
+    const close = vi.spyOn(es, 'close');
+    invalidateAuthSession();
+    await p;
+    es.emit('status', '{"trip_id":"1","status":"GENERATED"}');
+    expect(close).toHaveBeenCalledOnce();
+    expect(onEvent).not.toHaveBeenCalled();
   });
 
   it('parses SSE status frames, invokes onEvent per event, and sends credentials', async () => {
