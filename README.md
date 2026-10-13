@@ -153,17 +153,22 @@ npm run dev
 | `DATABASE_URL` | 主数据库连接串 | `postgresql+asyncpg://tripilot:tripilot@localhost:5432/tripilot_dev` |
 | `DATABASE_URL_TEST` | 测试数据库连接串 | `postgresql+asyncpg://tripilot:tripilot@localhost:5432/tripilot_test` |
 | `JWT_SECRET` | JWT 签名密钥 | 必须显式配置随机字符串；认证服务拒绝空值和已知占位值 |
-| `LLM_BASE_URL` | LLM API 地址 | `https://api.openai.com/v1` |
+| `APP_ENV` | 运行环境，生产执行启动校验 | `development` |
+| `REGISTRATION_ENABLED` | 是否允许自助注册 | `false` |
+| `LLM_BASE_URL` | LLM API 地址 | 代码默认空；示例为 `https://api.openai.com/v1`，生产必须明确 HTTPS 端点 |
 | `LLM_MODEL` | 模型名称 | `gpt-4o-mini` |
 | `LLM_API_KEY` | LLM API 密钥 | 需填入真实 key |
-| `CORS_ORIGINS` | 允许的前端地址 | `https://localhost:3000` |
-| `COOKIE_SECURE` | Cookie Secure 标志 | `true` |
+| `CORS_ORIGINS` | 允许的精确前端来源 | 代码默认 `http://localhost:3000`；HTTPS 示例设 `https://localhost:3000` |
+| `COOKIE_SECURE` | Cookie Secure 标志 | 代码默认 `false`；HTTPS 示例设 `true`，生产必须 `true` |
+| `MODEL_USER_DAILY_LIMIT` | 本人每日实际模型请求上限（UTC 日界线） | `1000` |
+| `MODEL_GLOBAL_DAILY_LIMIT` | 全局每日实际模型请求上限 | `5000` |
 
 **前端**（`frontend/.env.local`）：
 
 | 变量 | 说明 | 默认值 |
 |------|------|--------|
 | `NEXT_PUBLIC_API_URL` | 后端 API 地址 | `https://localhost:8000/api/v1` |
+| `NEXT_PUBLIC_REGISTRATION_ENABLED` | 注册展示策略，构建时固定 | `false` |
 
 ## 测试
 
@@ -198,7 +203,7 @@ npm run test:watch  # 监听模式
 GitHub Actions 的 `Delivery verification` 在 push、pull request 和手动触发时运行。
 后端、前端和浏览器 E2E job 并行执行；`verification` 只有在三者都成功时通过，可作为合并检查。
 日志记录实际检出的 Git SHA 和工具版本。CI 使用 Ubuntu 24.04、Python 3.14、
-uv 0.9.30、Node.js 24.12.0 及 PostgreSQL 16；后端/前端 job 最多运行 15 分钟，浏览器 E2E 最多运行 20 分钟。
+uv 0.9.30、Node.js 24.12.0、PostgreSQL 16 及 Redis 7；后端/前端 job 最多运行 15 分钟，浏览器 E2E 最多运行 20 分钟。
 依赖下载缓存按锁文件区分，仍执行锁文件一致性检查，不复用开发者的 `.env`、证书或数据库。
 
 本地复查使用相同检查命令。先安装依赖：
@@ -220,6 +225,8 @@ docker run --name tripilot-verify-db --rm -d \
   -p 127.0.0.1:55432:5432 \
   -e POSTGRES_USER=tripilot -e POSTGRES_PASSWORD=tripilot \
   -e POSTGRES_DB=tripilot_test postgres:16
+docker run --name tripilot-verify-redis --rm -d \
+  -p 127.0.0.1:56379:6379 redis:7-alpine
 
 # 确认返回 accepting connections 后继续；启动初期可重新执行此命令。
 docker exec tripilot-verify-db pg_isready -U tripilot -d tripilot_test
@@ -227,12 +234,13 @@ docker exec tripilot-verify-db psql -U tripilot -d postgres \
   -c 'CREATE DATABASE tripilot_migration_check'
 
 export DATABASE_URL_TEST=postgresql+asyncpg://tripilot:tripilot@127.0.0.1:55432/tripilot_test
+export REDIS_URL_TEST=redis://127.0.0.1:56379/15
 MIGRATION_DATABASE_URL=postgresql+asyncpg://tripilot:tripilot@127.0.0.1:55432/tripilot_migration_check \
   ./scripts/verify-migrations.sh
 make verify
 
-# 验证完成后停止并移除这一个临时容器及其中的数据。
-docker stop tripilot-verify-db
+# 验证完成后停止并移除这两个临时容器及其中的数据。
+docker stop tripilot-verify-db tripilot-verify-redis
 ```
 
 `verify-migrations.sh` 必须显式指定迁移验证库，执行升级后核对数据库版本与仓库 head。
@@ -242,8 +250,10 @@ docker stop tripilot-verify-db
 
 后端测试在应用导入前设置非敏感模型配置，并阻止遗漏 fake 的模型/MCP 出站调用；
 即使业务捕获异常并降级，测试仍失败。需要验证模型或地图行为的用例应当显式提供 fake。
-现有 HTTP 流程测试使用 ASGITransport、fake 队列和 Redis，不需要真实 Redis、ARQ Worker、
-观测服务或付费凭据；它们不覆盖浏览器完整流程与独立 Worker 联调。真实模型评测仍需显式单独运行。
+HTTP 流程测试使用 ASGITransport、fake 队列与状态发布，并连接真实测试 Redis 验证频率控制。
+`REDIS_URL_TEST` 必须指向独立 loopback Redis 的数据库 15；不得使用需要保留数据的实例。
+它们不需要独立 ARQ Worker、观测服务或付费凭据；完整流程与独立 Worker 联调由浏览器
+验证覆盖。真实模型评测仍需显式单独运行。
 
 CI 保留已产生的 JUnit 报告七天，测试失败也上传；安装、迁移、lint、构建或超时问题查看对应步骤日志。
 本地可生成同样的报告：
@@ -315,6 +325,9 @@ Python 测试进程和浏览器页面请求有出站防护；遗漏替身即使�
 浏览器验证单独运行；CI 汇总两者结果。托管 CI 验收需在授权提交和推送后取得实际运行记录。
 
 浏览器 E2E 的本地、托管及失败恢复验收见[验证记录](openspec/changes/archive/2026-10-12-browser-e2e-main-flow/verification.md)。
+访问边界验收在此基础上覆盖注册关闭、拒绝不可信来源且不写入、个人用量与本地恢复时间、
+生成中途额度耗尽，以及其他已打开页面收到 401 后跳转登录；测试仍使用真实应用服务和本地供应商替身。
+新增场景的实施证据见[访问与安全验证记录](openspec/changes/archive/2026-10-13-production-access-safety/verification.md)。
 
 ## 架构概要
 
@@ -337,17 +350,22 @@ presentation  →  application  →  domain  ←  infrastructure
 | 路由 | 权限 | 说明 |
 |------|------|------|
 | `/login` | 公开 | 登录表单 |
-| `/register` | 公开 | 注册表单 |
-| `/trips` | 需登录 | 行程卡片列表 |
-| `/trips/new` | 需登录 | 创建行程 |
-| `/trips/[id]` | 需登录 | 行程详情（天时间线） |
-| `/trips/[id]/edit` | 需登录 | 编辑行程（状态修改） |
+| `/register` | 公开 | 默认说明注册未开放，启用注册时显示表单 |
+| `/forgot-password`、`/reset-password` | 公开 | 保留直接访问，登录页不展示找回入口 |
+| `/` | 需登录 | 新建规划会话 |
+| `/conversations/[id]` | 需登录 | 规划对话及已保存行程；`?readonly=1` 为只读行程视图 |
 
 ### 认证流程
 
 - 后端使用 **httpOnly Cookie** 传递 JWT，登录/注册后 Set-Cookie
 - 前端 Client Components 通过 `credentials: 'include'` 自动携带 Cookie
 - 前端通过 AuthContext（`AuthProvider` + `useAuth`）管理认证状态
+
+默认通过可信命令行开通账号，退出吊销全部既有会话。所有 API 写请求必须携带精确允许的
+`Origin`，非浏览器 Cookie 客户端也需显式提供；受保护接口返回 401 后前端清理状态并进入
+登录页。个人用量接口和账号菜单只展示本人实际模型请求次数；一次规划可能使用多次请求，
+没有应用层输出 Token 或金额硬上限。生产配置、账号管理、使用限制与故障排查见
+[访问、安全与模型使用边界](docs/operations/access-safety.md)。
 
 ### 会话上下文感知的行程规划
 
@@ -366,11 +384,15 @@ presentation  →  application  →  domain  ←  infrastructure
 最多 2,000 字符；更早的细节可能被裁剪。本版没有跨会话长期记忆或严格的数据库
 与 Redis 跨进程 exactly-once 保证。
 
-## 已知问题
+## 安全与交付边界
 
-1. **Server Component 认证**：`trips/page.tsx` 和 `trips/[id]/page.tsx` 的服务端 fetch 无法携带浏览器 Cookie，列表页和详情页的部分数据加载需改为客户端 fetch 或通过 `cookies()` 转发。
-2. **Cookie secure 标志**：当前可通过 `COOKIE_SECURE` 环境变量控制（默认 `true`，HTTPS）。切换到 HTTP 开发时将 `COOKIE_SECURE` 设为 `false`。
-3. **CSRF**：Cookie 认证存在 CSRF 风险，`samesite="lax"` 已缓解大部分场景，后续可考虑添加 CSRF Token。
+- Cookie 认证保留 HttpOnly / SameSite=Lax，并通过写请求的精确 Origin 校验提供来源防护。
+  生产启动要求 Secure=true、明确 HTTPS 来源及随机密钥；测试 HTTP 配置不得用于生产。
+- 登录页隐藏找回入口，直接重置页面及后端仍保留。当前 ConsoleEmailSender 不具备生产邮件
+  投递能力，尚未实现一次性重置令牌和 refresh rotation。
+- 当前会话页面通过客户端请求携带 Cookie，旧的 `/trips` Server Component 页面已删除。
+  TLS、可信代理链与真实供应商连通性仍需在部署环境验收。
+- 依赖处置记录见本次 [安全审计](openspec/changes/archive/2026-10-13-production-access-safety/dependency-audit.md)。
 
 ## 本地可观测性：链路、指标与 LLM 估算成本
 
