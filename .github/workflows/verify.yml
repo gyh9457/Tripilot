@@ -18,11 +18,21 @@ jobs:
     timeout-minutes: 15
     env:
       DATABASE_URL_TEST: postgresql+asyncpg://tripilot:tripilot@127.0.0.1:5432/tripilot_test
+      REDIS_URL_TEST: redis://127.0.0.1:6379/15
       MIGRATION_DATABASE_URL: postgresql+asyncpg://tripilot:tripilot@127.0.0.1:5432/tripilot_migration_check
       LITELLM_LOCAL_MODEL_COST_MAP: "True"
       OTEL_ENABLED: "false"
       OTEL_METRICS_ENABLED: "false"
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
       postgres:
         image: postgres:16
         env:
