@@ -166,9 +166,32 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+  deployment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - name: Check deployment command behavior
+        run: python -m unittest discover -s scripts/tests -v
+      - name: Build immutable production release
+        run: python scripts/build-release.py --platform linux/amd64 --output "$RUNNER_TEMP/tripilot-release"
+      - name: Verify isolated production deployment
+        run: ./scripts/verify-deployment.sh --manifest "$RUNNER_TEMP/tripilot-release/release.json"
+      - name: Upload sanitized deployment diagnostics
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: deployment-verification-report
+          path: test-results/deployment/
+          retention-days: 7
+          if-no-files-found: warn
+
   verification:
     if: always()
-    needs: [backend, frontend, browser-e2e]
+    needs: [backend, frontend, browser-e2e, deployment]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -177,8 +200,10 @@ jobs:
           BACKEND_RESULT: ${{ needs.backend.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           BROWSER_RESULT: ${{ needs.browser-e2e.result }}
+          DEPLOYMENT_RESULT: ${{ needs.deployment.result }}
         run: |
-          printf 'backend=%s frontend=%s browser=%s\n' "$BACKEND_RESULT" "$FRONTEND_RESULT" "$BROWSER_RESULT"
+          printf 'backend=%s frontend=%s browser=%s deployment=%s\n' "$BACKEND_RESULT" "$FRONTEND_RESULT" "$BROWSER_RESULT" "$DEPLOYMENT_RESULT"
           test "$BACKEND_RESULT" = success
           test "$FRONTEND_RESULT" = success
           test "$BROWSER_RESULT" = success
+          test "$DEPLOYMENT_RESULT" = success

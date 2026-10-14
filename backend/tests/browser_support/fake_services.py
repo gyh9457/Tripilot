@@ -23,7 +23,7 @@ class ResetRequest(BaseModel):
     scenario: Literal["success", "failure"]
 
 
-def create_app(*, gate_timeout: float = 30) -> FastAPI:
+def create_app(*, gate_timeout: float = 30, transport_security=None) -> FastAPI:
     scenario = "success"
     calls: list[dict] = []
     violations: list[str] = []
@@ -51,7 +51,7 @@ def create_app(*, gate_timeout: float = 30) -> FastAPI:
             raise ValueError("unexpected maps_text_search arguments")
         return json.dumps(POI_RESULT, ensure_ascii=False)
 
-    mcp_app = mcp.streamable_http_app(json_response=True, stateless_http=True)
+    mcp_app = mcp.streamable_http_app(json_response=True, stateless_http=True, transport_security=transport_security)
 
     @asynccontextmanager
     async def lifespan(app):

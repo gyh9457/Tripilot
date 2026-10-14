@@ -1,0 +1,17 @@
+# Test-image context is a whitelist; production builds use their own contexts.
+**
+!frontend/
+!frontend/package.json
+!frontend/package-lock.json
+!backend/
+!backend/tests/
+!backend/tests/browser_support/
+!backend/tests/browser_support/**
+!backend/tests/deployment_support/
+!backend/tests/deployment_support/**
+**/__pycache__/**
+**/*.pyc
+**/.env*
+**/*.pem
+**/*.key
+**/*.crt
