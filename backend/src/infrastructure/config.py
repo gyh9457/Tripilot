@@ -45,6 +45,8 @@ class Settings(BaseSettings):
         env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
     )
 
+    database_url: str = ""
+
     app_env: Literal["development", "test", "production"] = "development"
     jwt_secret: str = ""
     cookie_secure: bool = False
@@ -66,6 +68,23 @@ class Settings(BaseSettings):
         if self.app_env != "production":
             return self
         invalid = []
+        for field, schemes in (
+            ("database_url", {"postgresql+asyncpg"}),
+            ("redis_url", {"redis", "rediss"}),
+        ):
+            try:
+                parsed = urlsplit(getattr(self, field))
+                valid = (
+                    field in self.model_fields_set
+                    and parsed.scheme in schemes
+                    and bool(parsed.hostname)
+                    and (field != "database_url" or bool(parsed.path.strip("/")))
+                )
+                _ = parsed.port
+            except ValueError:
+                valid = False
+            if not valid:
+                invalid.append(field.upper())
         if not self.cookie_secure:
             invalid.append("COOKIE_SECURE")
         if len(self.jwt_secret.strip().encode()) < 32 or self.jwt_secret.strip().lower() in {

@@ -184,6 +184,8 @@ def test_safe_production_configuration_and_local_test_configuration():
     safe = Settings.model_validate(
         {
             "app_env": "production",
+            "database_url": "postgresql+asyncpg://user:synthetic@db/tripilot",
+            "redis_url": "redis://redis:6379/0",
             "cookie_secure": True,
             "jwt_secret": "a" * 32,
             "registration_enabled": False,
