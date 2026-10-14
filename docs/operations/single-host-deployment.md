@@ -1,0 +1,133 @@
+# 单机生产部署
+
+本说明使用独立生产 Compose、Caddy 同源 HTTPS、Next standalone 和 API/Worker 共用后端制品。应用保持 HttpOnly Cookie JWT。真实部署不读取仓库中的开发环境文件。
+
+## 前置条件与验证口径
+
+首次支持基线为 Ubuntu 24.04 LTS、linux/amd64、Docker Engine 和 Compose 插件（至少支持 `env_file.required`、`up --wait`，建议 Compose v2.24.4+；隔离验证还要求支持 `!reset/!override`）。Mac 只用于开发/辅助验证；Apple Silicon 构建时显式指定 linux/amd64，不能将 linux/arm64 制品装到 amd64 主机。CentOS Stream 的 SELinux、安装和防火墙边界需要额外目标主机验证，此版本未承诺兼容。
+
+服务器可从 2核/4GB 起做资源验证；同时运行完整观测服务或在服务器构建时可优先考虑8GB。尚未容量压测，不承诺并发数。默认生产 Compose 不启动开发观测栈；监控告警与观测保留策略后续处理。
+
+构建机需 Git、Docker Buildx、Python3；应用服务器运行镜像，无需宿主 Python3.14/Node24（操作脚本只需系统 Python3.10+）。准备足够空间保存构建缓存、新旧镜像和数据；构建网络可访问镜像及锁文件包源。资源下载失败应修正网络条件，不能绕过锁文件。
+
+对外启用需要域名、DNS、公共可信证书、实际供应商凭据，以及最终接入商要求的内地备案条件。云厂商和镜像仓库不作默认绑定。80/443 为应用入口，SSH 仅限运维来源；DB/Redis/API/Next/代理管理端口不发布。检查云安全组、宿主 Docker 转发/防火墙和启用的 IPv6。
+
+A：生产制品构建、隔离 TLS 与假供应商、迁移/启动/认证/SSE/持久化等工程检查；Linux CI 与本地 macOS 辅助证据分开记录。B：真实服务器与公共证书、外部端口、真实供应商及完整规划结果刷新验收，未完成时禁止声明已达到开放门槛。
+
+## 构建和版本传递
+
+在干净 checkout 检出经 review 的明确版本。工作区不得有未提交文件；本地开发只能使用显式 `--allow-dirty` 构建带 snapshot 标识的实验镜像，该记录会被正常部署入口拒绝。
+
+```bash
+git clone <你的仓库地址> Tripilot
+cd Tripilot
+git checkout <已确认的完整Git-SHA>
+python3 scripts/build-release.py --platform linux/amd64 --output /tmp/tripilot-release --save
+```
+
+预期：两端冻结构建成功，输出 `release.json`、`images.env`、`images.tar`。清单记录 SHA、源码摘要、平台、制品 ID、公开前端构建值与迁移 heads；API、Worker、迁移、账号 CLI 共用后端镜像。构建失败不生成可用新版本记录，不用旧文件冒充本次成功。保留旧 release 目录，每个新版本使用新目录。
+
+前端构建值固定 `/api/v1` 与注册 false。修改公开配置须重新构建；环境变量重启不会改浏览器 bundle。所有镜像只接受应用代码白名单，不包含私人 .env、证书、测试/开发服务或宿主依赖；运行不联网安装依赖。
+
+可以用 scp 将 release 三文件送到服务器（也可选择镜像仓库，需以 digest 传递），再执行：
+
+```bash
+docker load --input /srv/tripilot/releases/<版本>/images.tar
+```
+
+预期：镜像加载成功。本地 image ID 是不可变身份，save/load 后保持；部署脚本会核对实际 ID、平台、SHA/source labels，拒绝混用两轮前后端。服务器也需拥有该版本的 `deploy/` 和 `scripts/deploy.py`，从相同 Git SHA 取得，不能随意混搭配置与制品。
+
+## 私有运行配置
+
+```bash
+# 以下目录在 checkout 之外，路径按宿主权限调整。
+install -d -m 700 /srv/tripilot/private
+install -m 600 deploy/.env.production.example /srv/tripilot/private/runtime.env
+export TRIPILOT_RUNTIME_FILE=/srv/tripilot/private/runtime.env
+```
+
+用可信编辑器填写运行文件。不得输出文件内容到日志、聊天或报告。将 release `images.env` 中两个非敏感 image ID 填入 `BACKEND_IMAGE/FRONTEND_IMAGE`，设置实际 SITE_ADDRESS、ACME_EMAIL、POSTGRES 密码、DATABASE_URL、JWT_SECRET、精确 HTTPS 来源/前端地址、HTTPS 模型端点/模型/key、高德 MCP key。数据库 URL 密码中的特殊字符按 URL 编码；运行文件是 Compose env 文件，不用 shell source 执行，字面 `$` 等按 Compose env 格式处理。
+
+必须保持 APP_ENV=production、Secure=true、注册=false、1000/5000。不增加模型整体输入、单次输出 token 或金额硬上限。API/Worker 的生产校验拒绝关键数据库/Redis 配置缺失或不安全认证/来源；CORS_ORIGINS 与 FRONTEND_URL 对应实际前端 HTTPS 地址。
+
+运行文件权限0600、秘密不进 Git/镜像/构建参数/NEXT_PUBLIC。环境注入不是加密存储；Docker/宿主授权操作者可能读取环境，因此严格限制相关权限。不使用 `set -x`、展开的 compose config、config --environment、env 或完整 inspect 输出验证秘密。
+
+```bash
+python3 scripts/deploy.py config
+```
+
+预期 `config: complete`，quiet 校验无展开内容。每个服务必须使用固定 digest 或本地 image ID，不接受可漂移标签。默认专用代理子网若与现有宿主网络冲突，同时调整 PROXY_SUBNET/PROXY_IP；不将 Uvicorn 信任改成 `*`。
+
+## 初始化与账号
+
+DNS A/AAAA 指向实际主机；只配置已可用的 IPv6。Caddy 自动签发公共证书需要挑战与 CA 网络连通，证书状态使用持久卷。以下 URL 为实际公开 origin，必须与运行配置 FRONTEND_URL 一致，不带末尾斜杠或路径。
+
+```bash
+python3 scripts/deploy.py deploy \
+  --release /srv/tripilot/releases/<版本>/release.json \
+  --url https://trip.example.com --data-protection-confirmed
+python3 scripts/deploy.py account --account-args create reviewer@example.com --display-name Reviewer
+python3 scripts/deploy.py status
+```
+
+首次初始化的确认标志表示操作者已确认目标为空的新数据环境；若目标已有数据，必须先确认可用数据保护点。deploy 与 update 均要求该标志，不能通过 deploy 绕过已有数据的更新检查。
+
+部署入口先核对不可变制品和公开 origin，再启用维护响应、停止旧业务、启动 DB/Redis 并等待健康。本轮新建 `run --rm` 迁移进程，将空库升级并核对 packaged heads；任一步失败返回非零，保持维护，不让旧迁移 Exited(0) 放行。内部 API readiness 检查 SQL/Redis；Worker 使用当前实例 UUID/PID-start、短周期心跳及依赖检查，旧实例健康键不能代替新实例。
+
+完成内部就绪后验证 HTTPS 维护入口，再激活路由并检查页面和 API。任何检查失败不报告部署成功；激活后检查失败恢复维护。`/api/v1/health` 只证明接口存活；内部 `/api/v1/health/ready` 不对外开放。healthcheck 不等于业务主路径或自动故障恢复。
+
+代理首次启动没有已保存配置时使用维护响应。部署入口先等待代理健康，再显式加载并持久化维护配置，然后停止旧应用；部署失败保持该维护状态。激活后的配置保存在 `proxy_config` 卷中，Caddy `--resume` 使正常容器或主机重启恢复上次状态；正常重启不会自行进入维护，也不会跳过下一轮部署的迁移与检查。
+
+账号 create 交互输入密码，不在 argv/历史中传密码；自动化只能通过已有 `--password-stdin` 接安全秘密源。可信 CLI 的 list/disable/enable 方式见 [访问与安全](access-safety.md)。部署完成不代表账号验收完成：实际浏览器登录、受保护访问、注册关闭及主路径需要按下方验收。
+
+## 更新与停止
+
+先准备新 release 并核对运行文件中的新 image ID；保留旧清单。**更新前确认可用数据保护点和恢复责任人**，深入备份恢复方案/演练为后续专项，确认标志本身不产生备份。
+
+```bash
+python3 scripts/deploy.py update \
+  --release /srv/tripilot/releases/<新版本>/release.json \
+  --url https://trip.example.com --data-protection-confirmed
+python3 scripts/deploy.py stop
+```
+
+更新先进入维护、阻止新请求，再给 Worker 最多300秒完成在途任务，容器停止宽限310秒，随后停止旧应用、执行本轮迁移、核对并起新应用。可能出现维护窗口，不保证零停机。超时/强制终止任务由操作者核对已有状态，沿现有重试处理，不承诺恰好一次或自动修复任务。
+
+停止仅停止容器，保留 PostgreSQL、Redis AOF 和代理证书卷；重新启动仍走 deploy 的本轮迁移与检查。**不要用 down -v、volume prune 或删除数据目录作为生产停止/修复步骤。** Redis everysec AOF 不是备份，崩溃可能丢失最近写入。
+
+## 故障处理
+
+| 现象 | 操作与停止条件 |
+|---|---|
+| 配置/版本核对失败 | 修正配置项或重新加载匹配制品，不改成 development/test |
+| 迁移失败/heads 不一致 | 保持维护，核对数据库状态与目标版本；迁移可能部分生效，不直接 downgrade |
+| 迁移容器尚在运行或清理无法确认 | 部署入口拒绝下一轮部署/更新/停止；操作者核对本 project 的 migrate 容器并有界停止，确认数据库状态后重试，不批量删除容器 |
+| DB/Redis/Worker 未就绪 | 查看内部健康和脱敏诊断，修复依赖；healthcheck 本身不负责自动恢复 |
+| 证书/HTTPS 检查失败 | 检查解析、80/443、CA 出站、时间与证书持久卷，不关闭证书校验 |
+| 新应用失败 | 只有确认 schema 与旧代码兼容才能恢复旧制品，否则修复前进或按独立数据恢复方案处理 |
+| SSE 延迟/断开积累 | 检查所锁代理、缓冲/超时及上游资源；默认不设置负值 flush_interval；不把订阅断开当取消生成 |
+
+操作脚本不输出展开环境、连接串或供应商 key。查看服务日志应在可信终端并确认脱敏；报告只保留版本、状态、资源标识及必要定位信息，不包含 Cookie、账号密码、真实令牌、prompt 或数据库快照。脚本打印非零失败不代表已经回滚。
+
+## 验收
+
+在无私有 .env 的干净工作区执行：
+
+```bash
+python3 scripts/build-release.py --platform linux/amd64 --output /tmp/tripilot-verification-release
+./scripts/verify-deployment.sh --manifest /tmp/tripilot-verification-release/release.json
+# macOS 辅助检查可明确使用 linux/arm64；未提交的本地改动仅在构建时加 --allow-dirty。
+```
+
+预期验证退出码0，`test-results/deployment/<run-id>/summary.json` 为 passed，严格协议与防火墙审计无意外出站；每轮仅清理自己的临时容器/卷，不连接现有数据。CA 和私有合成配置只在本轮临时目录/容器生效，不安装进宿主信任库。失败时同目录保留已经生成的脱敏诊断；不可捕获终止后根据 run-id 核对并清理自己的资源。
+
+隔离生产镜像验证运行资源、实际结果与覆盖边界见 [实施验证记录](../../openspec/changes/reproducible-single-host-deployment/verification.md)；不得用原 `make verify-e2e` 的 APP_ENV=test/HTTP/Secure=false 通过结果代替生产 HTTPS 验证。既有测试继续作为回归。
+
+开放真实用户访问前逐项记录 B：
+
+1. 实际 Linux OS/架构、Docker/Compose、Git SHA/image ID、DB heads 和重启后数据。
+2. 外部浏览器公共可信证书、HTTPS 跳转及安全 Cookie；IPv4/已启用 IPv6 实际端口与代理身份，伪造头不能改变限流身份。
+3. 可信 CLI 开通账号后真实登录；真实模型/MCP DNS/TLS/协议可用，并有地图工具参与，不将降级算通过。
+4. 一次实际完整规划，SSE 进度到终态；刷新/侧栏重新进入读取同一结果，不重复生成。真实验证计入1000/5000额度。
+
+无服务器时这些保持待验证；macOS、本地测试CA或假供应商证据都不能替代。后续备份恢复、容量/并发、监控告警、多机/高可用、自动CD与原生客户端认证单独迭代。

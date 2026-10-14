@@ -201,7 +201,7 @@ npm run test:watch  # 监听模式
 ### 交付验证基线
 
 GitHub Actions 的 `Delivery verification` 在 push、pull request 和手动触发时运行。
-后端、前端和浏览器 E2E job 并行执行；`verification` 只有在三者都成功时通过，可作为合并检查。
+后端、前端、浏览器 E2E 和生产部署验证 job 并行执行；`verification` 只有在四项都成功时通过，可作为合并检查。
 日志记录实际检出的 Git SHA 和工具版本。CI 使用 Ubuntu 24.04、Python 3.14、
 uv 0.9.30、Node.js 24.12.0、PostgreSQL 16 及 Redis 7；后端/前端 job 最多运行 15 分钟，浏览器 E2E 最多运行 20 分钟。
 依赖下载缓存按锁文件区分，仍执行锁文件一致性检查，不复用开发者的 `.env`、证书或数据库。
@@ -425,3 +425,9 @@ LLM 估算成本只包含响应返回后、用量和模型价格均可确认的�
 Prometheus 的 `prometheus_data` 与 Grafana 的 `grafana_data` 命名卷保存历史指标和 Grafana 状态，普通停止/重启保留数据；`docker compose down -v` 会删除这些卷及数据库卷。Prometheus 默认保留 15 天。Jaeger 仍使用内存存储，重启后 trace 丢失。指标按周期导出（示例为 15 秒），进程异常退出可能丢失尚未导出的数据，因此看板不能用作计费账本。
 
 模型标签取规范化后的配置 `LLM_MODEL`，其他请求模型统一归为 `other`，不直接采用任意响应模型名。指标只使用服务、模型、结果、错误分类等有界技术维度，不包含用户/行程/run/trace 标识或 Prompt、工具参数和响应内容。会话轮次与生成 span 仍提供 `tripilot.context.history_used`、`message_count`、`trip_included`、`truncated`、`character_count` 和 `redaction_count` 等布尔/数值属性，不记录 Prompt、消息正文、行程全文或认证信息。
+
+## 单机生产部署
+
+指定版本的生产镜像、独立 Compose、同源 HTTPS、迁移准入与人工更新步骤见
+[单机部署运行说明](docs/operations/single-host-deployment.md)。开发 Compose 不作为生产运行入口。
+本地隔离验证与真实服务器验收分层记录，公共可信证书、实际 Linux 端口边界及真实供应商主路径仍需目标服务器验收。

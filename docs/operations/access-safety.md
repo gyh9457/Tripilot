@@ -59,6 +59,7 @@ API 与 Worker 读取同一后端配置，均设置 `APP_ENV=production`。启�
 
 | 配置 | 生产要求 / 默认 |
 |---|---|
+| `DATABASE_URL` / `REDIS_URL` | 生产必须显式提供有效服务端地址，不使用开发默认连接；含密码的连接串属于秘密 |
 | `JWT_SECRET` | 至少 32 字节随机秘密，禁止占位值；长度不等于随机性 |
 | `COOKIE_SECURE` | `true` |
 | `CORS_ORIGINS` | 逗号分隔的精确 HTTPS origin，无通配、路径或认证信息 |
