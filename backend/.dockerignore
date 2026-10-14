@@ -1,0 +1,17 @@
+# Only runtime sources and frozen build inputs may enter the build context.
+**
+!Dockerfile
+!.dockerignore
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!src/
+!src/**
+!migrations/
+!migrations/**
+**/.env*
+**/__pycache__/
+**/*.pyc
+**/*.pem
+**/*.key
+**/*.crt
