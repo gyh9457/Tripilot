@@ -1,0 +1,14 @@
+{
+    email {$ACME_EMAIL}
+    admin localhost:2019
+}
+
+{$SITE_ADDRESS} {
+    handle /__deployment_tls {
+        respond "maintenance TLS ready" 200
+    }
+    handle {
+        header Retry-After 60
+        respond "Tripilot is undergoing maintenance" 503
+    }
+}

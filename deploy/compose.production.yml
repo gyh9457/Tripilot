@@ -1,0 +1,144 @@
+name: tripilot-production
+
+x-backend: &backend
+  image: ${BACKEND_IMAGE:?Set an immutable backend image reference}
+  env_file:
+    - path: ${TRIPILOT_RUNTIME_FILE:?Set the external private runtime file}
+      required: true
+  environment:
+    APP_ENV: production
+    DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL using internal db hostname}
+    REDIS_URL: ${REDIS_URL:?Set REDIS_URL using internal redis hostname}
+    COOKIE_SECURE: "true"
+    REGISTRATION_ENABLED: "false"
+    MODEL_USER_DAILY_LIMIT: "1000"
+    MODEL_GLOBAL_DAILY_LIMIT: "5000"
+  networks:
+    - data
+    - outbound
+
+services:
+  proxy:
+    image: caddy:2.11.2-alpine@sha256:834468128c7696cec0ceea6172f7d692daf645ae51983ca76e39da54a97c570d
+    restart: unless-stopped
+    command: [caddy, run, --resume, --config, /etc/caddy/Caddyfile.maintenance, --adapter, caddyfile]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set public hostname}
+      ACME_EMAIL: ${ACME_EMAIL:?Set certificate contact email}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile.maintenance:/etc/caddy/Caddyfile.maintenance:ro
+      - proxy_data:/data
+      - proxy_config:/config
+    networks:
+      edge:
+        ipv4_address: ${PROXY_IP:-172.30.240.2}
+      pages: {}
+      outbound: {}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, -T, "4", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?Set an immutable frontend image reference}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+    networks: [pages]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 12
+
+  api:
+    <<: *backend
+    restart: unless-stopped
+    command: [uvicorn, "src.main:app", --host, 0.0.0.0, --port, "8000", --proxy-headers, --forwarded-allow-ips, "${PROXY_IP:-172.30.240.2}"]
+    networks:
+      data: {}
+      edge:
+        aliases: [api-edge]
+      outbound: {}
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready',timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 12
+
+  worker:
+    <<: *backend
+    restart: unless-stopped
+    command: [arq, src.infrastructure.jobs.worker.WorkerSettings]
+    stop_grace_period: 310s
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -m, src.infrastructure.jobs.readiness]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 12
+
+  migrate:
+    <<: *backend
+    profiles: [operations]
+    restart: "no"
+    command: [python, -m, src.infrastructure.cli.migrate]
+
+  db:
+    image: postgres:16.13-bookworm@sha256:472efd9a66f2b2f1a5aeb18b28de74332e6ef88c2b93a1a5d812fb6db67a5f60
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      start_period: 10s
+      retries: 24
+
+  redis:
+    image: redis:7.4.8-alpine@sha256:7aec734b2bb298a1d769fd8729f13b8514a41bf90fcdd1f38ec52267fbaa8ee6
+    restart: unless-stopped
+    command: [redis-server, --appendonly, "yes", --appendfsync, everysec]
+    volumes: [redis_data:/data]
+    networks: [data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+networks:
+  data: {internal: true}
+  edge:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${PROXY_SUBNET:-172.30.240.0/28}
+  pages: {internal: true}
+  outbound: {}
+
+volumes:
+  postgres_data: {}
+  redis_data: {}
+  proxy_data: {}
+  proxy_config: {}
