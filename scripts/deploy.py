@@ -147,12 +147,27 @@ def main():
             if checked.stdout.strip():
                 raise OperationError("Unfinished migration container; operator inspect/stop before retry")
 
-        def migrate():
+        def verify_apps_stopped():
+            # This deployment owns every API/Worker using this production DB.
+            # A successful stop request alone is not evidence of process exit.
+            for service in ("api", "worker"):
+                try:
+                    checked = subprocess.run(
+                        ["docker", "ps", "--filter", f"label=com.docker.compose.project={project}",
+                         "--filter", f"label=com.docker.compose.service={service}",
+                         "--filter", "status=running", "--format", "{{.ID}}"],
+                        capture_output=True, text=True, timeout=20)
+                except (OSError, subprocess.TimeoutExpired):
+                    raise OperationError("Cannot confirm application processes stopped; keep maintenance") from None
+                if checked.returncode or checked.stdout.strip():
+                    raise OperationError("Cannot confirm application processes stopped; keep maintenance")
+
+        def migrate(module="src.infrastructure.cli.migrate", *arguments):
             no_running_migration()
             name = f"{project}-migrate-{uuid.uuid4().hex}"
             try:
                 dc("run", "--rm", "--no-deps", "--name", name, "migrate", "python", "-m",
-                   "src.infrastructure.cli.migrate", timeout=MIGRATION_TIMEOUT)
+                   module, *arguments, timeout=MIGRATION_TIMEOUT)
             except (OperationError, KeyboardInterrupt):
                 # Compose CLI termination does not imply the one-off stopped. Only
                 # touch the uniquely named container owned by this invocation.
@@ -209,9 +224,11 @@ def main():
             # Deploy also safely supports a retained or partially started stack.
             dc("stop", "-t", "310", "worker", "api", "frontend", timeout=340)
             dc("up", "-d", "--wait", "--wait-timeout", "120", "db", "redis")
+            verify_apps_stopped()
             migrate()
             dc("run", "--rm", "--no-deps", "migrate", "python", "-m",
                "src.infrastructure.cli.verify_migrations")
+            migrate("src.infrastructure.jobs.reconcile", "--all", "--confirmed-stopped")
             dc("up", "-d", "--wait", "--wait-timeout", "120", "api", "worker", "frontend")
             https_smoke("/__deployment_tls", "maintenance")
             try:
