@@ -56,6 +56,19 @@ def configure_diagnostics(config: Any = None) -> None:
         config = settings
     if all(config is not existing for existing in _configs):
         _configs.append(config)
+    # Uvicorn and ARQ configure their own loggers; neither guarantees that
+    # application INFO records reach stderr when OTLP is disabled.
+    for name in ('src.infrastructure.persistence.planning_operations',
+                 'src.infrastructure.jobs.maintenance'):
+        logger = logging.getLogger(name)
+        logger.setLevel(logging.INFO)
+        logger.propagate = False
+        if not any(handler.name == 'tripilot-operations' for handler in logger.handlers):
+            handler = logging.StreamHandler()
+            handler.name = 'tripilot-operations'
+            handler.setLevel(logging.INFO)
+            handler.setFormatter(logging.Formatter('%(asctime)s %(name)s %(levelname)s %(message)s'))
+            logger.addHandler(handler)
     if _installed:
         return
 
