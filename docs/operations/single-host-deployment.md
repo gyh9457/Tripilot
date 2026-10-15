@@ -1,5 +1,7 @@
 # 单机生产部署
 
+备份、隔离恢复、状态诊断、更新失败及磁盘处理见[单机运维说明](single-host-operations.md)。数据保护确认标志本身不生成或验证备份。
+
 本说明使用独立生产 Compose、Caddy 同源 HTTPS、Next standalone 和 API/Worker 共用后端制品。应用保持 HttpOnly Cookie JWT。真实部署不读取仓库中的开发环境文件。
 
 ## 前置条件与验证口径
