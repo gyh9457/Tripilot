@@ -58,6 +58,68 @@ python3 scripts/deploy.py config
 
 预期 `config: complete`，quiet 校验无展开内容。每个服务必须使用固定 digest 或本地 image ID，不接受可漂移标签。默认专用代理子网若与现有宿主网络冲突，同时调整 PROXY_SUBNET/PROXY_IP；不将 Uvicorn 信任改成 `*`。
 
+## 并发边界与参数调整
+
+API 与 Worker 从同一私有运行文件读取参数。PostgreSQL 统一保存接纳与运行状态；
+多个 API 进程和 Worker 共享 A/U/W/L/M。以下仅为待实机验证的保守初值：
+
+| 参数 | 初值 | 约束的工作 |
+|---|---:|---|
+| `API_HTTP_CONCURRENCY_LIMIT` (H) | 32 | 每 API 的 Uvicorn 连接/任务保护，SSE 和普通请求都计入；过载返回普通503 |
+| `PLANNING_ACTIVE_LIMIT` (A) | 4 | 全局 reserved、dispatch_pending、queued、running、suspect 操作总数 |
+| `PLANNING_USER_LIMIT` (U) | 1 | 每用户活动操作数，须小于 A，防止单用户占满全局 |
+| `PLANNING_EXECUTION_LIMIT` (W) | 1 | 全局声明执行的规划运行，且作为每 Worker 的 ARQ max_jobs；须≤A |
+| `PLANNING_MODEL_LIMIT` (L) | 2 | 实际模型出站请求，API 解析和 Worker 共用 |
+| `PLANNING_MCP_LIMIT` (M) | 1 | 从建立到关闭的 MCP 会话，覆盖任务内部并行工具调用 |
+
+等待生成的数量 Q 是 dispatch_pending/queued 的子集；它与正在解析/执行的工作一起受 A 约束。
+因此 A 不是另一个可叠加的队列名额。每日1000/5000按实际模型请求计数，与 L 独立。
+当前生产 Compose 为一个 API、一个 Worker；增加进程前保持全部实例参数一致，并重新验证
+连接预算和 HTTP/SSE 余量。参数下调不取消已有运行；停止接纳新工作，待其结束后符合新边界。
+配置 U≥A 或 W>A 会拒绝启动。
+
+期限初值为解析150秒、排队600秒、生成300秒、模型120秒；外部permit和入队分别最多等5秒。
+每5秒扫描未派发/排队期限，执行owner超过期限及15秒清理宽限后标记suspect。
+普通成功/失败/超时事务收尾后释放活动容量；suspect保留活动与外部名额，直到确认进程退出。
+调整生成期限时同步调整 Compose 的310秒停止宽限和部署脚本停止等待，避免将新配置截断。
+
+PG每进程池5且无overflow，取连接/命令等待5秒。API Redis业务池8、订阅池8（共16），
+Worker业务池8，各进程ARQ池最多8；订阅使用独立池，不应用普通命令的5秒读超时。
+HTTP模型客户端由进程生命周期持有并关闭。数据库预算按实际进程数求和并给迁移、运维、
+监控留余量；Redis连接也包含 ARQ、本地检查及订阅。H不能作为业务容量承诺。
+
+调整顺序：先固定 A/U/W/L/M 和进程数，通过 `make verify-concurrency`；再以
+`make explore-capacity CAPACITY_LEVELS=3,6 CAPACITY_REPEAT=2` 观察等待、拒绝、延迟及资源余量。
+在真实服务器重复测定后逐项调参，保留每轮制品、配置、负载和报告。真实供应商的耗时、
+速率限制和故障行为需要另行有限验证；假服务吞吐不能用来承诺生产并发。
+
+用户并发超限返回429 `user_concurrency_exceeded`，全局容量不足返回503
+`system_capacity_exceeded`，外部名额等待失败返回503 `external_capacity_unavailable`。
+用户并发拒绝不承诺恢复时间；全局/外部容量拒绝提供5秒 Retry-After 作为最早手动重试建议，不能保证5秒后有名额。频率限制和每日额度的 Retry-After 沿既有语义。
+同ID仍处理中返回409，载荷冲突返回409；未知网络结果保留原ID查询/重放，明确失败后由用户
+发起新ID。关闭页面仅释放SSE订阅，不取消后台任务，前端重连有次数与时间边界。
+
+共享容量快照由现有 `tripilot.capacity.current` 输出 active/queued/running/model/mcp；
+多个进程的全局快照应取max或查看单一采样，不能相加。接纳/拒绝及终态计数和排队/执行耗时
+沿现有指标输出，日志仅保留操作/运行关联与结果，不记录模型输入或用户行程内容。
+
+### 确认旧owner退出后的回收
+
+不能只因心跳或TTL过期就释放正在执行的名额。先保持维护、阻止新请求，依据关联日志确认
+确切owner及其API/Worker进程已经退出；必要时停止/终止该进程，并确认其所有子进程退出。
+再用同版本后端运行一次维护命令：
+
+```bash
+# 使用现有生产运行环境；owner来自该进程关联记录。
+python -m src.infrastructure.jobs.reconcile --owner '<已确认退出的owner>' --confirmed-stopped
+```
+
+命令只将该owner残留操作收尾为interrupted并释放其permit，不重新执行任务。
+`--all --confirmed-stopped` 仅适用于已确认使用该数据库的全部API/Worker都退出；也将历史无运行
+记录的PLANNING安全收尾。部署脚本在维护窗口自动执行此路径，前提是该Compose项目拥有全部
+生产API/Worker。若还有项目外实例，须全部停止并核对后才能部署；不得以一个容器已停止
+代替所有owner退出。维护失败保持关闭入口，不删除数据、不重置每日额度。
+
 ## 初始化与账号
 
 DNS A/AAAA 指向实际主机；只配置已可用的 IPv6。Caddy 自动签发公共证书需要挑战与 CA 网络连通，证书状态使用持久卷。以下 URL 为实际公开 origin，必须与运行配置 FRONTEND_URL 一致，不带末尾斜杠或路径。
@@ -72,7 +134,7 @@ python3 scripts/deploy.py status
 
 首次初始化的确认标志表示操作者已确认目标为空的新数据环境；若目标已有数据，必须先确认可用数据保护点。deploy 与 update 均要求该标志，不能通过 deploy 绕过已有数据的更新检查。
 
-部署入口先核对不可变制品和公开 origin，再启用维护响应、停止旧业务、启动 DB/Redis 并等待健康。本轮新建 `run --rm` 迁移进程，将空库升级并核对 packaged heads；任一步失败返回非零，保持维护，不让旧迁移 Exited(0) 放行。内部 API readiness 检查 SQL/Redis；Worker 使用当前实例 UUID/PID-start、短周期心跳及依赖检查，旧实例健康键不能代替新实例。
+部署入口先核对不可变制品和公开 origin，再启用维护响应、停止旧业务、启动 DB/Redis 并等待健康。本轮新建 `run --rm` 迁移进程，将空库升级并核对 packaged heads，确认旧 API/Worker 容器已退出后收尾其残留运行；任一步失败返回非零，保持维护，不让旧迁移 Exited(0) 放行。内部 API readiness 检查 SQL/Redis；Worker 使用当前实例 UUID/PID-start、短周期心跳及依赖检查，旧实例健康键不能代替新实例。
 
 完成内部就绪后验证 HTTPS 维护入口，再激活路由并检查页面和 API。任何检查失败不报告部署成功；激活后检查失败恢复维护。`/api/v1/health` 只证明接口存活；内部 `/api/v1/health/ready` 不对外开放。healthcheck 不等于业务主路径或自动故障恢复。
 
@@ -91,7 +153,7 @@ python3 scripts/deploy.py update \
 python3 scripts/deploy.py stop
 ```
 
-更新先进入维护、阻止新请求，再给 Worker 最多300秒完成在途任务，容器停止宽限310秒，随后停止旧应用、执行本轮迁移、核对并起新应用。可能出现维护窗口，不保证零停机。超时/强制终止任务由操作者核对已有状态，沿现有重试处理，不承诺恰好一次或自动修复任务。
+更新先进入维护、阻止新请求，再给 Worker 最多300秒完成在途任务，容器停止宽限310秒，随后停止旧应用、执行本轮迁移、核对并起新应用。可能出现维护窗口，不保证零停机。超时/强制终止任务由操作者核对已有状态，部署入口在确认所有旧 API/Worker 已停止后，以维护命令将残留运行收尾为 interrupted，再启动新应用。用户可以明确发起一次新操作；系统不自动重新生成。
 
 停止仅停止容器，保留 PostgreSQL、Redis AOF 和代理证书卷；重新启动仍走 deploy 的本轮迁移与检查。**不要用 down -v、volume prune 或删除数据目录作为生产停止/修复步骤。** Redis everysec AOF 不是备份，崩溃可能丢失最近写入。
 
@@ -130,4 +192,4 @@ python3 scripts/build-release.py --platform linux/amd64 --output /tmp/tripilot-v
 3. 可信 CLI 开通账号后真实登录；真实模型/MCP DNS/TLS/协议可用，并有地图工具参与，不将降级算通过。
 4. 一次实际完整规划，SSE 进度到终态；刷新/侧栏重新进入读取同一结果，不重复生成。真实验证计入1000/5000额度。
 
-无服务器时这些保持待验证；macOS、本地测试CA或假供应商证据都不能替代。后续备份恢复、容量/并发、监控告警、多机/高可用、自动CD与原生客户端认证单独迭代。
+无服务器时这些保持待验证；macOS、本地测试CA或假供应商证据都不能替代。并发正确性和本地假服务容量探索按本次 change 的验证记录执行；真实服务器容量仍待测定。后续备份恢复、监控告警、多机/高可用、自动CD与原生客户端认证单独迭代。

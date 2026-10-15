@@ -271,6 +271,28 @@ make verify \
 GitHub 的触发、失败汇总和报告下载验收记录见
 [交付验证记录](openspec/changes/archive/2026-10-12-delivery-verification-baseline/verification.md)。
 
+### 并发正确性与容量探索
+
+`make verify-concurrency` 使用两个真实 API 进程、ARQ Worker、迁移后的临时 PostgreSQL 16、
+Redis 7 和可控假 LLM/MCP。默认场景验证共享接纳、用户边界、请求幂等、入队失败、
+执行/外部调用峰值、超时释放、SSE 断开、存储故障和确认旧进程退出后的容量回收。
+第二个 MCP 场景使用 W=2、M=1，独立证明 MCP 边界。无需浏览器或真实供应商凭据。
+
+沿用上文冻结安装和无私人 `.env*` 的要求，启动 Docker 后执行：
+
+```bash
+make verify-concurrency
+make explore-capacity CAPACITY_LEVELS=3,6 CAPACITY_REPEAT=2
+```
+
+入口不接受个人数据库地址，每轮只创建并清理自己的随机端口容器/进程。
+报告在 `test-results/concurrency/<run-id>/`，包含 `summary.json`、`scenarios.json`、
+`requests.csv`、日志和出站违规记录。探索报告记录两档负载及复跑、环境/进程/配置、
+成功与拒绝分类、API 分位延迟、排队/执行时间、进程及容器 CPU/内存、PG/Redis 资源观察；
+缺失采样会显式标明。默认正确性场景故意注入失败，成功率不能当成可用性基准。
+假服务吞吐量不能替代真实模型或服务器容量。运行参数及确认退出后的维护步骤见
+[单机生产部署](docs/operations/single-host-deployment.md)。
+
 ### 浏览器完整主路径验证
 
 `make verify-e2e` 使用生产构建的 Next.js、真实 FastAPI、独立 ARQ Worker、PostgreSQL 16
@@ -375,7 +397,10 @@ presentation  →  application  →  domain  ←  infrastructure
 `user_message`/`assistant_message`，以及生成时的 `trip`（否则为 `null`）。客户端
 不提交历史、结构化需求或 Trip 摘要；会话与 Trip 均按当前登录用户校验。旧
 `POST /trips/parse` 仅用于无状态单轮解析，不接受 `history`；会话 UI 不再调用它，
-也不再分别 append 消息和 create Trip。
+也不再分别 append 消息和 create Trip。已完成轮次会重放原结果，避免重复解析或扣额度。
+旧 parse、直接 `POST /trips` 和 generation/retry 均需 `Idempotency-Key: <UUID>`；
+网络结果未知时保留原标识，通过 `GET /api/v1/operations/{operation_id}` 查询本人操作。
+明确失败后用户手动重新尝试使用新标识，已有活动运行时不同标识不会覆盖它。
 
 刷新或重新进入会话后，服务端会从该会话已保存的规划消息恢复需求；已有 Trip 时，
 用目的地、日期、偏好及按天排列的项目名称/时间作为修改基线。生成失败后调用
