@@ -14,6 +14,12 @@ from mcp.types import ClientNotification, ClientRequest, JSONRPCNotification, JS
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from tests.browser_support.scenarios import POI_RESULT, classify_request, response_message
+from tests.concurrency_support.controls import (
+    ConcurrencyControls,
+    ConfigureRequest,
+    ReleaseRequest,
+    SessionObserver,
+)
 
 _CLIENT_REQUEST_ADAPTER = TypeAdapter(ClientRequest)
 _CLIENT_NOTIFICATION_ADAPTER = TypeAdapter(ClientNotification)
@@ -23,10 +29,12 @@ class ResetRequest(BaseModel):
     scenario: Literal["success", "failure"]
 
 
-def create_app(*, gate_timeout: float = 30, transport_security=None) -> FastAPI:
+def create_app(*, gate_timeout: float = 30, transport_security=None,
+               browser_gate: bool = True, stateful_mcp: bool = False) -> FastAPI:
     scenario = "success"
     calls: list[dict] = []
     violations: list[str] = []
+    known_mcp_requests: set[tuple[str | None, int | str]] = set()
     released = asyncio.Event()
     results_dir = os.environ.get("E2E_RESULTS_DIR")
 
@@ -40,6 +48,11 @@ def create_app(*, gate_timeout: float = 30, transport_security=None) -> FastAPI:
             temporary = directory / "fake-records.json.tmp"
             temporary.write_text(json.dumps(snapshot(), ensure_ascii=False), encoding="utf-8")
             temporary.replace(directory / "fake-records.json")
+            concurrency = directory / "fake-concurrency.json.tmp"
+            concurrency.write_text(json.dumps(controls.snapshot()), encoding="utf-8")
+            concurrency.replace(directory / "fake-concurrency.json")
+
+    controls = ConcurrencyControls(persist)
 
     mcp = MCPServer("Tripilot browser E2E maps")
 
@@ -51,7 +64,8 @@ def create_app(*, gate_timeout: float = 30, transport_security=None) -> FastAPI:
             raise ValueError("unexpected maps_text_search arguments")
         return json.dumps(POI_RESULT, ensure_ascii=False)
 
-    mcp_app = mcp.streamable_http_app(json_response=True, stateless_http=True, transport_security=transport_security)
+    mcp_app = mcp.streamable_http_app(json_response=True, stateless_http=not stateful_mcp,
+                                    transport_security=transport_security)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -80,7 +94,8 @@ def create_app(*, gate_timeout: float = 30, transport_security=None) -> FastAPI:
                 violations.append("invalid MCP params")
                 return error("invalid MCP params")
             calls.append({"kind": "mcp", "method": method, "name": params.get("name"), "arguments": params.get("arguments")})
-            if method not in ("initialize", "notifications/initialized", "tools/list", "tools/call", "ping"):
+            if method not in ("initialize", "notifications/initialized", "notifications/cancelled",
+                              "tools/list", "tools/call", "ping"):
                 violations.append(f"unknown MCP method: {method}")
                 return error("unknown MCP method")
             if method == "tools/call" and params.get("name") != "maps_text_search":
@@ -95,7 +110,7 @@ def create_app(*, gate_timeout: float = 30, transport_security=None) -> FastAPI:
                     violations.append("unexpected maps_text_search arguments")
                     return error("unexpected maps_text_search arguments")
             try:
-                if method == "notifications/initialized":
+                if method in ("notifications/initialized", "notifications/cancelled"):
                     JSONRPCNotification.model_validate(payload)
                     _CLIENT_NOTIFICATION_ADAPTER.validate_python(payload)
                 else:
@@ -104,7 +119,23 @@ def create_app(*, gate_timeout: float = 30, transport_security=None) -> FastAPI:
             except ValidationError:
                 violations.append("invalid MCP SDK envelope or params")
                 return error("invalid MCP SDK envelope or params")
-        response = await call_next(request)
+            session_id = request.headers.get("mcp-session-id")
+            if method == "notifications/cancelled":
+                if (session_id, params["requestId"]) not in known_mcp_requests:
+                    violations.append("unexpected MCP cancellation request correlation")
+                    return error("unexpected MCP cancellation request correlation")
+            elif method != "notifications/initialized":
+                # Cancellation can arrive after a request closes; retain known
+                # correlations for this scenario rather than rejecting that race.
+                known_mcp_requests.add((session_id, payload["id"]))
+            if stateful_mcp and method == "initialize":
+                request.scope["supplier_pending_session"] = controls.start("mcp.session", "mcp_sessions")
+            async with controls.call(f"mcp.{method}", request) as outcome:
+                if outcome != "success":
+                    return injected_error(outcome)
+                response = await call_next(request)
+        else:
+            response = await call_next(request)
         if request.url.path == "/mcp" and response.status_code >= 400:
             violations.append(f"MCP HTTP error: {response.status_code}")
         if response.status_code == 404:
@@ -119,19 +150,55 @@ def create_app(*, gate_timeout: float = 30, transport_security=None) -> FastAPI:
     @app.post("/control/reset")
     async def reset(body: ResetRequest):
         nonlocal scenario
+        if controls.active:
+            return JSONResponse(status_code=409, content={"error": "supplier calls or sessions still active"})
         scenario = body.scenario
         calls.clear()
+        known_mcp_requests.clear()
         released.clear()
+        controls.clear()
+        persist()
         return {"scenario": scenario}
 
     @app.post("/control/release")
-    async def release():
-        released.set()
+    async def release(body: ReleaseRequest | None = None):
+        if body is None or body.operations is None:
+            released.set()
+        controls.release(None if body is None else body.operations)
         return {"released": True}
+
+    @app.post("/control/configure")
+    async def configure(body: ConfigureRequest):
+        if controls.active:
+            return JSONResponse(status_code=409, content={"error": "supplier calls or sessions still active"})
+        controls.configure(body)
+        persist()
+        return controls.snapshot()
+
+    @app.get("/control/concurrency")
+    async def concurrency():
+        return controls.snapshot()
+
+    def injected_error(outcome):
+        return JSONResponse(status_code=500 if outcome == "http500" else 504, content={"error": {
+            "message": f"deterministic supplier {outcome}", "type": "server_error", "code": f"e2e_{outcome}",
+        }})
 
     @app.get("/control/records")
     async def records():
         return snapshot()
+
+    def expected_mcp_fallback():
+        # Require a real request to have started under a planned fault. Client
+        # deadlines can recover before this supplier observes transport closure.
+        for event in controls.journal:
+            operation = event["operation"]
+            config = controls.configs.get(operation)
+            if (operation in ("mcp.initialize", "mcp.tools/list")
+                    and config is not None and config.outcome in ("http500", "timeout")
+                    and event["event"] == "start"):
+                return True
+        return False
 
     @app.post("/v1/chat/completions")
     async def chat(request: Request):
@@ -139,21 +206,27 @@ def create_app(*, gate_timeout: float = 30, transport_security=None) -> FastAPI:
             payload = await request.json()
             if not isinstance(payload, dict):
                 raise TypeError("expected chat request object")
-            stage = classify_request(payload, allow_failure_fallback=scenario == "failure")
+            stage = classify_request(payload, allow_failure_fallback=scenario == "failure" or expected_mcp_fallback())
         except (ValueError, TypeError) as exc:
             violations.append(str(exc))
             return error(str(exc))
         calls.append({"kind": "llm", "stage": stage, "model": payload.get("model")})
         persist()
-        if stage.startswith("generation_"):
+        async with controls.call(f"llm.{stage}", request) as outcome:
+            if outcome != "success":
+                return injected_error(outcome)
+            return await chat_response(payload, stage)
+
+    async def chat_response(payload, stage):
+        if browser_gate and stage.startswith("generation_"):
             try:
                 await asyncio.wait_for(released.wait(), timeout=gate_timeout)
             except TimeoutError:
                 violations.append("generation gate timeout; browser did not release within budget")
                 return error("generation gate timeout")
-            if scenario == "failure":
-                return error("deterministic E2E generation failure", "e2e_generation_failure")
-        message = response_message(payload)
+        if stage.startswith("generation_") and scenario == "failure":
+            return error("deterministic E2E generation failure", "e2e_generation_failure")
+        message = response_message(payload, allow_failure_fallback=stage == "generation_fallback")
         return {"id": "chatcmpl-e2e", "object": "chat.completion", "created": 1,
                 "model": payload.get("model", "gpt-4o-mini"), "choices": [{
                     "index": 0, "message": message,
@@ -161,6 +234,7 @@ def create_app(*, gate_timeout: float = 30, transport_security=None) -> FastAPI:
                 }], "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}
 
     app.mount("/", mcp_app)
+    app.add_middleware(SessionObserver, controls=controls)
     return app
 
 
