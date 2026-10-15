@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ParsedRequirement } from '@/types';
+import { ApiError, type ParsedRequirement } from '@/types';
 import { subscribeConversationsChanged } from '@/lib/conversations-store';
 
 const push = vi.fn();
@@ -30,6 +30,7 @@ const mockApi = vi.hoisted(() => ({
   getConv: vi.fn(),
   getTrip: vi.fn(),
   streamTripStatus: vi.fn(),
+  getOperation: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -47,6 +48,7 @@ vi.mock('next/link', () => ({
 
 vi.mock('@/lib/api', () => ({
   api: {
+    operations: { get: mockApi.getOperation },
     trips: {
       parse: mockApi.parse,
       create: mockApi.createTrip,
@@ -107,6 +109,8 @@ describe('ConversationInput', () => {
     mockApi.getConv.mockReset();
     mockApi.getTrip.mockReset();
     mockApi.streamTripStatus.mockReset();
+    mockApi.getOperation.mockReset();
+    mockApi.getOperation.mockRejectedValue(new ApiError('missing', 404, 'not_found'));
     renderThread.mockReset();
     mockApi.createConv.mockResolvedValue({
       id: 'c-1',
@@ -167,13 +171,14 @@ describe('ConversationInput', () => {
     expect(mockApi.turn.mock.calls[0][2]).toBe('去东京玩 5 天');
   });
 
-  it('retries a failed turn with the same conversation and message ID', async () => {
-    mockApi.turn.mockRejectedValueOnce(new Error('server error'));
+  it('uses a new message ID for a definitely failed turn', async () => {
+    mockApi.turn.mockRejectedValueOnce(new ApiError('failed', 503, 'queue_unavailable'));
     render(<ConversationInput />);
     await submit('去东京玩 5 天');
     await userEvent.setup().click(await screen.findByRole('button', { name: '重试发送' }));
     await waitFor(() => expect(mockApi.turn).toHaveBeenCalledTimes(2));
-    expect(mockApi.turn.mock.calls[1]).toEqual(mockApi.turn.mock.calls[0]);
+    expect(mockApi.turn.mock.calls[1][0]).toBe(mockApi.turn.mock.calls[0][0]);
+    expect(mockApi.turn.mock.calls[1][1]).not.toBe(mockApi.turn.mock.calls[0][1]);
     expect(mockApi.createConv).toHaveBeenCalledTimes(1);
   });
 
@@ -450,7 +455,7 @@ describe('ConversationInput', () => {
     render(<ConversationInput conversationId="c-existing" />);
     expect(await screen.findByTestId('generation-failure-bubble')).toBeInTheDocument();
     await userEvent.setup().click(await screen.findByRole('button', { name: '重试生成' }));
-    await waitFor(() => expect(mockApi.retryGeneration).toHaveBeenCalledWith('c-existing'));
+    await waitFor(() => expect(mockApi.retryGeneration).toHaveBeenCalledWith('c-existing', expect.stringMatching(/^[0-9a-f-]{36}$/)));
     await waitFor(() => expect(screen.queryByTestId('generation-failure-bubble')).not.toBeInTheDocument());
     await waitFor(() => expect(onStatus).toBeDefined());
     act(() => onStatus!({ trip_id: 't-old', status: 'GENERATED' }));
@@ -475,4 +480,147 @@ describe('ConversationInput', () => {
     // 纯行程视图:无关联行程时提示尚未生成,不渲染对话回放(无 composer)
     expect(await screen.findByText('该会话尚未生成行程')).toBeInTheDocument();
   });
+  it.each([
+    ['admission_unavailable', true],
+    ['queue_unavailable', false],
+    ['operation_timeout', false],
+    ['planning_failed', false],
+    ['operation_interrupted', false],
+    ['model_unavailable', false],
+    ['model_quota_unavailable', false],
+    ['rate_limit_unavailable', false],
+    ['external_capacity_unavailable', false],
+    ['unknown', true],
+    ['http_overloaded', true],
+    ['unrecognized_failure', true],
+  ])('keeps failed generation visible and chooses retry identity for %s', async (code, sameKey) => {
+    mockApi.getConv.mockResolvedValue({
+      id: 'c-existing', trip_id: 'trip-xyz',
+      messages: [{ id: 'f-old', role: 'assistant', content: '生成失败', type: 'GENERATION_FAILED', created_at: '' }],
+    });
+    const planning = {
+      id: 'trip-xyz', status: 'PLANNING', conversation_id: 'c-existing', deleted_at: null,
+      destination: complete.destination, date_range: complete.date_range,
+      preferences: complete.preferences, days: [],
+    };
+    mockApi.getTrip.mockResolvedValue(planning);
+    mockApi.retryGeneration.mockRejectedValueOnce(new ApiError('refused', 503, code)).mockResolvedValueOnce(planning);
+    mockApi.getOperation.mockResolvedValue(sameKey
+      ? { operation_id: 'original', state: 'succeeded' }
+      : { operation_id: 'old', state: code === 'operation_timeout' ? 'timed_out' : 'failed' });
+    render(<ConversationInput conversationId="c-existing" />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: '重试生成' }));
+    expect(screen.getByTestId('generation-failure-bubble')).toBeInTheDocument();
+    expect(mockApi.retryGeneration).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole('button', { name: '重试生成' }));
+    await waitFor(() => expect(mockApi.retryGeneration).toHaveBeenCalledTimes(2));
+    const first = mockApi.retryGeneration.mock.calls[0][1];
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(mockApi.retryGeneration.mock.calls[1][1] === first).toBe(sameKey);
+    if (sameKey) expect(mockApi.getOperation).toHaveBeenCalledWith(first);
+    else expect(mockApi.getOperation).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByTestId('generation-failure-bubble')).not.toBeInTheDocument());
+  });
+
+  it('offers read-only reconnect after exhausting stream budget', async () => {
+    mockApi.streamTripStatus.mockRejectedValueOnce(new ApiError('disconnected', 503, 'stream_reconnect_exhausted'));
+    mockApi.getConv.mockResolvedValue({ id: 'c-1', messages: [], trip_id: 'trip-xyz' });
+    render(<ConversationInput />);
+    await submit('可以生成了');
+    const reconnect = await screen.findByRole('button', { name: '重新连接' });
+    await userEvent.setup().click(reconnect);
+    await waitFor(() => expect(mockApi.streamTripStatus).toHaveBeenCalledTimes(2));
+    expect(mockApi.turn).toHaveBeenCalledOnce();
+    expect(mockApi.retryGeneration).not.toHaveBeenCalled();
+  });
+
+  it('restores interrupted state from persistence even without failure messages', async () => {
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', messages: [], trip_id: 'trip-xyz' });
+    mockApi.getTrip.mockResolvedValue({
+      id: 'trip-xyz', status: 'PLANNING', operation_id: 'op',
+      destination: complete.destination, date_range: complete.date_range,
+      preferences: complete.preferences, days: [],
+    });
+    mockApi.getOperation.mockResolvedValue({ operation_id: 'op', state: 'interrupted' });
+    render(<ConversationInput conversationId="c-existing" />);
+    expect(await screen.findByRole('button', { name: '重试生成' })).toBeInTheDocument();
+    expect(screen.queryByTestId('generation-progress-card')).not.toBeInTheDocument();
+    expect(mockApi.retryGeneration).not.toHaveBeenCalled();
+  });
+
+  it('does not mistake a historical failure for the current running operation after disconnect', async () => {
+    mockApi.getConv.mockResolvedValue({
+      id: 'c-existing', trip_id: 'trip-xyz',
+      messages: [{ id: 'f-old', role: 'assistant', content: '旧运行失败', type: 'GENERATION_FAILED', created_at: '' }],
+    });
+    mockApi.getTrip.mockResolvedValue({
+      id: 'trip-xyz', status: 'PLANNING', operation_id: 'current-operation',
+      destination: complete.destination, date_range: complete.date_range,
+      preferences: complete.preferences, days: [],
+    });
+    mockApi.getOperation.mockResolvedValue({ operation_id: 'current-operation', state: 'running' });
+    mockApi.streamTripStatus.mockRejectedValue(new ApiError('disconnected', 503, 'stream_reconnect_exhausted'));
+    render(<ConversationInput conversationId="c-existing" />);
+    expect(await screen.findByRole('button', { name: '重新连接' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '重试生成' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('generation-progress-card')).toBeInTheDocument();
+  });
+
+  it('subscribes to the original generation after replaying a lost accepted turn response', async () => {
+    const original = {
+      id: 'trip-original', status: 'PLANNING', operation_id: 'op-original', run_id: 'run-original',
+      destination: complete.destination, date_range: complete.date_range,
+      preferences: complete.preferences, days: [],
+    };
+    mockApi.turn.mockRejectedValueOnce(new TypeError('lost response')).mockResolvedValueOnce({
+      parsed: completeConfirm, trip: original,
+      user_message: { id: 'u', role: 'user', content: '可以生成了', created_at: '' },
+      assistant_message: { id: 'a', role: 'assistant', content: '正在规划', created_at: '' },
+    });
+    mockApi.getOperation.mockResolvedValue({ operation_id: 'op-original', state: 'running', trip_id: 'trip-original', run_id: 'run-original' });
+    render(<ConversationInput />);
+    await submit('可以生成了');
+    await waitFor(() => expect(mockApi.streamTripStatus).toHaveBeenCalledWith('trip-original', expect.any(Function), expect.anything(), expect.any(Function)));
+    expect(mockApi.turn.mock.calls[1]).toEqual(mockApi.turn.mock.calls[0]);
+    expect(mockApi.turn).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('generation-progress-card')).toBeInTheDocument();
+    expect(mockApi.createTrip).not.toHaveBeenCalled();
+    expect(mockApi.retryGeneration).not.toHaveBeenCalled();
+  });
+
+  it.each(['operation', 'conversation'] as const)('ignores a delayed old %s failure refresh after accepting a new run', async (stage) => {
+    const old = {
+      id: 'trip-xyz', status: 'PLANNING', operation_id: 'old-op', run_id: 'old-run',
+      destination: complete.destination, date_range: complete.date_range,
+      preferences: complete.preferences, days: [],
+    };
+    const history = { id: 'c-existing', trip_id: 'trip-xyz', messages: [
+      { id: 'u-old', role: 'user', content: '去东京', created_at: '' },
+    ] };
+    let resolveOld!: (value: unknown) => void;
+    mockApi.getConv.mockResolvedValueOnce(history);
+    mockApi.getTrip.mockResolvedValue(old);
+    mockApi.getOperation.mockResolvedValueOnce({ operation_id: 'old-op', state: 'running' });
+    if (stage === 'operation') mockApi.getOperation.mockReturnValueOnce(new Promise((resolve) => { resolveOld = resolve; }));
+    else {
+      mockApi.getOperation.mockResolvedValueOnce({ operation_id: 'old-op', state: 'failed' });
+      mockApi.getConv.mockReturnValueOnce(new Promise((resolve) => { resolveOld = resolve; }));
+    }
+    mockApi.retryGeneration.mockResolvedValue({ ...old, operation_id: 'new-op', run_id: 'new-run' });
+    mockApi.streamTripStatus.mockImplementation(() => new Promise<void>(() => {}));
+    render(<ConversationInput conversationId="c-existing" />);
+    await waitFor(() => expect(mockApi.streamTripStatus).toHaveBeenCalledOnce());
+    act(() => mockApi.streamTripStatus.mock.calls[0][1]({ trip_id: 'trip-xyz', status: 'PLANNING', failed: true }));
+    const retry = await screen.findByRole('button', { name: '重试生成' });
+    await userEvent.setup().click(retry);
+    await waitFor(() => expect(mockApi.streamTripStatus).toHaveBeenCalledTimes(2));
+    await act(async () => resolveOld(stage === 'operation'
+      ? { operation_id: 'old-op', state: 'failed' }
+      : { ...history, messages: [{ id: 'f-old', role: 'assistant', content: '旧运行失败', type: 'GENERATION_FAILED', created_at: '' }] }));
+    expect(screen.getByTestId('generation-progress-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('generation-failure-bubble')).not.toBeInTheDocument();
+    expect(mockApi.streamTripStatus.mock.calls[1][2].aborted).toBe(false);
+  });
+
 });

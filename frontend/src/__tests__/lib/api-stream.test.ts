@@ -28,7 +28,9 @@ vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource);
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 function stubFetch(status: number, body: unknown = {}) {
-  const mock = vi.fn(async () => ({
+  const mock = vi.fn<(url: string, init: RequestInit) => Promise<{
+    ok: boolean; status: number; json: () => Promise<unknown>;
+  }>>(async () => ({
     ok: status >= 200 && status < 300,
     status,
     json: async () => body,
@@ -45,6 +47,7 @@ describe('streamTripStatus', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -170,4 +173,105 @@ describe('streamTripStatus', () => {
     controller.abort();
     await p;
   });
+  it('stops after three automatic reconnects without creating or cancelling a job', async () => {
+    const fetchMock = stubFetch(200, { id: '1', status: 'PLANNING' });
+    const p = streamTripStatus('1', () => {});
+    const result = expect(p).rejects.toMatchObject({ code: 'stream_reconnect_exhausted' });
+    const es = MockEventSource.instances[0];
+    const close = vi.spyOn(es, 'close');
+    for (let i = 0; i < 4; i++) {
+      es.onerror!();
+      await tick();
+    }
+    await result;
+    expect(close).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls.every(([, init]) => !init.method || init.method === 'GET')).toBe(true);
+  });
+
+  it('stops reconnecting after thirty seconds even when the status probe hangs', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    const p = streamTripStatus('1', () => {});
+    const result = expect(p).rejects.toMatchObject({ code: 'stream_reconnect_exhausted' });
+    const es = MockEventSource.instances[0];
+    const close = vi.spyOn(es, 'close');
+    es.onerror!();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await result;
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('recovers persisted failure after transient progress has disappeared', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: '1', status: 'PLANNING', operation_id: 'op' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ operation_id: 'op', state: 'interrupted' }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const onEvent = vi.fn();
+    const p = streamTripStatus('1', onEvent);
+    MockEventSource.instances[0].onerror!();
+    await p;
+    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ trip_id: '1', failed: true }));
+    expect(fetchMock.mock.calls[1][0]).toContain('/operations/op');
+  });
+
+  it.each(['open', 'status', 'progress'])('keeps the healthy stream open beyond thirty seconds after %s recovery', async (frame) => {
+    vi.useFakeTimers();
+    stubFetch(200, { id: '1', status: 'PLANNING' });
+    const controller = new AbortController();
+    const p = streamTripStatus('1', () => {}, controller.signal);
+    let settled = false;
+    void p.then(() => { settled = true; }, () => { settled = true; });
+    const es = MockEventSource.instances[0];
+    const close = vi.spyOn(es, 'close');
+    es.onerror!();
+    await vi.advanceTimersByTimeAsync(1_000);
+    es.emit(frame, frame === 'progress'
+      ? JSON.stringify({ trip_id: '1', run_id: 'run', seq: 1, stage: 'generating', occurred_at: '' })
+      : JSON.stringify({ trip_id: '1', status: 'PLANNING' }));
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(close).not.toHaveBeenCalled();
+    expect(settled).toBe(false);
+    controller.abort();
+    await p;
+  });
+
+  it.each([
+    ['trip', 'terminal'], ['trip', 'abort'], ['trip', 'budget'], ['trip', 'auth'],
+    ['operation', 'terminal'], ['operation', 'abort'], ['operation', 'budget'], ['operation', 'auth'],
+  ] as const)('aborts the pending %s probe on %s finish', async (probe, reason) => {
+      beginAuthSession();
+      vi.useFakeTimers();
+      let resolveProbe!: (value: unknown) => void;
+      let probeSignal: AbortSignal | undefined;
+      const fetchMock = vi.fn((_url: string, init: RequestInit) => {
+        if (probe === 'operation' && fetchMock.mock.calls.length === 1) {
+          return Promise.resolve({ ok: true, status: 200, json: async () => ({ id: '1', status: 'PLANNING', operation_id: 'op' }) });
+        }
+        probeSignal = init.signal as AbortSignal;
+        return new Promise((resolve) => { resolveProbe = resolve; });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      const onEvent = vi.fn();
+      const controller = new AbortController();
+      const p = streamTripStatus('1', onEvent, controller.signal);
+      const finished = p.catch(() => {});
+      const es = MockEventSource.instances.at(-1)!;
+      es.onerror!();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(probeSignal).toBeDefined();
+      if (reason === 'terminal') es.emit('status', '{"trip_id":"1","status":"GENERATED"}');
+      if (reason === 'abort') controller.abort();
+      if (reason === 'auth') invalidateAuthSession();
+      if (reason === 'budget') await vi.advanceTimersByTimeAsync(30_000);
+      await finished;
+      expect(probeSignal!.aborted, reason).toBe(true);
+      const eventsAtFinish = onEvent.mock.calls.length;
+      resolveProbe({ ok: true, status: 200, json: async () => probe === 'trip'
+        ? { id: '1', status: 'GENERATED' }
+        : { operation_id: 'op', state: 'failed' } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onEvent).toHaveBeenCalledTimes(eventsAtFinish);
+      vi.useRealTimers();
+  });
+
 });

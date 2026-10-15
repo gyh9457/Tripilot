@@ -7,11 +7,14 @@ import {
   ConversationTurn,
   CreateTripRequest,
   ParsedRequirement,
+  OperationStatus,
   ParseRequirementRequest,
   Trip,
   TripStatus,
   User,
 } from '@/types';
+
+import { operationFailed, submitOperation } from '@/lib/operation-recovery';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:8000/api/v1';
 
@@ -48,9 +51,16 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const epoch = authEpoch;
   const controller = new AbortController();
   if (protectedRequest) activeRequests.add(controller);
+  const abortFromCaller = () => controller.abort();
+  if (protectedRequest && options?.signal) {
+    if (options.signal.aborted) controller.abort();
+    else options.signal.addEventListener('abort', abortFromCaller, { once: true });
+  }
   const assertCurrent = () => {
     if (protectedRequest && epoch !== authEpoch)
       throw new DOMException('Session changed', 'AbortError');
+    if (protectedRequest && controller.signal.aborted)
+      throw new DOMException('Request aborted', 'AbortError');
   };
   try {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -72,6 +82,8 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
         body.error || 'unknown',
         body.reset_at,
         retryAfter !== undefined && Number.isFinite(retryAfter) ? retryAfter : undefined,
+        body.operation_id,
+        body.run_id,
       );
     }
     if (res.status === 204) return undefined as T;
@@ -79,6 +91,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     assertCurrent();
     return body;
   } finally {
+    options?.signal?.removeEventListener('abort', abortFromCaller);
     activeRequests.delete(controller);
   }
 }
@@ -123,7 +136,7 @@ export interface TripProgressEvent {
  *
  * 端点为 GET + HttpOnly cookie 鉴权：用 withCredentials:true 跨域携带 cookie。
  * 原生 EventSource 不支持自定义 header，但 cookie 凭据可经此参数携带，
- * 因此无需手写 fetch+ReadableStream（旧实现），并免费获得断线自动重连。
+ * 重连限制为最多三次或持续断连30秒，并以持久化状态补齐丢失的进度。
  *
  * 后端以命名事件 `event: status` 推送，故用 addEventListener('status', …) 接收
  * （用 onmessage 收不到带名字的事件）。
@@ -140,11 +153,21 @@ export function streamTripStatus(
       withCredentials: true,
     });
 
+    const probeController = new AbortController();
     let settled = false;
+    let reconnects = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastFrameAt = Date.now();
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastFrameAt >= 15_000) void recoverStatus();
+    }, 15_000);
     const finish = (ok: boolean, err?: ApiError) => {
       if (settled) return;
       settled = true;
       es.close();
+      probeController.abort();
+      clearTimeout(reconnectTimer);
+      clearInterval(watchdog);
       signal?.removeEventListener('abort', onAbort);
       activeStreams.delete(onAbort);
       if (ok) resolve();
@@ -158,11 +181,23 @@ export function streamTripStatus(
       signal.addEventListener('abort', onAbort, { once: true });
     }
 
+    const resumeConnection = () => {
+      if (settled) return;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
+      lastFrameAt = Date.now();
+    };
+    es.addEventListener('open', resumeConnection);
+
     es.addEventListener('status', (e) => {
       if (settled) return;
       const data = (e as MessageEvent).data;
       try {
-        onEvent(JSON.parse(data) as TripStatusEvent);
+        const event = JSON.parse(data) as TripStatusEvent;
+        if (event.trip_id !== id || !['PLANNING', 'GENERATED'].includes(event.status)) return;
+        resumeConnection();
+        onEvent(event);
+        if (event.failed || event.status === 'GENERATED') finish(true);
       } catch {
         // 忽略格式异常的帧，不中断整条流
       }
@@ -171,37 +206,54 @@ export function streamTripStatus(
     es.addEventListener('progress', (e) => {
       if (settled) return;
       try {
-        onProgress?.(JSON.parse((e as MessageEvent).data) as TripProgressEvent);
+        const event = JSON.parse((e as MessageEvent).data) as TripProgressEvent;
+        if (event.trip_id !== id || !event.run_id || !Number.isInteger(event.seq)) return;
+        resumeConnection();
+        onProgress?.(event);
       } catch {
         // 忽略格式异常的帧
       }
     });
 
-    // 原生 EventSource 在连接失败时会自动重连，但 401/404 等致命错误也会触发
-    // onerror 并无限重连，须区分处理：
-    //   - 探活 api.trips.get(id) 返回 4xx（无权限 / 行程不存在）→ 致命，close + reject；
-    //   - 探活成功（行程存在且已鉴权，哪怕仍 PLANNING）→ 瞬时断连，不 close，交由原生重连；
-    //   - 探活抛网络 / 5xx 异常 → 无法判定为致命，同样交由原生重连。
+    // SSE is only a subscription; recovery reads never resubmit/cancel generation.
     let probing = false;
-    const handleStreamError = async () => {
+    const recoverStatus = async () => {
       if (settled || probing) return;
       probing = true;
       try {
-        await api.trips.get(id);
-        // 行程存在且已鉴权：错误为瞬时断连，保留连接交由原生 EventSource 自动重连。
-        return;
-      } catch (err) {
-        if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
-          finish(false, err);
+        const trip = await api.trips.get(id, probeController.signal);
+        if (settled) return;
+        if (trip.status === 'GENERATED') {
+          onEvent({ trip_id: id, status: 'GENERATED' });
+          finish(true);
           return;
         }
-        // 非致命异常（网络错误 / 5xx）：不关闭，交由原生重连。
+        if (trip.operation_id) {
+          const operation = await api.operations.get(trip.operation_id, probeController.signal);
+          if (settled) return;
+          if (operationFailed(operation)) {
+            onEvent({ trip_id: id, status: 'PLANNING', failed: true });
+            finish(true);
+          }
+        }
+      } catch (err) {
+        if (!settled && err instanceof ApiError && err.status >= 400 && err.status < 500) finish(false, err);
       } finally {
         probing = false;
       }
     };
+    const exhaustReconnects = () => finish(false, new ApiError(
+      '进度连接已断开，请手动重新连接。', 503, 'stream_reconnect_exhausted',
+    ));
     es.onerror = () => {
-      void handleStreamError();
+      if (settled) return;
+      reconnects += 1;
+      if (reconnects > 3) {
+        exhaustReconnects();
+        return;
+      }
+      reconnectTimer ??= setTimeout(exhaustReconnects, 30_000);
+      void recoverStatus();
     };
   });
 }
@@ -214,6 +266,7 @@ export interface ModelUsage {
 }
 
 export const api = {
+  operations: { get: (id: string, signal?: AbortSignal) => request<OperationStatus>(`/operations/${id}`, { signal }) },
   usage: { me: () => request<ModelUsage>('/usage/me') },
   auth: {
     register: (data: { email: string; password: string; display_name?: string }) =>
@@ -240,8 +293,8 @@ export const api = {
       }),
   },
   trips: {
-    get: (id: string) => request<Trip>(`/trips/${id}`),
-    create: (data: CreateTripRequest) => {
+    get: (id: string, signal?: AbortSignal) => request<Trip>(`/trips/${id}`, { signal }),
+    create: (data: CreateTripRequest, operationId: string) => {
       // conversation-native-ui D3：缺失 conversation_id 时发出前拦截，不调后端（避免 400）。
       if (!data.conversation_id) {
         return Promise.reject(
@@ -252,16 +305,18 @@ export const api = {
           ),
         );
       }
-      return request<Trip>('/trips', {
+      return submitOperation(operationId, () => request<Trip>('/trips', {
         method: 'POST',
+        headers: { 'Idempotency-Key': operationId },
         body: JSON.stringify(data),
-      });
+      }), api.operations.get, api.trips.get);
     },
-    parse: (data: ParseRequirementRequest) =>
-      request<ParsedRequirement>('/trips/parse', {
+    parse: (data: ParseRequirementRequest, operationId: string) =>
+      submitOperation(operationId, () => request<ParsedRequirement>('/trips/parse', {
         method: 'POST',
+        headers: { 'Idempotency-Key': operationId },
         body: JSON.stringify(data),
-      }),
+      }), api.operations.get),
     delete: (id: string) => request<void>(`/trips/${id}`, { method: 'DELETE' }),
   },
   conversations: {
@@ -270,8 +325,10 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ message_id: messageId, text }),
       }),
-    retryGeneration: (id: string) =>
-      request<Trip>(`/conversations/${id}/generation/retry`, { method: 'POST' }),
+    retryGeneration: (id: string, operationId: string) =>
+      submitOperation(operationId, () => request<Trip>(`/conversations/${id}/generation/retry`, {
+        method: 'POST', headers: { 'Idempotency-Key': operationId },
+      }), api.operations.get, api.trips.get),
     create: (data: { client_conversation_id?: string } = {}) =>
       request<ConversationSummary>('/conversations', {
         method: 'POST',

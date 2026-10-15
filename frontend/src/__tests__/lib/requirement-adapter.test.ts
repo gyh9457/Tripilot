@@ -4,7 +4,7 @@ import { createRequirementAdapter, getMissingTokens } from '@/lib/assistant/requ
 import { ApiError } from '@/types';
 import type { ConversationTurn, ParsedRequirement } from '@/types';
 
-vi.mock('@/lib/api', () => ({ api: { conversations: { turn: vi.fn() } } }));
+vi.mock('@/lib/api', () => ({ api: { conversations: { turn: vi.fn() }, operations: { get: vi.fn() } } }));
 
 const parsed: ParsedRequirement = {
   destination: { city: '东京', country: '日本' },
@@ -33,7 +33,10 @@ async function run(text: string, id: string | null = 'conversation-1') {
 }
 
 describe('conversation-aware requirement adapter', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(api.operations.get).mockRejectedValue(new ApiError('missing', 404, 'not_found'));
+  });
 
   it('sends only conversation ID, stable turn ID, and latest text; never sends history', async () => {
     vi.mocked(api.conversations.turn).mockResolvedValue(turn);
@@ -84,9 +87,9 @@ describe('conversation-aware requirement adapter', () => {
     );
   });
 
-  it('reuses the pending ID when the user resubmits an identical failed turn', async () => {
+  it('uses a new ID when the user resubmits a definitely failed turn', async () => {
     vi.mocked(api.conversations.turn)
-      .mockRejectedValueOnce(new Error('server error'))
+      .mockRejectedValueOnce(new ApiError('failed', 503, 'queue_unavailable'))
       .mockResolvedValueOnce(turn);
     const adapter = createRequirementAdapter({
       getConversationId: () => 'conversation-1', onTurn: vi.fn(), onError: vi.fn(),
@@ -94,9 +97,92 @@ describe('conversation-aware requirement adapter', () => {
     const args = { messages: [{ role: 'user', content: [{ type: 'text', text: '去东京' }] }] } as never;
     await (adapter.run(args) as AsyncGenerator).next();
     await (adapter.run(args) as AsyncGenerator).next();
-    expect(vi.mocked(api.conversations.turn).mock.calls[0]).toEqual(
-      vi.mocked(api.conversations.turn).mock.calls[1],
+    expect(vi.mocked(api.conversations.turn).mock.calls[0][1]).not.toBe(
+      vi.mocked(api.conversations.turn).mock.calls[1][1],
     );
+  });
+
+  it.each([
+    'operation_timeout', 'planning_failed', 'operation_interrupted', 'queue_unavailable',
+    'model_unavailable', 'model_quota_unavailable', 'rate_limit_unavailable', 'external_capacity_unavailable',
+  ])('starts a fresh turn on the first manual retry after definite backend failure %s', async (code) => {
+    vi.mocked(api.conversations.turn).mockRejectedValueOnce(new ApiError('failed', 503, code)).mockResolvedValueOnce(turn);
+    vi.mocked(api.operations.get).mockResolvedValue({ operation_id: 'old-operation', state: code === 'operation_timeout' ? 'timed_out' : 'failed' });
+    const onTurn = vi.fn();
+    const handlers = { getConversationId: () => 'conversation-1', onTurn, onError: vi.fn(), pendingTurn: { current: null } };
+    const args = { messages: [{ role: 'user', content: [{ type: 'text', text: '去东京' }] }] } as never;
+    await (createRequirementAdapter(handlers).run(args) as AsyncGenerator).next();
+    expect(api.conversations.turn).toHaveBeenCalledOnce();
+    await (createRequirementAdapter(handlers).run(args) as AsyncGenerator).next();
+    expect(onTurn).toHaveBeenCalledWith(turn);
+    expect(api.conversations.turn).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.conversations.turn).mock.calls[1][1]).not.toBe(vi.mocked(api.conversations.turn).mock.calls[0][1]);
+    expect(api.operations.get).not.toHaveBeenCalled();
+  });
+
+  it.each(['admission_unavailable', 'unknown', 'http_overloaded', 'unrecognized_failure'])('retains the original turn and reads before manual retry after ambiguous 503 %s', async (code) => {
+    vi.mocked(api.conversations.turn).mockRejectedValueOnce(new ApiError('unknown outcome', 503, code)).mockResolvedValueOnce(turn);
+    vi.mocked(api.operations.get).mockResolvedValue({ operation_id: 'original-operation', state: 'succeeded' });
+    const handlers = { getConversationId: () => 'conversation-1', onTurn: vi.fn(), onError: vi.fn(), pendingTurn: { current: null } };
+    const args = { messages: [{ role: 'user', content: [{ type: 'text', text: '去东京' }] }] } as never;
+    await (createRequirementAdapter(handlers).run(args) as AsyncGenerator).next();
+    expect(api.conversations.turn).toHaveBeenCalledOnce();
+    await (createRequirementAdapter(handlers).run(args) as AsyncGenerator).next();
+    const originalId = vi.mocked(api.conversations.turn).mock.calls[0][1];
+    expect(api.operations.get).toHaveBeenCalledWith(originalId);
+    expect(vi.mocked(api.conversations.turn).mock.calls[1][1]).toBe(originalId);
+    expect(vi.mocked(api.operations.get).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(api.conversations.turn).mock.invocationCallOrder[1]);
+  });
+
+  it('reads an ambiguous operation before replaying its original ID', async () => {
+    vi.mocked(api.conversations.turn).mockRejectedValueOnce(new TypeError('lost')).mockResolvedValueOnce(turn);
+    vi.mocked(api.operations.get).mockResolvedValue({ operation_id: 'op', state: 'succeeded' });
+    await run('去东京');
+    const messageId = vi.mocked(api.conversations.turn).mock.calls[0][1];
+    expect(api.operations.get).toHaveBeenCalledWith(messageId);
+    expect(vi.mocked(api.operations.get).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(api.conversations.turn).mock.invocationCallOrder[1],
+    );
+  });
+
+  it.each(['queued', 'running'] as const)('replays the cached accepted turn while its original generation is %s', async (state) => {
+    const accepted = { ...turn, trip: { id: 'trip-original', operation_id: 'op', run_id: 'run-original', status: 'PLANNING' } } as ConversationTurn;
+    vi.mocked(api.conversations.turn).mockRejectedValueOnce(new TypeError('lost response')).mockResolvedValueOnce(accepted);
+    vi.mocked(api.operations.get).mockResolvedValue({ operation_id: 'op', state, trip_id: 'trip-original', run_id: 'run-original' });
+    const result = await run('去东京');
+    expect(result.onTurn).toHaveBeenCalledWith(accepted);
+    expect(vi.mocked(api.conversations.turn).mock.calls[1]).toEqual(vi.mocked(api.conversations.turn).mock.calls[0]);
+    expect(api.conversations.turn).toHaveBeenCalledTimes(2);
+    expect(result.onError).not.toHaveBeenCalled();
+  });
+
+  it('does not resubmit an operation whose recovered state is still reserved', async () => {
+    vi.mocked(api.conversations.turn).mockRejectedValueOnce(new TypeError('lost'));
+    vi.mocked(api.operations.get).mockResolvedValue({ operation_id: 'op', state: 'reserved' });
+    const result = await run('去东京');
+    expect(api.conversations.turn).toHaveBeenCalledOnce();
+    expect(result.chunks[0].content[0].text).toContain('处理中');
+  });
+
+  it('checks a pending unknown outcome without mutating while it is still reserved', async () => {
+    vi.mocked(api.conversations.turn).mockRejectedValueOnce(new ApiError('unknown', 503, 'admission_unavailable'));
+    vi.mocked(api.operations.get).mockResolvedValue({ operation_id: 'op', state: 'reserved' });
+    const adapter = createRequirementAdapter({ getConversationId: () => 'conversation-1', onTurn: vi.fn(), onError: vi.fn() });
+    const args = { messages: [{ role: 'user', content: [{ type: 'text', text: '去东京' }] }] } as never;
+    await (adapter.run(args) as AsyncGenerator).next();
+    await (adapter.run(args) as AsyncGenerator).next();
+    expect(api.conversations.turn).toHaveBeenCalledOnce();
+    expect(api.operations.get).toHaveBeenCalledWith(vi.mocked(api.conversations.turn).mock.calls[0][1]);
+  });
+
+  it('preserves an unknown admission outcome across explicit resubmission', async () => {
+    vi.mocked(api.conversations.turn).mockRejectedValueOnce(new ApiError('unknown', 503, 'admission_unavailable')).mockResolvedValueOnce(turn);
+    const pendingTurn = { current: null };
+    const handlers = { getConversationId: () => 'conversation-1', onTurn: vi.fn(), onError: vi.fn(), pendingTurn };
+    const args = { messages: [{ role: 'user', content: [{ type: 'text', text: '去东京' }] }] } as never;
+    await (createRequirementAdapter(handlers).run(args) as AsyncGenerator).next();
+    await (createRequirementAdapter(handlers).run(args) as AsyncGenerator).next();
+    expect(vi.mocked(api.conversations.turn).mock.calls[0][1]).toBe(vi.mocked(api.conversations.turn).mock.calls[1][1]);
   });
 });
 
