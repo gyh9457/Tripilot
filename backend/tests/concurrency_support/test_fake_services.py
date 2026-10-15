@@ -385,3 +385,39 @@ async def test_cancellation_cannot_reference_a_request_never_observed_by_supplie
         assert (await client.get("/control/records")).json()["violations"] == [
             "unexpected MCP cancellation request correlation",
         ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('fault', [{'outcome': 'http500'}, {'outcome': 'timeout'}, {'block': True}])
+async def test_observed_controlled_model_failure_allows_exact_fallback_without_protocol_violation(fault):
+    payload = {'model': 'gpt-4o-mini', 'messages': [
+        {'role': 'system', 'content': SYSTEM_PROMPT},
+        {'role': 'user', 'content': '目的地：厦门，中国\n日期：2099-05-01 到 2099-05-02，共 2 天\n兴趣偏好：文化\n预算水平：medium\n旅行节奏：moderate'},
+    ], 'tools': [{'type': 'function', 'function': {'name': 'maps_text_search', 'parameters': {
+        'type': 'object', 'properties': {'keywords': {'type': 'string'}}, 'required': ['keywords'],
+    }}}]}
+    async with supplier(browser_gate=False) as client:
+        await client.post('/control/configure', json={'operations': {
+            'llm.generation_tools': {**fault, 'timeout_seconds': .05},
+            'llm.generation_fallback': {'outcome': 'http500'},
+        }})
+        first = await client.post('/v1/chat/completions', json=payload)
+        assert first.status_code in (500, 504)
+        payload.pop('tools')
+        fallback = await client.post('/v1/chat/completions', json=payload)
+        assert fallback.status_code == 500
+        assert (await client.get('/control/records')).json()['violations'] == []
+        payload['messages'][-1]['content'] = '目的地：北京，中国'
+        assert (await client.post('/v1/chat/completions', json=payload)).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_unobserved_configured_model_failure_does_not_authorize_fallback():
+    payload = {'model': 'gpt-4o-mini', 'messages': [
+        {'role': 'system', 'content': SYSTEM_PROMPT},
+        {'role': 'user', 'content': '目的地：厦门，中国\n日期：2099-05-01 到 2099-05-02，共 2 天\n兴趣偏好：文化\n预算水平：medium\n旅行节奏：moderate'},
+    ]}
+    async with supplier(browser_gate=False) as client:
+        await client.post('/control/configure', json={'operations': {'llm.generation_tools': {'outcome': 'http500'}}})
+        assert (await client.post('/v1/chat/completions', json=payload)).status_code == 400
+        assert (await client.get('/control/records')).json()['violations']

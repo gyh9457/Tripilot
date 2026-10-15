@@ -453,6 +453,8 @@ Prometheus 的 `prometheus_data` 与 Grafana 的 `grafana_data` 命名卷保存�
 
 ## 单机生产部署
 
+备份恢复、故障定位、更新失败与磁盘操作见[单机运维说明](docs/operations/single-host-operations.md)，本地演练与真实服务器验证分开记录。
+
 指定版本的生产镜像、独立 Compose、同源 HTTPS、迁移准入与人工更新步骤见
 [单机部署运行说明](docs/operations/single-host-deployment.md)。开发 Compose 不作为生产运行入口。
 本地隔离验证与真实服务器验收分层记录，公共可信证书、实际 Linux 端口边界及真实供应商主路径仍需目标服务器验收。

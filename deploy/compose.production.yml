@@ -1,5 +1,11 @@
 name: tripilot-production
 
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-backend: &backend
   image: ${BACKEND_IMAGE:?Set an immutable backend image reference}
   env_file:
@@ -16,9 +22,11 @@ x-backend: &backend
   networks:
     - data
     - outbound
+  logging: *logging
 
 services:
   proxy:
+    logging: *logging
     image: caddy:2.11.2-alpine@sha256:834468128c7696cec0ceea6172f7d692daf645ae51983ca76e39da54a97c570d
     restart: unless-stopped
     command: [caddy, run, --resume, --config, /etc/caddy/Caddyfile.maintenance, --adapter, caddyfile]
@@ -45,6 +53,7 @@ services:
       retries: 12
 
   frontend:
+    logging: *logging
     image: ${FRONTEND_IMAGE:?Set an immutable frontend image reference}
     restart: unless-stopped
     environment:
@@ -100,6 +109,7 @@ services:
     command: [python, -m, src.infrastructure.cli.migrate]
 
   db:
+    logging: *logging
     image: postgres:16.13-bookworm@sha256:472efd9a66f2b2f1a5aeb18b28de74332e6ef88c2b93a1a5d812fb6db67a5f60
     restart: unless-stopped
     environment:
@@ -116,6 +126,7 @@ services:
       retries: 24
 
   redis:
+    logging: *logging
     image: redis:7.4.8-alpine@sha256:7aec734b2bb298a1d769fd8729f13b8514a41bf90fcdd1f38ec52267fbaa8ee6
     restart: unless-stopped
     command: [redis-server, --appendonly, "yes", --appendfsync, everysec]
