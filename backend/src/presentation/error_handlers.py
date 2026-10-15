@@ -3,7 +3,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from src.domain.exceptions import DomainError, ModelQuotaExceededError, RateLimitExceededError
+from src.domain.exceptions import DomainError, ModelQuotaExceededError
 from src.infrastructure.observability.diagnostics import sensitive_key
 
 
@@ -32,6 +32,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def domain_error_handler(request: Request, exc: DomainError):
         return JSONResponse(
             status_code=exc.http_status,
-            headers={"Retry-After": str(exc.retry_after)} if isinstance(exc, (RateLimitExceededError, ModelQuotaExceededError)) else None,
-            content={"error": exc.code, "message": str(exc), **({"reset_at": exc.reset_at.isoformat()} if isinstance(exc, ModelQuotaExceededError) else {})},
+            headers={"Retry-After": str(exc.retry_after)} if getattr(exc, "retry_after", None) else None,
+            content={"error": exc.code, "message": str(exc), **({"reset_at": exc.reset_at.isoformat()} if isinstance(exc, ModelQuotaExceededError) else {"reset_at": exc.reset_at} if getattr(exc, "reset_at", None) else {}),
+                **({"operation_id": str(exc.operation_id)} if getattr(exc, "operation_id", None) else {}),
+                **({"run_id": str(exc.run_id)} if getattr(exc, "run_id", None) else {})},
         )

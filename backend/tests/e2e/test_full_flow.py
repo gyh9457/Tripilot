@@ -17,6 +17,7 @@ async def _register(client) -> dict:
 
 
 async def test_full_trip_lifecycle(client):
+    from uuid import uuid4
     cookies = await _register(client)
 
     # 先建会话（行程必属会话）
@@ -26,6 +27,7 @@ async def test_full_trip_lifecycle(client):
     # 创建行程（立即返回 PLANNING，后台生成）
     trip = await client.post(
         "/api/v1/trips",
+        headers={"Idempotency-Key": str(uuid4())},
         json={
             "destination": {"city": "东京", "country": "日本"},
             "date_range": {"start_date": "2026-09-01", "end_date": "2026-09-05"},

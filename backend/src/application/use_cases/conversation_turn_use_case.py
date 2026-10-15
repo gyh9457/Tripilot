@@ -100,15 +100,19 @@ class SubmitConversationTurnUseCase:
         trips: TurnTrips,
         extractor: TurnExtractor,
         generation,
+        planning=None,
     ) -> None:
         self.conversations = conversations
         self.trips = trips
         self.extractor = extractor
         self.generation = generation
+        self.planning = planning
 
     async def submit(
         self, conversation_id: UUID, user_id: UUID, message_id: UUID, text: str
     ) -> TurnResult:
+        if self.planning is not None:
+            return await self.planning.submit(conversation_id, user_id, message_id, text)
         if not text.strip() or len(text) > 4000:
             raise ValueError("text must contain 1 to 4000 characters")
         owned = await self.conversations.get_with_messages(conversation_id, user_id)
@@ -211,7 +215,11 @@ class SubmitConversationTurnUseCase:
             raise ConversationNotFoundError("conversation not found or not owned")
         return TurnResult(parsed, user_message, saved_assistant, trip)
 
-    async def retry_generation(self, conversation_id: UUID, user_id: UUID) -> Trip:
+    async def retry_generation(self, conversation_id: UUID, user_id: UUID, operation_id: UUID | None = None) -> Trip:
+        if self.planning is not None:
+            if operation_id is None:
+                raise ValueError("operation_id is required")
+            return await self.planning.retry_generation(conversation_id, user_id, operation_id)
         owned = await self.conversations.get_with_messages(conversation_id, user_id)
         if owned is None:
             raise ConversationNotFoundError("conversation not found or not owned")

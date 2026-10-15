@@ -20,6 +20,7 @@ import asyncio
 import contextlib
 import logging
 import time
+import httpx2
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -29,6 +30,7 @@ from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
 from src.infrastructure.config import settings
+from src.infrastructure.external_capacity import external_permit
 from src.infrastructure.observability.generation import record_mcp_call, record_retry
 from src.infrastructure.observability.metrics import record_mcp_result, record_mcp_retry
 
@@ -309,16 +311,18 @@ class AmapMcpBridge:
         return bool(self._api_key)
 
     @contextlib.asynccontextmanager
-    async def open_session(self) -> AsyncIterator[McpSession | None]:
+    async def _open_session(self) -> AsyncIterator[McpSession | None]:
         """建立本次生成复用的 MCP 会话；不可用时 yield None（调用方降级纯模型）。"""
         if not self.enabled:
             yield None
             return
         stack = contextlib.AsyncExitStack()
         try:
-            session = await asyncio.wait_for(
-                self._open(stack), timeout=_CONNECT_TIMEOUT_SECONDS
-            )
+            async with asyncio.timeout(_CONNECT_TIMEOUT_SECONDS):
+                session = await self._open(stack)
+        except asyncio.CancelledError:
+            await stack.aclose()
+            raise
         except TimeoutError:
             logger.warning(
                 "高德 MCP 建立连接超时(%ss)，降级纯模型", _CONNECT_TIMEOUT_SECONDS
@@ -336,10 +340,22 @@ class AmapMcpBridge:
         finally:
             await stack.aclose()
 
+    @contextlib.asynccontextmanager
+    async def open_session(self) -> AsyncIterator[McpSession | None]:
+        if not self.enabled:
+            yield None
+            return
+        async with external_permit("mcp"):
+            async with self._open_session() as session:
+                yield session
+
     async def _open(self, stack: contextlib.AsyncExitStack) -> ClientSession:
         url = _AMAP_MCP_URL.format(key=self._api_key)
+        client = await stack.enter_async_context(httpx2.AsyncClient(
+            limits=httpx2.Limits(max_connections=2, max_keepalive_connections=2),
+            timeout=_CALL_TIMEOUT_SECONDS))
         read_stream, write_stream = await stack.enter_async_context(
-            streamable_http_client(url)
+            streamable_http_client(url, http_client=client)
         )
         session = await stack.enter_async_context(
             ClientSession(read_stream, write_stream)

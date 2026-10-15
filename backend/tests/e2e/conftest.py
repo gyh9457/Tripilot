@@ -13,6 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.application.use_cases.auth_use_cases import AuthUseCases
 from src.application.use_cases.conversation_turn_use_case import SubmitConversationTurnUseCase
 from src.application.use_cases.trip_use_cases import TripUseCases
+from src.application.use_cases.planning_operation_use_cases import PlanningOperationUseCases
+from src.infrastructure.persistence.planning_operations import SQLPlanningOperations
+from src.infrastructure.persistence.planning_reads import SQLPlanningReads
 from src.domain.entities.trip import Day, TripItem, TripStatus
 from src.domain.interfaces.email import EmailSender
 from src.domain.interfaces.job_queue import JobQueue
@@ -36,6 +39,7 @@ from src.presentation.dependencies import (
     get_redis,
     get_rate_limiter,
     get_trip_use_cases,
+    get_planning_operation_use_cases,
 )
 
 
@@ -58,7 +62,7 @@ class TestClient(AsyncClient):
 
 class FakePlanner(ItineraryPlanner):
     # 不再设 status（由 use case.complete_generation 翻转）；仅填 days。
-    async def generate(self, trip, context=None):
+    async def generate(self, trip, context=None, *, progress=None):
         trip.days = [
             Day(
                 day_number=1,
@@ -73,13 +77,14 @@ class FakeJobQueue(JobQueue):
         self.jobs: list = []
         self.completer: Callable[[UUID, UUID, Any], Awaitable[None]] | None = None
 
-    async def enqueue_trip_generation(self, trip_id, user_id, context=None):
-        self.jobs.append((trip_id, user_id, context))
+    async def enqueue_trip_generation(self, trip_id, user_id, context=None, *, run_id=None):
+        self.jobs.append((trip_id, user_id, context, run_id))
 
     async def flush(self) -> None:
         assert self.completer is not None
-        for trip_id, user_id, context in self.jobs:
-            await self.completer(trip_id, user_id, context)
+        jobs, self.jobs = self.jobs, []
+        for trip_id, user_id, context, run_id in jobs:
+            await self.completer(trip_id, user_id, context, run_id)
 
 
 class FakeTurnExtractor:
@@ -141,15 +146,16 @@ async def client(db_engine, rate_redis) -> AsyncGenerator["TestClient", None]:
 
     turn_extractor = FakeTurnExtractor()
 
-    async def complete(trip_id, user_id, context=None):
-        async with factory() as session:
-            uc = TripUseCases(
-                trips=SQLModelTripRepository(session),
-                planner=FakePlanner(),
-                events=publisher,
-                conversations=SQLModelConversationRepository(session),
-            )
-            await uc.complete_generation(trip_id, user_id, context)
+    operations = SQLPlanningOperations(factory)
+    planning = PlanningOperationUseCases(operations, SQLPlanningReads(factory), turn_extractor, queue)
+
+    async def complete(trip_id, user_id, context=None, run_id=None):
+        assert await operations.claim_run(run_id) == "claimed"
+        trip = await SQLPlanningReads(factory).trip(trip_id, user_id)
+        trip = await FakePlanner().generate(trip, context)
+        trip.status = TripStatus.GENERATED
+        assert await operations.finish_run(run_id, trip=trip)
+        await publisher.publish(trip_id, trip.status)
 
     queue.completer = complete
 
@@ -172,6 +178,7 @@ async def client(db_engine, rate_redis) -> AsyncGenerator["TestClient", None]:
             queue=queue,
             events=publisher,
             conversations=SQLModelConversationRepository(session),
+            planning=planning,
         )
 
     def override_redis():
@@ -180,9 +187,10 @@ async def client(db_engine, rate_redis) -> AsyncGenerator["TestClient", None]:
     def override_turn_uc(session: AsyncSession = Depends(get_session)):
         return SubmitConversationTurnUseCase(
             SQLModelConversationRepository(session), SQLModelTripRepository(session),
-            turn_extractor, override_trip_uc(session),
+            turn_extractor, override_trip_uc(session), planning=planning,
         )
 
+    app.dependency_overrides[get_planning_operation_use_cases] = lambda: planning
     app.dependency_overrides[get_session_factory] = lambda: factory
     app.dependency_overrides[get_session] = override_get_session
     app.dependency_overrides[get_auth_use_cases] = override_auth_uc

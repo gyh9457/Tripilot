@@ -13,7 +13,7 @@ from src.domain.exceptions import (
     ModelQuotaUnavailableError,
 )
 from src.infrastructure.config import settings
-from src.infrastructure.persistence.database import get_session_factory
+from src.infrastructure.persistence.database import get_session_factory, bounded_session
 from src.infrastructure.persistence.models import ModelQuotaModel, UserModel
 
 
@@ -31,7 +31,7 @@ class ModelQuota:
 
     async def consume(self, user_id: UUID) -> None:
         try:
-            async with self.factory() as session, session.begin():
+            async with bounded_session(self.factory) as session, session.begin():
                 # Disabling the account updates this same row. Admission and disable
                 # serialize here; the supplier is called only after this txn commits.
                 user = (await session.execute(select(UserModel).where(UserModel.id == user_id).with_for_update())).scalar_one_or_none()
@@ -57,7 +57,7 @@ class ModelQuota:
     async def usage(self, user_id: UUID) -> dict:
         now = self.clock().astimezone(UTC)
         try:
-            async with self.factory() as session:
+            async with bounded_session(self.factory) as session:
                 row = await session.get(ModelQuotaModel, (now.date(), str(user_id)))
                 used = row.used if row else 0
         except Exception:  # noqa: BLE001 — quota storage failures must fail closed

@@ -189,3 +189,15 @@ async def test_planner_set_whitelisted_url_preserved(monkeypatch) -> None:
 
     assert plan.days[0].cover_image == GOOD_URL
     assert session.calls == []
+
+
+async def test_shared_capacity_refusal_stops_cover_supplements(monkeypatch):
+    from src.domain.exceptions import PlanningAdmissionError
+    @contextlib.asynccontextmanager
+    async def unavailable():
+        raise PlanningAdmissionError("external_capacity_unavailable")
+        yield  # pragma: no cover
+    monkeypatch.setattr(mcp_bridge.amap_bridge, "open_session", unavailable)
+    with pytest.raises(PlanningAdmissionError) as caught:
+        await CoverImageResolver(ALLOWED).resolve(make_plan(days=2), None)
+    assert caught.value.code == "external_capacity_unavailable"

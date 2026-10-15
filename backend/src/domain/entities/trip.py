@@ -63,3 +63,7 @@ class Trip:
     # 软删时间戳。读取层 WHERE deleted_at IS NULL 过滤。
     # 删除走显式软删而非 TripStatus.DELETED，废弃枚举已砍。
     deleted_at: datetime | None = None
+
+    # Response projection of the durable current operation; Trip.status stays two-state.
+    operation_id: UUID | None = None
+    run_id: UUID | None = None

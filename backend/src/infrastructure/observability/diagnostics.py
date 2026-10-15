@@ -105,3 +105,20 @@ class RedactingSpanExporter(SpanExporter):
 
     def force_flush(self, timeout_millis=30000):
         return self.exporter.force_flush(timeout_millis)
+
+
+class ArqJobArgumentFilter(logging.Filter):
+    """ARQ 0.28 starts format all job arguments, including private planning context."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.msg == "%6.2fs → %s(%s)%s" and isinstance(record.args, tuple) and len(record.args) == 4:
+            duration, reference, _arguments, suffix = record.args
+            if str(reference).endswith(":generate_itinerary"):
+                record.args = (duration, reference, "[REDACTED job arguments]", suffix)
+        return True
+
+
+def protect_arq_job_arguments() -> None:
+    logger = logging.getLogger("arq.worker")
+    if not any(isinstance(item, ArqJobArgumentFilter) for item in logger.filters):
+        logger.addFilter(ArqJobArgumentFilter())

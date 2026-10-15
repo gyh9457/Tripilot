@@ -173,3 +173,19 @@ def test_auth_wrong_root_arrays_do_not_echo_nested_credentials():
         assert detail[0]['input'][0]['destination'] == 'Paris'
         assert detail[0]['input'][0]['nested'][0]['note'] == 'password=ordinary-business-text'
     auth.assert_not_called()
+
+
+def test_arq_start_log_redacts_job_arguments_and_preserves_run_id():
+    import io
+    import logging
+    from src.infrastructure.observability.diagnostics import ArqJobArgumentFilter
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.addFilter(ArqJobArgumentFilter())
+    record = logging.LogRecord("arq.worker", logging.INFO, "worker.py", 589,
+        "%6.2fs → %s(%s)%s", (0.5, "run-id:generate_itinerary", "trip-id, user-secret-id, PlanningContext(private itinerary)", ""), None)
+    handler.handle(record)
+    rendered = stream.getvalue()
+    assert "run-id:generate_itinerary" in rendered
+    assert "user-secret-id" not in rendered
+    assert "private itinerary" not in rendered

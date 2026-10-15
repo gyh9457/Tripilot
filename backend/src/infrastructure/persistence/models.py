@@ -47,6 +47,7 @@ class TripModel(SQLModel, table=True):
     )
     # 软删时间戳。读取层 WHERE deleted_at IS NULL 过滤；
     # 删除不再用 TripStatus.DELETED 枚举，枚举已砍（设计决策 6）。
+    current_run_id: uuid.UUID | None = Field(default=None, index=True)
     deleted_at: datetime | None = Field(default=None, index=True)
     user: UserModel | None = Relationship(back_populates="trips")
     days: list["DayModel"] = Relationship(
@@ -114,3 +115,54 @@ class ModelQuotaModel(SQLModel, table=True):
     day: date_type = Field(primary_key=True)
     scope: str = Field(primary_key=True, max_length=64)
     used: int = Field(default=0)
+
+
+class PlanningCapacityGuard(SQLModel, table=True):
+    __tablename__ = "planning_capacity_guard"
+    id: int = Field(default=1, primary_key=True)
+
+
+class PlanningOperationModel(SQLModel, table=True):
+    __tablename__ = "planning_operations"
+    operation_id: uuid.UUID = Field(primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
+    conversation_id: uuid.UUID | None = Field(default=None, foreign_key="conversations.id", index=True)
+    kind: str = Field(max_length=32)
+    fingerprint: str = Field(max_length=64)
+    state: str = Field(default="reserved", index=True, max_length=32)
+    trip_id: uuid.UUID | None = Field(default=None, foreign_key="trips.id", index=True)
+    run_id: uuid.UUID | None = Field(default=None, index=True)
+    owner_instance: str | None = Field(default=None, index=True, max_length=64)
+    created_at: datetime = Field(default_factory=_utc_now)
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    deadline: datetime
+    response: dict | None = Field(default=None, sa_column=Column(JSON))
+    response_status: int | None = None
+    error: dict | None = Field(default=None, sa_column=Column(JSON))
+
+
+class PlanningRunModel(SQLModel, table=True):
+    __tablename__ = "planning_runs"
+    run_id: uuid.UUID = Field(primary_key=True)
+    operation_id: uuid.UUID = Field(foreign_key="planning_operations.operation_id", unique=True)
+    trip_id: uuid.UUID = Field(foreign_key="trips.id", index=True)
+    state: str = Field(default="dispatch_pending", index=True, max_length=32)
+    owner_instance: str | None = Field(default=None, index=True, max_length=64)
+    created_at: datetime = Field(default_factory=_utc_now)
+    queue_cleaned: bool = Field(default=False)
+    queued_at: datetime | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    deadline: datetime
+    error: dict | None = Field(default=None, sa_column=Column(JSON))
+
+
+class PlanningExternalPermit(SQLModel, table=True):
+    __tablename__ = "planning_external_permits"
+    token: uuid.UUID = Field(primary_key=True)
+    kind: str = Field(index=True, max_length=16)
+    operation_id: uuid.UUID | None = Field(default=None, foreign_key="planning_operations.operation_id", index=True)
+    owner_instance: str = Field(index=True, max_length=64)
+    created_at: datetime = Field(default_factory=_utc_now)
+    deadline: datetime

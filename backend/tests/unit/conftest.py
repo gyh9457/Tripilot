@@ -23,3 +23,17 @@ def metric_reader(monkeypatch):
     monkeypatch.setattr(metrics, "_recorder", metrics.MetricsRecorder(provider))
     yield reader
     provider.shutdown()
+
+
+@pytest.fixture(autouse=True)
+def fake_external_capacity(monkeypatch):
+    """Unit supplier mocks use an explicit capacity boundary, never production bypass flags."""
+    from contextlib import asynccontextmanager
+    from src.infrastructure.llm import client, mcp_bridge
+
+    @asynccontextmanager
+    async def permit(kind):
+        yield
+
+    monkeypatch.setattr(client, "external_permit", permit)
+    monkeypatch.setattr(mcp_bridge, "external_permit", permit)

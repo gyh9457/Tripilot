@@ -196,3 +196,23 @@ async def test_status_stream_links_delivery_to_publisher_trace(monkeypatch):
     assert delivery.parent is not None
     assert delivery.parent.span_id == sse_span.get_span_context().span_id
     assert delivery.links[0].context.trace_id == publisher.get_span_context().trace_id
+
+
+async def test_status_stream_uses_database_run_when_redis_snapshot_is_old():
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    trip_id, old_run, current_run = uuid4(), uuid7(), uuid7()
+    progress = RedisGenerationProgress(redis)
+    await progress.claim_run(trip_id, old_run)
+    await progress.publish(trip_id, old_run, GenerationStage.COMPLETED, 4)
+    class CurrentTrips:
+        async def get_trip(self, trip_id, user_id):
+            trip = StubTrip(TripStatus.PLANNING)
+            trip.run_id = current_run
+            return trip
+    stream = _status_stream(trip_id, uuid4(), CurrentTrips(), redis)
+    await anext(stream)
+    await redis.publish(f"trip:{trip_id}:status", json.dumps({"trip_id": str(trip_id), "run_id": str(current_run), "status": "GENERATED"}))
+    result = await anext(stream)
+    assert 'event: status' in result
+    assert '"status": "GENERATED"' in result
+    await stream.aclose()

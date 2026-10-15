@@ -106,6 +106,7 @@ async def test_stateless_parse_rejects_client_supplied_history(client):
     await _user(client)
     response = await client.post(
         "/api/v1/trips/parse",
+        headers={"Idempotency-Key": str(uuid4())},
         json={"text": "去东京", "history": {"destination": {"city": "巴黎", "country": "法国"}}},
     )
     assert response.status_code == 422

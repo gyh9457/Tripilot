@@ -21,7 +21,8 @@ class RedisGenerationProgress:
         *, active_ttl_seconds: int | None = None,
         terminal_ttl_seconds: int | None = None,
     ) -> None:
-        self.redis = redis or aioredis.from_url(settings.redis_url, decode_responses=True)
+        from src.infrastructure.runtime_resources import get_business_redis
+        self.redis = redis or get_business_redis()
         self.active_ttl_seconds = (
             settings.progress_active_ttl_seconds
             if active_ttl_seconds is None else active_ttl_seconds

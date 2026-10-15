@@ -111,3 +111,35 @@ class ModelQuotaExceededError(ModelAdmissionError):
         super().__init__(f"今日模型调用额度已用尽，请于 {reset_at.isoformat()} 后重试。")
         self.reset_at = reset_at
         self.retry_after = retry_after
+
+
+class PlanningAdmissionError(ModelAdmissionError):
+    """Safe, durable concurrency refusal, also bypassing model fallbacks."""
+
+    def __init__(self, code: str, message: str | None = None, *, operation_id=None,
+                 run_id=None, http_status: int | None = None, retry_after: int | None = None):
+        self.code = code
+        self.http_status = http_status or {
+            "user_concurrency_exceeded": 429,
+            "operation_in_progress": 409,
+            "idempotency_conflict": 409,
+            "generation_in_progress": 409,
+            "operation_not_found": 404,
+        }.get(code, 503)
+        self.retry_after = retry_after if retry_after is not None else (
+            5 if code in {"system_capacity_exceeded", "external_capacity_unavailable"} else None
+        )
+        self.operation_id = operation_id
+        self.run_id = run_id
+        super().__init__(message or {
+            "user_concurrency_exceeded": "已有操作处理中，请等待完成。",
+            "system_capacity_exceeded": "服务当前繁忙，请稍后手动重试。",
+            "external_capacity_unavailable": "外部服务当前繁忙，请稍后手动重试。",
+            "operation_in_progress": "原操作正在处理，请查看操作状态。",
+            "idempotency_conflict": "操作标识与原请求不一致。",
+            "generation_in_progress": "当前会话已有操作处理中。",
+            "operation_not_found": "操作不存在。",
+            "queue_unavailable": "任务派发失败，请手动重试。",
+            "operation_timeout": "操作超时，请手动重试。",
+            "operation_interrupted": "操作已中断，请手动重试。",
+        }.get(code, "暂时无法确认操作结果，请查看原操作状态。"))

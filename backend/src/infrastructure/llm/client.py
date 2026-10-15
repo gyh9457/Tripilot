@@ -10,6 +10,8 @@ from opentelemetry.trace import Status, StatusCode
 from src.application.model_actor import current_model_actor
 from src.domain.exceptions import ModelUnavailableError
 from src.infrastructure.config import settings
+from src.infrastructure.external_capacity import external_permit
+from src.infrastructure.runtime_resources import get_model_client
 from src.infrastructure.model_quota import get_model_quota
 from src.infrastructure.observability.diagnostics import configure_diagnostics
 from src.infrastructure.observability.generation import record_llm_usage
@@ -113,12 +115,13 @@ async def _admit(model: str | None) -> str:
 
 
 async def _request(**kwargs):
+    kwargs["client"] = get_model_client()
     # Bound the entire supplier operation as well as each SDK network timeout.
-    async with asyncio.timeout(120):
+    async with asyncio.timeout(settings.model_timeout_seconds):
         return await acompletion(**kwargs)
 
 
-async def llm_complete(
+async def _llm_complete(
     system_prompt: str,
     user_prompt: str,
     *,
@@ -140,7 +143,7 @@ async def llm_complete(
                     temperature=0.7,
                     stream=False,
                     drop_params=True,
-                    timeout=120,
+                    timeout=settings.model_timeout_seconds,
                     num_retries=0,
                     max_retries=0,
                 ),
@@ -157,7 +160,7 @@ async def llm_complete(
     return content
 
 
-async def llm_chat(
+async def _llm_chat(
     messages: list[dict],
     *,
     tools: list[dict] | None = None,
@@ -184,7 +187,7 @@ async def llm_chat(
                     temperature=0.7,
                     stream=False,
                     drop_params=True,
-                    timeout=120,
+                    timeout=settings.model_timeout_seconds,
                     num_retries=0,
                     max_retries=0,
                 ),
@@ -196,3 +199,13 @@ async def llm_chat(
             raise
         _observe_response(span, response, resolved_model)
         return response
+
+
+async def llm_complete(system_prompt: str, user_prompt: str, *, model: str | None = None) -> str:
+    async with external_permit("model"):
+        return await _llm_complete(system_prompt, user_prompt, model=model)
+
+
+async def llm_chat(messages: list[dict], *, tools: list[dict] | None = None, model: str | None = None) -> ModelResponse:
+    async with external_permit("model"):
+        return await _llm_chat(messages, tools=tools, model=model)

@@ -37,6 +37,11 @@ def metric_views() -> list[View]:
 class MetricsRecorder:
     def __init__(self, provider: APIMeterProvider) -> None:
         meter = provider.get_meter("tripilot")
+        self.capacity_current = meter.create_gauge("tripilot.capacity.current", unit="{work}")
+        self.planning_admissions = meter.create_counter("tripilot.planning.admissions", unit="{operation}")
+        self.planning_transitions = meter.create_counter("tripilot.planning.transitions", unit="{operation}")
+        self.planning_queue_duration = meter.create_histogram("tripilot.planning.queue_duration", unit="s")
+        self.planning_execution_duration = meter.create_histogram("tripilot.planning.execution_duration", unit="s")
         self.planning_started = meter.create_counter("tripilot.planning.started", unit="{task}")
         self.planning_completed = meter.create_counter("tripilot.planning.completed", unit="{task}")
         self.planning_duration = meter.create_histogram("tripilot.planning.duration", unit="s")
@@ -165,3 +170,31 @@ def record_mcp_result(result: str, error_type: str, duration: float) -> None:
 
 def record_mcp_retry() -> None:
     _recorder.mcp_retries.add(1, {"reason": "rate_limited"})
+
+
+
+def record_capacity_snapshot(snapshot: dict[str, int]) -> None:
+    try:
+        for resource, value in snapshot.items():
+            _recorder.capacity_current.set(value, {"resource": resource})
+    except Exception:  # noqa: BLE001 - Diagnostic failures cannot alter committed capacity or operation state.
+        logger.warning("Capacity metric unavailable")
+
+
+def record_planning_admission(result: str, reason: str = "none") -> None:
+    try:
+        _recorder.planning_admissions.add(1, {"result": result, "reason": reason})
+    except Exception:  # noqa: BLE001 - Diagnostic failures cannot alter committed capacity or operation state.
+        logger.warning("Admission metric unavailable")
+
+
+def record_planning_transition(state: str, *, queue_seconds=None, execution_seconds=None) -> None:
+    try:
+        attributes = {"state": state}
+        _recorder.planning_transitions.add(1, attributes)
+        if queue_seconds is not None:
+            _recorder.planning_queue_duration.record(max(0, queue_seconds), attributes)
+        if execution_seconds is not None:
+            _recorder.planning_execution_duration.record(max(0, execution_seconds), attributes)
+    except Exception:  # noqa: BLE001 - Diagnostic failures cannot alter committed capacity or operation state.
+        logger.warning("Planning transition metric unavailable")

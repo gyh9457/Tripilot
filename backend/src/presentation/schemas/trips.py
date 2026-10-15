@@ -178,6 +178,8 @@ class DayOut(BaseModel):
 
 class TripOut(BaseModel):
     id: str
+    operation_id: UUID | None = None
+    run_id: UUID | None = None
     destination: DestinationOut
     date_range: DateRangeOut
     preferences: PreferencesOut = Field(default_factory=PreferencesOut)
@@ -220,6 +222,8 @@ class TripOut(BaseModel):
             )
         return cls(
             id=str(trip.id),
+            operation_id=trip.operation_id,
+            run_id=trip.run_id,
             destination=DestinationOut(
                 city=trip.destination.city,
                 country=trip.destination.country,

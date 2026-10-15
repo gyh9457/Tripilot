@@ -59,6 +59,34 @@ class Settings(BaseSettings):
     model_user_daily_limit: PositiveInt = 1000
     model_global_daily_limit: PositiveInt = 5000
 
+    planning_active_limit: PositiveInt = 4
+    planning_user_limit: PositiveInt = 1
+    planning_execution_limit: PositiveInt = 1
+    planning_model_limit: PositiveInt = 2
+    planning_mcp_limit: PositiveInt = 1
+    planning_parse_timeout_seconds: PositiveInt = 150
+    planning_queue_timeout_seconds: PositiveInt = 600
+    planning_job_timeout_seconds: PositiveInt = 300
+    planning_permit_wait_seconds: PositiveInt = 5
+    planning_scan_interval_seconds: PositiveInt = 5
+    planning_cleanup_grace_seconds: PositiveInt = 15
+    planning_enqueue_timeout_seconds: PositiveInt = 5
+    database_pool_size: PositiveInt = 5
+    database_pool_timeout_seconds: PositiveInt = 5
+    redis_pool_size: PositiveInt = 16
+    redis_worker_pool_size: PositiveInt = 8
+    redis_arq_pool_size: PositiveInt = 8
+    redis_socket_timeout_seconds: PositiveInt = 5
+    model_timeout_seconds: PositiveInt = 120
+
+    @model_validator(mode="after")
+    def validate_capacity(self):
+        if self.planning_user_limit >= self.planning_active_limit:
+            raise ValueError("PLANNING_USER_LIMIT must be less than PLANNING_ACTIVE_LIMIT")
+        if self.planning_execution_limit > self.planning_active_limit:
+            raise ValueError("PLANNING_EXECUTION_LIMIT must not exceed PLANNING_ACTIVE_LIMIT")
+        return self
+
     @property
     def allowed_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",")]
