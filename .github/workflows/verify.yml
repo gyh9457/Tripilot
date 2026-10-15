@@ -178,6 +178,9 @@ jobs:
         run: python -m unittest discover -s scripts/tests -v
       - name: Build immutable production release
         run: python scripts/build-release.py --platform linux/amd64 --output "$RUNNER_TEMP/tripilot-release"
+      - name: Check small isolated PostgreSQL recovery
+        timeout-minutes: 5
+        run: python scripts/verify-operations-small.py --manifest "$RUNNER_TEMP/tripilot-release/release.json"
       - name: Verify isolated production deployment
         run: ./scripts/verify-deployment.sh --manifest "$RUNNER_TEMP/tripilot-release/release.json"
       - name: Upload sanitized deployment diagnostics
@@ -185,7 +188,9 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: deployment-verification-report
-          path: test-results/deployment/
+          path: |
+            test-results/deployment/
+            test-results/operations-small/
           retention-days: 7
           if-no-files-found: warn
 

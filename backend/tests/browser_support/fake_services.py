@@ -188,14 +188,15 @@ def create_app(*, gate_timeout: float = 30, transport_security=None,
     async def records():
         return snapshot()
 
-    def expected_mcp_fallback():
+    def expected_controlled_fallback():
         # Require a real request to have started under a planned fault. Client
         # deadlines can recover before this supplier observes transport closure.
         for event in controls.journal:
             operation = event["operation"]
             config = controls.configs.get(operation)
-            if (operation in ("mcp.initialize", "mcp.tools/list")
-                    and config is not None and config.outcome in ("http500", "timeout")
+            mcp_failure = operation in ("mcp.initialize", "mcp.tools/list") and config is not None and config.outcome in ("http500", "timeout")
+            model_failure = operation == "llm.generation_tools" and config is not None and (config.outcome in ("http500", "timeout") or config.block)
+            if ((mcp_failure or model_failure)
                     and event["event"] == "start"):
                 return True
         return False
@@ -206,7 +207,7 @@ def create_app(*, gate_timeout: float = 30, transport_security=None,
             payload = await request.json()
             if not isinstance(payload, dict):
                 raise TypeError("expected chat request object")
-            stage = classify_request(payload, allow_failure_fallback=scenario == "failure" or expected_mcp_fallback())
+            stage = classify_request(payload, allow_failure_fallback=scenario == "failure" or expected_controlled_fallback())
         except (ValueError, TypeError) as exc:
             violations.append(str(exc))
             return error(str(exc))
