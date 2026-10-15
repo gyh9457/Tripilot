@@ -127,6 +127,29 @@ try {
     await expect(page.getByTestId('generation-progress-card')).toBeVisible();
     await expect.poll(async () => (await records()).calls.filter(c => c.stage === 'generation_tools').length).toBe(1);
     await expect.poll(() => page.evaluate(() => window.__streams.some(s => s.statuses.length && s.progress.length))).toBe(true);
+    // A second tab shares the authenticated user while the original Worker is
+    // held. The server must refuse new activity and preserve the typed intent.
+    const secondTab = await context.newPage();
+    await secondTab.goto(origin + '/');
+    const concurrentText = '我想去厦门玩两天';
+    const competing = secondTab.waitForResponse(r => r.url().endsWith('/turns') && r.request().method() === 'POST');
+    await secondTab.getByRole('textbox', { name: 'Message input' }).fill(concurrentText);
+    await secondTab.getByRole('button', { name: '发送', exact: true }).click();
+    const capacityResponse = await competing;
+    assert.equal(capacityResponse.status(), 429);
+    assert.equal((await capacityResponse.json()).error, 'user_concurrency_exceeded');
+    await expect(secondTab.getByTestId('access-error')).toHaveText('你已有其他操作正在处理中，请等待完成后手动重试。');
+    const callsBeforeManualRetry = (await records()).calls;
+    const [manualRetry] = await Promise.all([
+      secondTab.waitForResponse(r => r.url().endsWith('/turns') && r.request().method() === 'POST'),
+      secondTab.getByRole('button', { name: '重试发送', exact: true }).click(),
+    ]);
+    assert.equal(manualRetry.status(), 429);
+    assert.equal(manualRetry.request().postDataJSON().text, concurrentText);
+    assert.notEqual(manualRetry.request().postDataJSON().message_id, capacityResponse.request().postDataJSON().message_id);
+    assert.deepEqual((await records()).calls, callsBeforeManualRetry);
+    fs.writeFileSync(results + '/capacity-browser.json', JSON.stringify({ userConcurrentStatus: 429, preservedText: true, freshManualIntent: true, noExternalCalls: true }));
+    await secondTab.close();
     // Deliberately hold the real Worker request for >30s; initial frames must already have arrived.
     await page.waitForTimeout(35_000);
     const idle = await page.evaluate(() => window.__streams.at(-1));

@@ -76,7 +76,7 @@ async def test_cross_user_resource_permission_matrix(client):
     ]
     queued_before = len(client.queue.jobs)
     for method, path, body in requests:
-        response = await client.request(method, path, json=body, cookies=other)
+        response = await client.request(method, path, json=body, cookies=other, headers={"Idempotency-Key": str(uuid4())})
         assert response.status_code == 404, (method, path, response.text)
     assert (await client.get('/api/v1/trips', cookies=other)).json() == []
     assert (await client.get('/api/v1/conversations', cookies=other)).json() == []

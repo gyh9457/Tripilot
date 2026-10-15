@@ -161,18 +161,13 @@ async def test_worker_actor_is_bound_and_reset_on_failure(monkeypatch):
     from src.infrastructure.jobs import tasks
     actor = uuid4()
 
-    @asynccontextmanager
-    async def session():
-        yield AsyncMock()
-
     async def fail(*args, **kwargs):
         assert current_model_actor() == actor
         raise RuntimeError('worker failure')
 
-    monkeypatch.setattr(tasks, 'get_session_factory', lambda: session)
-    monkeypatch.setattr(tasks.TripUseCases, 'complete_generation', fail)
+    monkeypatch.setattr(tasks, '_durable_generate', fail)
     with pytest.raises(RuntimeError, match='worker failure'):
-        await tasks.generate_itinerary(AsyncMock(), str(uuid4()), str(actor))
+        await tasks.generate_itinerary(AsyncMock(), str(uuid4()), str(actor), run_id=str(uuid4()))
     with pytest.raises(ModelActorRequiredError):
         current_model_actor()
 
@@ -218,7 +213,7 @@ async def test_api_actor_and_actionable_refusal_contract(error_type, status, cod
     refusal = (exceptions.ModelQuotaExceededError(reset, 60) if status == 429
                else getattr(exceptions, error_type)('safe actionable message'))
 
-    async def parse(text):
+    async def parse(text, **kwargs):
         assert current_model_actor() == user.id
         raise refusal
 
@@ -230,7 +225,7 @@ async def test_api_actor_and_actionable_refusal_contract(error_type, status, cod
     app.dependency_overrides[get_requirement_use_cases] = lambda: use_case
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as http:
         response = await http.post('/api/v1/trips/parse', json={'text': '杭州'},
-                                   headers={'Origin': 'http://localhost:3000'})
+                                   headers={'Origin': 'http://localhost:3000', 'Idempotency-Key': str(uuid4())})
     assert response.status_code == status
     assert response.json()['error'] == code
     if status == 429:

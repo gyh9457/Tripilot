@@ -5,15 +5,11 @@ from opentelemetry import trace
 from opentelemetry.trace import SpanKind, Status, StatusCode
 
 from src.application.model_actor import model_actor
-from src.application.use_cases.trip_use_cases import TripUseCases
 from src.domain.value_objects.planning_context import PlanningContext
 from src.infrastructure.jobs.progress import RedisGenerationProgress
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
 from src.infrastructure.observability.tracing import TRIP_ID, extract_trace_context
-from src.infrastructure.persistence.conversation_repository import SQLModelConversationRepository
-from src.infrastructure.persistence.database import get_session_factory
-from src.infrastructure.persistence.trip_repository import SQLModelTripRepository
 
 tracer = trace.get_tracer(__name__)
 
@@ -39,22 +35,95 @@ async def generate_itinerary(
             TRIP_ID: trip_id,
         },
     ) as span:
+        if run_id is None:
+            span.set_attribute("tripilot.generation.skipped", True)
+            return
+        span.set_attribute("tripilot.run_id", run_id)
         try:
-            factory = get_session_factory()
-            async with factory() as session:
-                # 必须注入 conversations repo，否则 complete_generation 失败分支
-                # 抛 RuntimeError("... conversations is required ...")。见 trip-generation
-                # 失败回流契约：失败消息不能丢失。
-                uc = TripUseCases(
-                    trips=SQLModelTripRepository(session),
-                    planner=LiteLLMItineraryPlanner(),
-                    events=RedisStatusPublisher(),
-                    conversations=SQLModelConversationRepository(session),
-                    progress=RedisGenerationProgress(),
-                )
-                await uc.complete_generation(UUID(trip_id), UUID(user_id), context,
-                                             run_id=UUID(run_id) if run_id else None)
+            await _durable_generate(ctx, UUID(trip_id), UUID(user_id), context, UUID(run_id))
         except Exception:
             span.set_attribute("error.type", "internal")
             span.set_status(Status(StatusCode.ERROR))
             raise
+
+
+async def _durable_generate(ctx, trip_id, user_id, context, run_id):
+    import asyncio
+    from src.application.cleanup import finish_cleanup
+    from arq import Retry
+    from src.application.operation_context import operation_context
+    from src.application.use_cases.planning_operation_use_cases import failure
+    from src.domain.entities.trip import TripStatus
+    from src.domain.value_objects.generation_progress import GenerationStage
+    from src.infrastructure.config import settings
+    from src.infrastructure.persistence.planning_operations import get_planning_operations, now_utc
+    from src.infrastructure.persistence.planning_reads import SQLPlanningReads
+    from src.infrastructure.observability.metrics import planning_metrics
+    from src.infrastructure.observability.generation import generation_telemetry
+
+    operations = get_planning_operations()
+    claim = await operations.claim_run(run_id)
+    if claim == "defer":
+        raise Retry(defer=2)
+    if claim != "claimed":
+        return
+    from src.infrastructure.observability.generation import set_generation_attributes
+    span = trace.get_current_span()
+    op = None
+    progress = None
+    seq = 0
+    trip = None
+    error = None
+    state = "failed"
+
+    async def report(stage):
+        nonlocal seq
+        seq += 1
+        if progress is not None:
+            try:
+                await progress.publish(trip_id, run_id, stage, seq)
+            except Exception:  # noqa: BLE001, S110 - Progress publication is best effort after the DB claim.
+                pass
+
+    with generation_telemetry() as stats, planning_metrics() as metrics:
+        metrics.start()
+        try:
+            op = await operations.run_operation(run_id)
+            if op is None:
+                raise RuntimeError("claimed operation missing")
+            span.set_attribute("tripilot.operation_id", str(op.operation_id))
+            progress = RedisGenerationProgress()
+            with operation_context(op):
+                async with asyncio.timeout(settings.planning_job_timeout_seconds):
+                    trip = await SQLPlanningReads().trip(trip_id, user_id)
+                    if trip is None:
+                        raise RuntimeError("trip was deleted")
+                    await report(GenerationStage.STARTED)
+                    trip = await LiteLLMItineraryPlanner().generate(trip, context, progress=report)
+                    trip.status = TripStatus.GENERATED
+        except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001 - Every claimed run receives a durable safe terminal.
+            error = failure(exc)
+            expired = op is not None and op.deadline <= now_utc()
+            state = "timed_out" if isinstance(exc, TimeoutError) or isinstance(exc, asyncio.CancelledError) and expired else "interrupted" if isinstance(exc, asyncio.CancelledError) else "failed"
+            if state == "timed_out":
+                error = failure(TimeoutError())
+            trip = None
+        finally:
+            async def persist_terminal():
+                committed = await operations.finish_run(run_id, trip=trip, error=error, state=state)
+                terminal = await operations.run_operation(run_id) if committed else None
+                return committed, terminal
+
+            committed, terminal = await finish_cleanup(persist_terminal(), settings.database_pool_timeout_seconds + 1)
+            if terminal is not None and terminal.state != "succeeded":
+                trip = None
+                state = terminal.state if terminal.state in {"failed", "timed_out", "interrupted"} else "failed"
+                error = terminal.error
+            metrics.finish("success" if committed and trip else {"failed": "failure", "timed_out": "timeout", "interrupted": "interrupted"}[state], "none" if committed and trip else (error or {}).get("error", "operation_interrupted"))
+            set_generation_attributes(span, stats)
+            if committed:
+                await report(GenerationStage.COMPLETED if trip else GenerationStage.FAILED)
+                try:
+                    await RedisStatusPublisher().publish(trip_id, TripStatus.GENERATED if trip else TripStatus.PLANNING, failed=trip is None, run_id=run_id)
+                except Exception:  # noqa: BLE001, S110 - Publication cannot reverse the committed terminal.
+                    pass

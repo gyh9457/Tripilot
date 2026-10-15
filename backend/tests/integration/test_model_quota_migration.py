@@ -53,7 +53,7 @@ async def test_quota_upgrade_empty_and_legacy(legacy):
         )
         try:
             assert await current.fetchval('SELECT count(*) FROM model_daily_quotas') == 0
-            assert await current.fetchval('SELECT version_num FROM alembic_version') == 'a9b0c1d2e3f4'
+            assert await current.fetchval('SELECT version_num FROM alembic_version') == 'b0c1d2e3f4a5'
             if legacy:
                 row = await current.fetchrow('SELECT hashed_password,token_version,is_active FROM users')
                 assert tuple(row.values()) == ('preserved-hash', 7, True)

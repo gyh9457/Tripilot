@@ -29,6 +29,8 @@ args = sys.argv[1:]
 with open(os.environ["CALLS"], "a") as f: f.write(json.dumps(args) + "\\n")
 if args[0] == "ps" and os.path.exists(os.environ["ACTIVE"]):
     print("synthetic-running-container")
+if args[0] == "ps" and os.environ.get("RUNNING_APPS") and any("label=com.docker.compose.service=" + s in args for s in ("api", "worker")):
+    print("synthetic-still-running-app")
 if args[0] in ("stop", "rm"):
     if os.environ.get("CLEANUP_FAIL"): sys.exit(1)
     if os.path.exists(os.environ["ACTIVE"]): os.unlink(os.environ["ACTIVE"])
@@ -72,6 +74,28 @@ if os.environ.get("FAIL") and os.environ["FAIL"] in " ".join(args):
         migrations = [call for call in calls if "--name" in call and "python -m src.infrastructure.cli.migrate" in call]
         self.assertEqual(len(migrations), 2)
         self.assertLess(calls.index(migrations[0]), next(i for i, c in enumerate(calls) if "up -d --wait --wait-timeout 120 api worker frontend" in c))
+
+    def test_reconcile_after_verified_stop_and_migration_before_apps(self):
+        result, calls = self.run_command("deploy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        reconcile = next((c for c in calls if "src.infrastructure.jobs.reconcile --all --confirmed-stopped" in c), None)
+        self.assertIsNotNone(reconcile)
+        self.assertLess(next(i for i,c in enumerate(calls) if "stop -t 310 worker api frontend" in c), calls.index(reconcile))
+        self.assertLess(next(i for i,c in enumerate(calls) if "--name" in c and "src.infrastructure.cli.migrate" in c), calls.index(reconcile))
+        self.assertLess(calls.index(reconcile), next(i for i,c in enumerate(calls) if "up -d --wait --wait-timeout 120 api worker frontend" in c))
+
+    def test_unconfirmed_app_exit_prevents_reconcile_and_reopen(self):
+        self.env["RUNNING_APPS"] = "1"
+        result, calls = self.run_command("deploy")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any("src.infrastructure.jobs.reconcile" in c for c in calls))
+        self.assertFalse(any("up -d --wait --wait-timeout 120 api worker frontend" in c for c in calls))
+
+    def test_reconcile_failure_keeps_maintenance(self):
+        result, calls = self.run_command("deploy", "src.infrastructure.jobs.reconcile")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any("up -d --wait --wait-timeout 120 api worker frontend" in c for c in calls))
+        self.assertNotIn("synthetic-secret", result.stderr + result.stdout)
 
     def test_migration_failure_never_starts_apps_or_activates_route(self):
         result, calls = self.run_command("deploy", "-m src.infrastructure.cli.migrate")
@@ -170,6 +194,17 @@ if os.environ.get("FAIL") and os.environ["FAIL"] in " ".join(args):
         self.assertTrue(name.startswith("tripilot-production-migrate-"))
         self.assertLess(calls.index(migration), calls.index("stop --time 10 " + name))
         self.assertLess(calls.index("stop --time 10 " + name), calls.index("rm " + name))
+
+    def test_failed_reconciliation_stops_only_its_owned_container_and_keeps_maintenance(self):
+        result, calls = self.run_command("deploy", "-m src.infrastructure.jobs.reconcile")
+        self.assertNotEqual(result.returncode, 0)
+        reconcile = next(call for call in calls if "-m src.infrastructure.jobs.reconcile" in call)
+        words = reconcile.split()
+        self.assertIn("--name", words)
+        name = words[words.index("--name") + 1]
+        self.assertIn("stop --time 10 " + name, calls)
+        self.assertIn("rm " + name, calls)
+        self.assertFalse(any("up -d --wait --wait-timeout 120 api worker frontend" in call for call in calls))
 
     def test_concurrent_operation_is_rejected_before_docker(self):
         with (self.root / ".tripilot-production.lock").open("w") as lock:

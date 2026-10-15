@@ -23,6 +23,12 @@ def tripwire_transport(*args, **kwargs):
 
 client.acompletion = tripwire_completion
 mcp_bridge.streamable_http_client = tripwire_transport
+from contextlib import asynccontextmanager
+@asynccontextmanager
+async def capacity_fake(kind):
+    yield
+client.external_permit = capacity_fake
+mcp_bridge.external_permit = capacity_fake
 """
     )
     pytester.makeini("[pytest]\nasyncio_mode = auto\n")

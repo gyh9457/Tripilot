@@ -9,6 +9,22 @@ from src.domain.entities.user import User
 from src.infrastructure.persistence.user_repository import SQLModelUserRepository
 
 
+@pytest.fixture(autouse=True)
+async def real_capacity_and_process_resources(db_engine, monkeypatch):
+    """Each pytest loop owns its real PG permit service and HTTP lifecycle."""
+    from src.infrastructure import external_capacity
+    from src.infrastructure.persistence.planning_operations import SQLPlanningOperations
+    from src.infrastructure.runtime_resources import close_resources
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+    operations = SQLPlanningOperations(factory)
+    monkeypatch.setattr(external_capacity, "get_planning_operations", lambda: operations)
+    await close_resources()
+    try:
+        yield
+    finally:
+        await close_resources()
+
+
 async def test_quota_first_use_last_slot_and_atomic_rejection(db_engine):
     from src.domain.exceptions import ModelQuotaExceededError
     from src.infrastructure.model_quota import ModelQuota

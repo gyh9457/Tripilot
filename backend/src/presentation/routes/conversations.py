@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Response, Header
 
 from src.application.use_cases.conversation_turn_use_case import SubmitConversationTurnUseCase
 from src.application.use_cases.conversation_use_cases import ConversationUseCases
@@ -46,10 +46,11 @@ async def submit_turn(
 @router.post("/{conversation_id}/generation/retry", response_model=TripOut)
 async def retry_generation(
     conversation_id: UUID,
+    idempotency_key: UUID = Header(alias="Idempotency-Key"),
     current_user: User = Depends(get_paid_user),
     turns: SubmitConversationTurnUseCase = Depends(get_conversation_turn_use_case),
 ) -> TripOut:
-    return TripOut.from_domain(await turns.retry_generation(conversation_id, current_user.id))
+    return TripOut.from_domain(await turns.retry_generation(conversation_id, current_user.id, idempotency_key))
 
 
 @router.post("", response_model=ConversationSummary, status_code=201)

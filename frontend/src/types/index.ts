@@ -47,7 +47,21 @@ export interface Day {
 // PLANNING = 规划中/方案未就绪；GENERATED = 已生成/可消费。
 export type TripStatus = 'PLANNING' | 'GENERATED';
 
+export type OperationState =
+  | 'reserved' | 'dispatch_pending' | 'queued' | 'running' | 'suspect'
+  | 'succeeded' | 'failed' | 'timed_out' | 'interrupted';
+
+export interface OperationStatus {
+  operation_id: string;
+  state: OperationState;
+  trip_id?: string | null;
+  run_id?: string | null;
+  error?: { code: string; message: string } | null;
+}
+
 export interface Trip {
+  operation_id?: string | null;
+  run_id?: string | null;
   id: string;
   destination: Destination;
   date_range: DateRange;
@@ -137,6 +151,8 @@ export class ApiError extends Error {
     code: string,
     public resetAt?: string,
     public retryAfter?: number,
+    public operationId?: string,
+    public runId?: string,
   ) {
     super(message);
     this.name = 'ApiError';

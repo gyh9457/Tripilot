@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 from opentelemetry import trace
 
 from src.infrastructure.config import settings
+from src.domain.exceptions import ModelAdmissionError
 from src.domain.value_objects.generation_progress import GenerationStage, ProgressCallback
 from src.infrastructure.llm.mcp_bridge import amap_bridge
 from src.infrastructure.llm.schemas import DayPlan, TripPlan
@@ -140,6 +141,8 @@ class CoverImageResolver:
                 finally:
                     if progress is not None:
                         await progress(GenerationStage.ENRICHING)
+        except ModelAdmissionError:
+            raise
         except Exception:
             trace.get_current_span().add_event(
                 "degradation",

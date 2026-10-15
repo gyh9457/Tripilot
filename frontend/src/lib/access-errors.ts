@@ -8,6 +8,27 @@ export function localRecoveryTime(resetAt: string): string {
 export function accessErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return '请求失败，请稍后手动重试。';
   switch (error.code) {
+    case 'operation_in_progress':
+      return '原操作仍在处理中，请稍后查询或重试读取结果。';
+    case 'generation_in_progress':
+      return '此会话已有行程正在生成，请等待完成后再提交。';
+    case 'idempotency_conflict':
+      return '操作标识与这次提交冲突，请刷新会话后重新发送。';
+    case 'user_concurrency_exceeded':
+      return '你已有其他操作正在处理中，请等待完成后手动重试。';
+    case 'system_capacity_exceeded':
+    case 'external_capacity_unavailable':
+      return `服务当前繁忙，请${error.retryAfter ? `等待 ${error.retryAfter} 秒后` : '稍后'}手动重试，需求已保留。`;
+    case 'admission_unavailable':
+      return '暂时无法确认原操作结果，请稍后用原操作查询或重试，需求已保留。';
+    case 'queue_unavailable':
+      return '行程任务派发失败，请稍后手动重试生成。';
+    case 'operation_failed':
+    case 'operation_timed_out':
+    case 'operation_interrupted':
+      return '原操作已失败或中断，可以手动重新尝试。';
+    case 'stream_reconnect_exhausted':
+      return '进度连接已断开，后台生成仍会继续。请重新连接或刷新会话查看结果。';
     case 'auth_coordination_unavailable':
       return error.message;
     case 'model_quota_exceeded':

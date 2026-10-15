@@ -88,6 +88,7 @@ async def test_conversation_detail_includes_trip_id(client):
     # 创建并关联行程 → 详情返回该行程 id
     trip_resp = await client.post(
         "/api/v1/trips",
+        headers={"Idempotency-Key": str(uuid4())},
         json={**_create_trip_payload(), "conversation_id": conv_id},
         cookies=cookies,
     )
@@ -119,6 +120,7 @@ async def test_trip_carries_conversation_id(client):
 
     trip_resp = await client.post(
         "/api/v1/trips",
+        headers={"Idempotency-Key": str(uuid4())},
         json={**_create_trip_payload(), "conversation_id": conv_id},
         cookies=cookies,
     )
@@ -136,7 +138,7 @@ async def test_create_trip_without_conversation_id_returns_422(client):
     # Pydantic 必填校验先于 use case 拦截：缺失 conversation_id → 422。
     cookies = await _register_and_cookies(client)
     trip_resp = await client.post(
-        "/api/v1/trips", json=_create_trip_payload(), cookies=cookies
+        "/api/v1/trips", json=_create_trip_payload(), cookies=cookies, headers={"Idempotency-Key": str(uuid4())}
     )
     assert trip_resp.status_code == 422
 
@@ -145,6 +147,7 @@ async def test_create_trip_with_unknown_conversation_returns_404(client):
     cookies = await _register_and_cookies(client)
     resp = await client.post(
         "/api/v1/trips",
+        headers={"Idempotency-Key": str(uuid4())},
         json={**_create_trip_payload(), "conversation_id": str(uuid4())},
         cookies=cookies,
     )

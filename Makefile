@@ -1,4 +1,4 @@
-.PHONY: dev dev-db dev-observability dev-worker dev-backend dev-frontend worktree-dev install setup test test-backend test-frontend verify verify-backend verify-frontend verify-e2e
+.PHONY: dev dev-db dev-observability dev-worker dev-backend dev-frontend worktree-dev install setup test test-backend test-frontend verify verify-backend verify-frontend verify-e2e verify-concurrency explore-capacity
 
 # CI passes JUnit reporter options through these same local entry points.
 PYTEST_ARGS ?=
@@ -84,3 +84,14 @@ verify-frontend:
 	cd frontend && npm test -- $(VITEST_ARGS)
 	cd frontend && npm run lint
 	cd frontend && npm run build
+
+# Dedicated containers and protocol fakes; never connect to application data.
+verify-concurrency:
+	backend/.venv/bin/python scripts/verify-concurrency.py
+	backend/.venv/bin/python scripts/verify-concurrency.py --profile mcp
+
+# Fake-service measurements are not a real-provider capacity commitment.
+CAPACITY_LEVELS ?= 3,6
+CAPACITY_REPEAT ?= 1
+explore-capacity:
+	backend/.venv/bin/python scripts/verify-concurrency.py --explore --levels "$(CAPACITY_LEVELS)" --repeat "$(CAPACITY_REPEAT)"

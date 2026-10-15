@@ -9,14 +9,23 @@ from src.infrastructure.observability.metrics import get_metrics_provider, shutd
 from src.infrastructure.observability.tracing import configure_observability, current_trace_id
 from src.presentation.access_boundary import AccessBoundaryMiddleware
 from src.presentation.error_handlers import register_exception_handlers
-from src.presentation.routes import auth, conversations, health, trips, usage
+from src.presentation.routes import auth, conversations, health, trips, usage, operations
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from src.infrastructure.jobs.maintenance import start_maintenance, stop_maintenance
+    from src.infrastructure.runtime_resources import close_resources
+    from src.infrastructure.jobs.queue import close_queue_pool
+    from src.infrastructure.persistence.database import dispose_database
+    task = await start_maintenance()
     try:
         yield
     finally:
+        await stop_maintenance(task)
+        await close_queue_pool()
+        await close_resources()
+        await dispose_database()
         shutdown_metrics()
 
 
@@ -45,6 +54,7 @@ def create_app() -> FastAPI:
     app.include_router(conversations.router, prefix="/api/v1")
     app.include_router(trips.router, prefix="/api/v1")
     app.include_router(usage.router, prefix="/api/v1")
+    app.include_router(operations.router, prefix="/api/v1")
 
     FastAPIInstrumentor.instrument_app(
         app,

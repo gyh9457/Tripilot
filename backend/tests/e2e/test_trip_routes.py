@@ -35,7 +35,8 @@ async def _create_trip(client, cookies, *, conv_id: str | None = None):
     if conv_id is None:
         conv_id = await _new_conversation(client, cookies)
     return await client.post(
-        "/api/v1/trips", json=_create_payload(conv_id), cookies=cookies
+        "/api/v1/trips", json=_create_payload(conv_id), cookies=cookies,
+        headers={"Idempotency-Key": str(uuid4())}
     )
 
 
@@ -76,13 +77,14 @@ async def test_create_trip_without_conversation_returns_422(client):
         "date_range": {"start_date": "2026-09-01", "end_date": "2026-09-05"},
         "preferences": {"interests": ["美食"], "budget_level": "medium", "pace": "moderate"},
     }
-    resp = await client.post("/api/v1/trips", json=payload, cookies=cookies)
+    resp = await client.post("/api/v1/trips", json=payload, cookies=cookies, headers={"Idempotency-Key": str(uuid4())})
     assert resp.status_code == 422
 
 
 async def test_list_trips(client):
     cookies = await _register_and_cookies(client)
     await _create_trip(client, cookies)
+    await client.queue.flush()
     await _create_trip(client, cookies)
 
     resp = await client.get("/api/v1/trips", cookies=cookies)

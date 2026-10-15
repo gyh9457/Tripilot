@@ -21,6 +21,7 @@ import { FailureAwareAssistantMessage } from '@/components/trips/failure-aware-a
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, streamTripStatus, type TripProgressEvent } from '@/lib/api';
 import { acceptProgress } from '@/lib/generation-progress';
+import { operationFailed, preserveOperationId, recoverOperation } from '@/lib/operation-recovery';
 import { notifyConversationsChanged } from '@/lib/conversations-store';
 import { ConversationMessage, ConversationTurn, Day, Trip } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
@@ -122,6 +123,7 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
   const [history, setHistory] = useState<ThreadMessageLike[] | null>(conversationId ? null : []);
   const [initialTrip, setInitialTrip] = useState<Trip | null>(null);
   const [initialFailure, setInitialFailure] = useState(false);
+  const [initialFailureContent, setInitialFailureContent] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState('');
 
   useEffect(() => {
@@ -143,9 +145,21 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
           }
         }
         if (cancelled) return;
-        setHistory(toThreadMessages(detail.messages));
-        setInitialFailure(hasFailureMessage(detail.messages));
+        let failed = hasFailureMessage(detail.messages);
+        if (trip?.operation_id) {
+          failed = false;
+          try {
+            const operation = await api.operations.get(trip.operation_id);
+            if (cancelled) return;
+            failed = operationFailed(operation);
+            if (failed && !hasFailureMessage(detail.messages)) setInitialFailureContent('原行程生成已失败或中断，请重试。');
+          } catch {
+            // Unknown current state stays in read-only generation recovery.
+          }
+        }
+        setInitialFailure(failed);
         setInitialTrip(trip);
+        setHistory(toThreadMessages(detail.messages));
       })
       .catch(() => {
         if (!cancelled) setHistoryError('加载会话失败');
@@ -184,6 +198,7 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
       initialMessages={history ?? []}
       initialTrip={initialTrip}
       initialFailure={initialFailure}
+      initialFailureContent={initialFailureContent}
     />
   );
 }
@@ -193,11 +208,13 @@ function ConversationThread({
   initialMessages,
   initialTrip,
   initialFailure,
+  initialFailureContent,
 }: {
   conversationId?: string;
   initialMessages: ThreadMessageLike[];
   initialTrip: Trip | null;
   initialFailure: boolean;
+  initialFailureContent: string | null;
 }) {
   const router = useRouter();
   const [parseError, setParseError] = useState<string | null>(null);
@@ -215,12 +232,16 @@ function ConversationThread({
     initialTrip?.status === 'GENERATED' ? initialTrip : null,
   );
   const [hasFailure, setHasFailure] = useState(initialFailure);
-  const [hideHistoricalFailure, setHideHistoricalFailure] = useState(false);
-  const [liveFailure, setLiveFailure] = useState<Pick<ConversationMessage, 'id' | 'content'> | null>(null);
-  const [hasMessages, setHasMessages] = useState(initialMessages.length > 0);
+  const [hideHistoricalFailure, setHideHistoricalFailure] = useState(Boolean(initialTrip?.operation_id) && !initialFailure);
+  const [liveFailure, setLiveFailure] = useState<Pick<ConversationMessage, 'id' | 'content'> | null>(
+    initialFailureContent ? { id: 'persisted-generation-failure', content: initialFailureContent } : null,
+  );
+  const [streamDisconnected, setStreamDisconnected] = useState(false);
+  const [hasMessages, setHasMessages] = useState(initialMessages.length > 0 || initialFailure);
   // 上一版方案快照（D6）：仅在本会话内触发生成时记录，用于微调回显的高亮比对。
   const [previousDays, setPreviousDays] = useState<Day[] | null>(null);
   const runTokenRef = useRef(0);
+  const currentOperationRef = useRef(initialTrip?.operation_id ?? null);
   // 当前会话 id：续聊模式由路由锁定；新建模式在首次提交时创建。
   const conversationIdRef = useRef<string | null>(conversationId ?? null);
   const [resolvedConversationId, setResolvedConversationId] = useState(conversationId ?? null);
@@ -275,9 +296,23 @@ function ConversationThread({
   const refreshFailureState = useCallback(async () => {
     const currentConversationId = conversationIdRef.current;
     if (!currentConversationId) return;
+    const operationId = trip?.operation_id ?? null;
+    const refreshToken = runTokenRef.current;
+    const isCurrent = () => mountedRef.current
+      && currentOperationRef.current === operationId
+      && runTokenRef.current === refreshToken
+      && conversationIdRef.current === currentConversationId;
     try {
+      if (trip?.operation_id) {
+        const operation = await api.operations.get(trip.operation_id);
+        if (!isCurrent() || !operationFailed(operation)) return;
+        setLiveFailure({ id: 'persisted-generation-failure', content: '原行程生成已失败或中断，请重试。' });
+        setHasFailure(true);
+        setActiveGeneration(null);
+      }
       const detail = await api.conversations.get(currentConversationId);
-      const failure = detail.messages.find((message) => message.type === 'GENERATION_FAILED');
+      if (!isCurrent()) return;
+      const failure = detail.messages.findLast((message) => message.type === 'GENERATION_FAILED');
       if (failure) {
         setLiveFailure(failure);
         setHasFailure(true);
@@ -286,7 +321,7 @@ function ConversationThread({
     } catch {
       // 回查失败不阻断对话
     }
-  }, []);
+  }, [trip]);
 
   const finishFailedGeneration = useCallback(() => {
     setLiveFailure({ id: 'generation-failed', content: '行程生成失败，请重试。' });
@@ -307,6 +342,7 @@ function ConversationThread({
     streamTripStatus(
       tripId,
       (event) => {
+        if (controller.signal.aborted) return;
         if (event.failed) {
           // 生成失败（含任务被取消/超时）：退出生成态并回查失败消息，
           // 切到 failed 态（而非永远等待 GENERATED）。SSE 仅推状态，
@@ -324,6 +360,7 @@ function ConversationThread({
           .then((nextTrip) => {
             setTrip(nextTrip);
             setGeneratedPlan(nextTrip);
+            setActiveGeneration(null);
           })
           .catch(() => setParseError('行程已生成，但加载详情失败，请刷新重试。'));
       },
@@ -340,7 +377,8 @@ function ConversationThread({
         }
       },
     ).catch(() => {
-      // 订阅失败/中断：回查会话，判断是否已写入失败消息并退出生成态
+      if (controller.signal.aborted) return;
+      setStreamDisconnected(true);
       void refreshFailureState();
     });
 
@@ -352,12 +390,14 @@ function ConversationThread({
   const onTurn = useCallback((turn: ConversationTurn) => {
     setHasMessages(true);
     setParseError(null);
+    setStreamDisconnected(false);
     setFailedText(null);
     notifyConversationsChanged();
     if (!conversationId && mountedRef.current && conversationIdRef.current) {
       router.replace(`/conversations/${conversationIdRef.current}`);
     }
     if (turn.trip?.status === 'PLANNING') {
+      currentOperationRef.current = turn.trip.operation_id ?? null;
       setPreviousDays(generatedPlan?.days ?? null);
       setGeneratedPlan(null);
       setHasFailure(false);
@@ -390,12 +430,23 @@ function ConversationThread({
 
   // 行内重试只提交会话 ID，需求与 Trip 从服务端恢复。
   const retryingRef = useRef(false);
+  const retryOperationId = useRef<string | null>(null);
   const retry = useCallback(async () => {
     const id = conversationIdRef.current;
     if (!id || retryingRef.current) return;
     retryingRef.current = true;
     try {
-      const retried = await api.conversations.retryGeneration(id);
+      const recovering = retryOperationId.current !== null;
+      const operationId = retryOperationId.current ?? crypto.randomUUID();
+      retryOperationId.current = operationId;
+      const submit = () => api.conversations.retryGeneration(id, operationId);
+      const retried = recovering
+        ? await recoverOperation(operationId, submit, api.operations.get, api.trips.get)
+        : await submit();
+      retryOperationId.current = null;
+      currentOperationRef.current = retried.operation_id ?? null;
+      setParseError(null);
+      setStreamDisconnected(false);
       setHasFailure(false);
       setHideHistoricalFailure(true);
       setLiveFailure(null);
@@ -405,6 +456,7 @@ function ConversationThread({
       runTokenRef.current += 1;
       setActiveGeneration({ tripId: retried.id, token: runTokenRef.current });
     } catch (err) {
+      if (!preserveOperationId(err)) retryOperationId.current = null;
       setParseError(accessErrorMessage(err));
     } finally {
       retryingRef.current = false;
@@ -481,7 +533,7 @@ function ConversationThread({
         {parseError && (
           <div className="mx-auto w-full max-w-2xl rounded-md border border-dashed p-4 text-sm text-muted-foreground">
             <p data-testid="access-error">{parseError}</p>
-            <p className="mt-1">你可以修改上方的描述重新发送。</p>
+            <p className="mt-1">需求已保留，你可以稍后手动重试。</p>
             {failedText && (
               <button
                 type="button"
@@ -498,6 +550,23 @@ function ConversationThread({
           </div>
         )}
 
+
+        {streamDisconnected && activeGeneration && (
+          <div className="mx-auto w-full max-w-2xl px-4 py-2 text-sm text-muted-foreground">
+            <p>进度连接已断开，后台生成仍会继续。</p>
+            <button
+              type="button"
+              className="mt-1 text-primary underline"
+              onClick={() => {
+                setStreamDisconnected(false);
+                runTokenRef.current += 1;
+                setActiveGeneration({ tripId: activeGeneration.tripId, token: runTokenRef.current });
+              }}
+            >
+              重新连接
+            </button>
+          </div>
+        )}
 
         {/* 生成进度（页 4）：内容高度有限，留在滚动容器外不影响消息视口 */}
         {flowState === 'generating' && (

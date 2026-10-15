@@ -49,6 +49,7 @@ class TripUseCases:
         events: StatusPublisher | None = None,
         conversations: ConversationRepository | None = None,
         progress: GenerationProgressPublisher | None = None,
+        planning=None,
     ) -> None:
         self.trips = trips
         self.planner = planner
@@ -56,6 +57,7 @@ class TripUseCases:
         self.events = events
         self.conversations = conversations
         self.progress = progress
+        self.planning = planning
 
     async def create_trip(
         self,
@@ -65,7 +67,12 @@ class TripUseCases:
         preferences: TravelPreferences,
         conversation_id: UUID,
         context: PlanningContext | None = None,
+        *, operation_id: UUID | None = None,
     ) -> tuple[Trip, bool]:
+        if self.planning is not None:
+            if operation_id is None:
+                raise ValueError("operation_id is required")
+            return await self.planning.create_trip(user_id, destination, date_range, preferences, conversation_id, operation_id=operation_id, context=context)
         validate_trip_requirements(destination, date_range, preferences)
         # 行程不能脱离会话独立存在（trip-generation spec）。
         # 应用层防御性拦截：通常 presentation 层 Pydantic 已拦截 None，
@@ -227,6 +234,11 @@ class TripUseCases:
         return await self.trips.list_by_user(user_id)
 
     async def get_trip(self, trip_id: UUID, user_id: UUID) -> Trip:
+        if self.planning is not None:
+            trip = await self.planning.reads.trip(trip_id, user_id)
+            if trip is None:
+                raise TripNotFoundError("trip not found")
+            return trip
         trip = await self.trips.get_by_id(trip_id, user_id)
         if trip is None:
             raise TripNotFoundError("trip not found")

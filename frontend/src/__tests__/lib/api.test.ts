@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock global fetch
 const mockFetch = vi.fn();
+const operationId = '2234e783-4822-43db-a8ab-7ebdfd44cecd';
 vi.stubGlobal('fetch', mockFetch);
 
 describe('api client', () => {
@@ -60,7 +61,7 @@ describe('api client', () => {
       });
 
       const { api } = await import('@/lib/api');
-      const result = await api.trips.parse({ text: '下周末去上海' });
+      const result = await api.trips.parse({ text: '下周末去上海' }, operationId);
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining('/trips/parse'),
@@ -77,7 +78,7 @@ describe('api client', () => {
       });
 
       const { api } = await import('@/lib/api');
-      await expect(api.trips.parse({ text: 'x' })).rejects.toMatchObject({
+      await expect(api.trips.parse({ text: 'x' }, operationId)).rejects.toMatchObject({
         name: 'ApiError',
         status: 500,
       });
@@ -107,7 +108,7 @@ describe('api client', () => {
         date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
         preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
         conversation_id: 'c-1',
-      });
+      }, operationId);
 
       const [, init] = mockFetch.mock.calls[0];
       expect(init.credentials).toBe('include');
@@ -124,7 +125,7 @@ describe('api client', () => {
           date_range: { start_date: '2026-09-05', end_date: '2026-09-07' },
           preferences: { interests: [], budget_level: 'medium', pace: 'moderate' },
           conversation_id: '' as unknown as string, // 运行时缺失（如接线错误）
-        }),
+        }, operationId),
       ).rejects.toMatchObject({ name: 'ApiError', status: 400 });
 
       // 拦截发生在发出前：不应产生任何网络请求

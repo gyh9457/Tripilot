@@ -325,3 +325,16 @@ def admitted_model_actor(monkeypatch):
     monkeypatch.setattr(client, "get_model_quota", lambda: AsyncMock())
     with model_actor(uuid4()):
         yield
+
+
+def test_shared_capacity_is_a_gauge_and_identifiers_are_not_labels(metric_reader):
+    from src.infrastructure.observability.metrics import record_capacity_snapshot, record_planning_transition
+    record_capacity_snapshot({"active": 3, "model": 2})
+    record_capacity_snapshot({"active": 1, "model": 0})
+    record_planning_transition("succeeded", queue_seconds=2, execution_seconds=4)
+    metrics = metric_reader.get_metrics_data().resource_metrics[0].scope_metrics[0].metrics
+    gauge = next(metric for metric in metrics if metric.name == "tripilot.capacity.current")
+    assert {point.attributes["resource"]: point.value for point in gauge.data.data_points} == {"active": 1, "model": 0}
+    for metric in metrics:
+        for point in metric.data.data_points:
+            assert not {"operation_id", "run_id", "trip_id", "user_id"}.intersection(point.attributes)

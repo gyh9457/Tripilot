@@ -6,7 +6,7 @@ from uuid import UUID
 
 import redis.asyncio as aioredis
 from anyio import CancelScope
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Response, Header
 from fastapi.responses import StreamingResponse
 from opentelemetry import trace
 from opentelemetry.trace import Link, SpanKind
@@ -69,6 +69,7 @@ def _day_from_out(d: DayIn) -> Day:
 async def create_trip(
     body: CreateTripRequest,
     response: Response,
+    idempotency_key: UUID = Header(alias="Idempotency-Key"),
     current_user: User = Depends(get_paid_user),
     trips: TripUseCases = Depends(get_trip_use_cases),
 ) -> TripOut:
@@ -89,6 +90,7 @@ async def create_trip(
             ),
             TravelPreferences(**body.preferences.model_dump()),
             conversation_id=body.conversation_id,
+            operation_id=idempotency_key,
         )
         create_span.set_attribute(TRIP_ID, str(trip.id))
     response.status_code = 201 if created else 200
@@ -99,10 +101,11 @@ async def create_trip(
 @router.post("/parse", response_model=ParsedRequirementOut, status_code=200)
 async def parse_requirement(
     body: ParseRequirementRequest,
+    idempotency_key: UUID = Header(alias="Idempotency-Key"),
     current_user: User = Depends(get_paid_user),
     parse_use_cases: ParseRequirementUseCase = Depends(get_requirement_use_cases),
 ) -> ParsedRequirementOut:
-    parsed = await parse_use_cases.parse(body.text)
+    parsed = await parse_use_cases.parse(body.text, user_id=current_user.id, operation_id=idempotency_key)
     return ParsedRequirementOut.from_domain(parsed)
 
 
@@ -166,12 +169,20 @@ async def _status_stream(
     trips: TripUseCases,
     redis: aioredis.Redis,
 ) -> AsyncGenerator[str, None]:
-    pubsub = redis.pubsub()
+    from src.infrastructure.runtime_resources import subscription_pubsub
+    pubsub = subscription_pubsub(redis)
     channel = RedisStatusPublisher.channel(trip_id)
     progress = RedisGenerationProgress(redis)
     try:
-        await pubsub.subscribe(channel, progress.channel(trip_id))
         trip = await trips.get_trip(trip_id, user_id)
+        planning = getattr(trips, "planning", None)
+        if planning is not None and trip.operation_id is not None:
+            operation = await planning.operations.get(trip.operation_id, user_id)
+            if operation.state in {"failed", "timed_out", "interrupted", "succeeded"}:
+                yield _sse_event({"trip_id": str(trip_id), "status": trip.status.value,
+                    "failed": operation.state != "succeeded", "run_id": str(operation.run_id)})
+                return
+        await pubsub.subscribe(channel, progress.channel(trip_id))
         # generation-hardening D4：补 created_at，前端据此算「已等待 Xs」，
         # 刷新/重连后时间戳一致（避免本地计时归零跳变）。
         yield _sse_event(
@@ -183,8 +194,9 @@ async def _status_stream(
         )
         if trip.status != TripStatus.PLANNING:
             return
+        expected_run = getattr(trip, "run_id", None)
         latest = await progress.snapshot(trip_id)
-        if latest is not None and await progress.current_run(trip_id) != latest.run_id:
+        if latest is not None and (expected_run is not None and latest.run_id != expected_run or await progress.current_run(trip_id) != latest.run_id):
             latest = None
         last_run = str(latest.run_id) if latest else None
         last_seq = latest.seq if latest else -1
@@ -204,7 +216,7 @@ async def _status_stream(
             if message["channel"] == progress.channel(trip_id):
                 if payload.get("trip_id") != str(trip_id):
                     continue
-                current_run = await progress.current_run(trip_id)
+                current_run = expected_run or await progress.current_run(trip_id)
                 if current_run is None or payload.get("run_id") != str(current_run):
                     continue
                 if payload["run_id"] == last_run and payload["seq"] <= last_seq:
@@ -215,7 +227,7 @@ async def _status_stream(
                     return
                 continue
             if payload.get("run_id"):
-                current_run = await progress.current_run(trip_id)
+                current_run = expected_run or await progress.current_run(trip_id)
                 if current_run is not None and payload["run_id"] != str(current_run):
                     continue
             remote_context = extract_trace_context(payload.get("trace"))

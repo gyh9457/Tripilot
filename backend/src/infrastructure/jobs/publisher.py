@@ -7,7 +7,6 @@ from opentelemetry.trace import SpanKind, Status, StatusCode
 
 from src.domain.entities.trip import TripStatus
 from src.domain.interfaces.status_publisher import StatusPublisher
-from src.infrastructure.config import settings
 from src.infrastructure.observability.tracing import TRIP_ID, inject_trace_context
 
 tracer = trace.get_tracer(__name__)
@@ -15,7 +14,8 @@ tracer = trace.get_tracer(__name__)
 
 class RedisStatusPublisher(StatusPublisher):
     def __init__(self, redis: aioredis.Redis | None = None) -> None:
-        self._redis = redis or aioredis.from_url(settings.redis_url, decode_responses=True)
+        from src.infrastructure.runtime_resources import get_business_redis
+        self._redis = redis or get_business_redis()
 
     @staticmethod
     def channel(trip_id: UUID) -> str:

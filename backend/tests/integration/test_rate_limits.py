@@ -138,7 +138,7 @@ async def test_http_configured_rate_limits(rate_redis, scope, limit):
     called = []
 
     class Business:
-        async def parse(self, text):
+        async def parse(self, text, *, user_id=None, operation_id=None):
             called.append(text)
             from src.domain.value_objects.preferences import TravelPreferences
 
@@ -172,7 +172,7 @@ async def test_http_configured_rate_limits(rate_redis, scope, limit):
                 if scope == "login-ip"
                 else {"text": "Tokyo"}
             )
-            response = await client.post(path, json=body)
+            response = await client.post(path, json=body, headers={"Idempotency-Key": str(uuid4())})
             if index < limit:
                 assert response.status_code == (401 if scope == "login-ip" else 200)
             else:

@@ -12,7 +12,7 @@ from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
 from src.domain.value_objects.time_slot import TimeSlot
-from src.infrastructure.persistence.models import DayModel, TripItemModel, TripModel
+from src.infrastructure.persistence.models import DayModel, TripItemModel, TripModel, PlanningRunModel
 
 
 def _utc_now() -> datetime:
@@ -63,6 +63,7 @@ def _trip_to_model(trip: Trip) -> TripModel:
         status=trip.status.value,
         conversation_id=trip.conversation_id,
         deleted_at=trip.deleted_at,
+        current_run_id=trip.run_id,
     )
     model.days = [_day_to_model(d, trip.id) for d in trip.days]
     return model
@@ -115,6 +116,7 @@ def _model_to_trip(model: TripModel) -> Trip:
         updated_at=model.updated_at,
         conversation_id=model.conversation_id,
         deleted_at=model.deleted_at,
+        run_id=model.current_run_id,
     )
 
 
@@ -141,7 +143,13 @@ class SQLModelTripRepository(TripRepository):
             )
         )
         model = result.scalar_one_or_none()
-        return _model_to_trip(model) if model else None
+        if model is None:
+            return None
+        trip = _model_to_trip(model)
+        if model.current_run_id:
+            run = await self.session.get(PlanningRunModel, model.current_run_id)
+            trip.operation_id = run.operation_id if run else None
+        return trip
 
     async def get_by_conversation_id(
         self, conversation_id: UUID, user_id: UUID
@@ -159,7 +167,13 @@ class SQLModelTripRepository(TripRepository):
             )
         )
         model = result.scalar_one_or_none()
-        return _model_to_trip(model) if model else None
+        if model is None:
+            return None
+        trip = _model_to_trip(model)
+        if model.current_run_id:
+            run = await self.session.get(PlanningRunModel, model.current_run_id)
+            trip.operation_id = run.operation_id if run else None
+        return trip
 
     async def list_by_user(self, user_id: UUID) -> list[Trip]:
         result = await self.session.execute(

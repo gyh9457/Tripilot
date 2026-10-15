@@ -1,6 +1,7 @@
 import type { ChatModelAdapter, ThreadMessage } from '@assistant-ui/react';
 import { accessErrorMessage } from '@/lib/access-errors';
 import { api } from '@/lib/api';
+import { preserveOperationId, recoverOperation, submitOperation } from '@/lib/operation-recovery';
 import type { ConversationTurn, ParsedRequirement } from '@/types';
 
 export interface RequirementAdapterHandlers {
@@ -48,21 +49,18 @@ export function createRequirementAdapter(handlers: RequirementAdapterHandlers) {
           ? previous.messageId
           : crypto.randomUUID();
       try {
-        let turn: ConversationTurn;
-        try {
-          turn = await api.conversations.turn(conversationId, messageId, text);
-        } catch (error) {
-          // fetch network failures have an ambiguous server outcome. Retry the same
-          // turn ID so the backend can return the already persisted result.
-          if (!(error instanceof TypeError)) throw error;
-          turn = await api.conversations.turn(conversationId, messageId, text);
-        }
+        const recoverPending = previous?.conversationId === conversationId && previous.text === text;
+        const turn = await (recoverPending ? recoverOperation : submitOperation)(
+          messageId,
+          () => api.conversations.turn(conversationId, messageId, text),
+          api.operations.get,
+        );
         handlers.onTurn(turn);
         pending = null;
         if (handlers.pendingTurn) handlers.pendingTurn.current = null;
         yield { content: [{ type: 'text', text: turn.assistant_message.content }] };
       } catch (error) {
-        pending = { conversationId, text, messageId };
+        pending = preserveOperationId(error) ? { conversationId, text, messageId } : null;
         if (handlers.pendingTurn) handlers.pendingTurn.current = pending;
         handlers.onError(error, text);
         yield { content: [{ type: 'text', text: accessErrorMessage(error) }] };

@@ -8,6 +8,10 @@ INITIAL_TEXT = "想去厦门玩两天，两人同行，喜欢文化"
 DATES_TEXT = "2099-05-01 到 2099-05-02"
 CONFIRM_TEXT = "没问题，开始安排吧"
 TOOL_CALL_ID = "call_e2e_maps"
+DIRECT_GENERATION_TEXT = (
+    "目的地：厦门，中国\n日期：2099-05-01 到 2099-05-02，共 2 天\n"
+    "兴趣偏好：文化\n预算水平：medium\n旅行节奏：moderate"
+)
 POI_RESULT = {"pois": [
     {"id": "E2E_GULANGYU", "name": "鼓浪屿", "location": "118.064,24.445", "photos": []},
     {"id": "E2E_NANPUTUO", "name": "南普陀寺", "location": "118.101,24.439", "photos": []},
@@ -36,6 +40,9 @@ def classify_request(payload: dict, *, allow_failure_fallback: bool = False) -> 
     if not isinstance(latest, str):
         raise TypeError("expected text user turn")
     if '"title": "RequirementParse"' in prompt and "旅行需求解析助手" in prompt:
+        prefix = "请从以下需求中抽取行程参数:\n"
+        if latest.startswith(prefix):
+            latest = latest.removeprefix(prefix)
         if latest == INITIAL_TEXT:
             return "requirement_incomplete"
         if latest == DATES_TEXT:
@@ -47,7 +54,8 @@ def classify_request(payload: dict, *, allow_failure_fallback: bool = False) -> 
         raise ValueError("unknown system contract")
     parameters = "\n".join(message.get("content", "") for message in messages
                             if message.get("role") == "system" and isinstance(message.get("content"), str))
-    if not all(value in parameters for value in ("厦门", "2099-05-01", "2099-05-02")) or latest != CONFIRM_TEXT:
+    contextual = all(value in parameters for value in ("厦门", "2099-05-01", "2099-05-02")) and latest == CONFIRM_TEXT
+    if not contextual and latest != DIRECT_GENERATION_TEXT:
         raise ValueError("unexpected generation parameters")
     tools = payload.get("tools", [])
     if allow_failure_fallback and tools == [] and not any(
@@ -75,8 +83,8 @@ def classify_request(payload: dict, *, allow_failure_fallback: bool = False) -> 
     return "generation_plan"
 
 
-def response_message(payload: dict) -> dict:
-    stage = classify_request(payload)
+def response_message(payload: dict, *, allow_failure_fallback: bool = False) -> dict:
+    stage = classify_request(payload, allow_failure_fallback=allow_failure_fallback)
     if stage.startswith("requirement_"):
         requirement = RequirementParse.model_validate({
             "destination": {"city": "厦门", "country": "中国", "region": "福建"},
