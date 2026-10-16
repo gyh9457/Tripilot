@@ -1,7 +1,7 @@
 import uuid
 from datetime import date as date_type, datetime, time, timezone
 
-from sqlalchemy import JSON, Boolean, Column, Integer, Text
+from sqlalchemy import JSON, Boolean, Column, Integer, Text, UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -152,12 +152,26 @@ class PlanningRunModel(SQLModel, table=True):
     state: str = Field(default="dispatch_pending", index=True, max_length=32)
     owner_instance: str | None = Field(default=None, index=True, max_length=64)
     created_at: datetime = Field(default_factory=_utc_now)
+    activity_version: int | None = None
+    activity_history_state: str = Field(default="partial", max_length=16)
+    activity_seq: int = Field(default=0)
+    activity_complete: bool = Field(default=False)
     queue_cleaned: bool = Field(default=False)
     queued_at: datetime | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
     deadline: datetime
     error: dict | None = Field(default=None, sa_column=Column(JSON))
+
+
+class PlanningActivityEventModel(SQLModel, table=True):
+    __tablename__ = "planning_activity_events"
+    __table_args__ = (UniqueConstraint("run_id", "activity_id", "state"),)
+    run_id: uuid.UUID = Field(foreign_key="planning_runs.run_id", primary_key=True, ondelete="CASCADE")
+    seq: int = Field(primary_key=True)
+    activity_id: uuid.UUID = Field(index=True)
+    state: str = Field(max_length=16)
+    payload: dict = Field(sa_column=Column(JSON, nullable=False))
 
 
 class PlanningExternalPermit(SQLModel, table=True):

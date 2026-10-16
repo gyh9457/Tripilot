@@ -1,5 +1,5 @@
 import asyncio
-from uuid import UUID, uuid7
+from uuid import UUID, uuid5, uuid7
 
 from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
@@ -93,6 +93,11 @@ class ArqJobQueue(JobQueue):
                     await self.progress.claim_run(trip_id, run_id)
                 except Exception:  # noqa: BLE001, S110 - Redis progress cannot change durable dispatch truth.
                     pass
+            # Capture the actual dispatch boundary before a worker can claim the job.
+            from src.application.planning_activity import ActivityRecorder
+            from src.infrastructure.persistence.planning_activity import SQLPlanningActivity
+            await ActivityRecorder(SQLPlanningActivity(), run_id).emit(
+                uuid5(run_id, 'queued'), 'phase', 'queued', 'running')
             job = await pool.enqueue_job("generate_itinerary", str(trip_id), str(user_id),
                 inject_trace_context(), context, str(run_id), _job_id=str(run_id),
                 _expires=settings.planning_queue_timeout_seconds)

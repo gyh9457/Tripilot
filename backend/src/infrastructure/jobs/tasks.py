@@ -64,6 +64,10 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
     from src.infrastructure.persistence.planning_operations import get_planning_operations, now_utc
     from src.infrastructure.persistence.planning_reads import SQLPlanningReads
 
+    from src.application.planning_activity import ActivityRecorder, activity_context
+    from src.infrastructure.persistence.planning_activity import SQLPlanningActivity
+    from uuid import uuid5
+    recorder = ActivityRecorder(SQLPlanningActivity(), run_id)
     operations = get_planning_operations()
     claim = await operations.claim_run(run_id)
     if claim == "defer":
@@ -96,11 +100,13 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
                 raise RuntimeError("claimed operation missing")
             span.set_attribute("tripilot.operation_id", str(op.operation_id))
             progress = RedisGenerationProgress()
-            with operation_context(op):
+            with operation_context(op), activity_context(recorder):
                 async with managed_operation(operations, op), asyncio.timeout(settings.planning_job_timeout_seconds):
                     trip = await SQLPlanningReads().trip(trip_id, user_id)
                     if trip is None:
                         raise RuntimeError("trip was deleted")
+                    await recorder.emit(uuid5(run_id, 'queued'), 'phase', 'queued', 'succeeded')
+                    await recorder.phase('preparing')
                     await report(GenerationStage.STARTED)
                     trip = await LiteLLMItineraryPlanner().generate(trip, context, progress=report)
                     trip.status = TripStatus.GENERATED
@@ -113,11 +119,21 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
             trip = None
         finally:
             async def persist_terminal():
-                committed = await operations.finish_run(run_id, trip=trip, error=error, state=state)
-                terminal = await operations.run_operation(run_id) if committed else None
+                # Capture gets its own bounded allowance; it must never spend
+                # the deadline reserved for the business terminal transaction.
+                try:
+                    async with asyncio.timeout(6):
+                        if trip is not None:
+                            await recorder.phase('saving')
+                        await recorder.complete(failed=trip is None)
+                except Exception:  # noqa: BLE001 - Recording cannot prevent terminal persistence.
+                    recorder.lost = True
+                async with asyncio.timeout(settings.database_pool_timeout_seconds + 3):
+                    committed = await operations.finish_run(run_id, trip=trip, error=error, state=state)
+                    terminal = await operations.run_operation(run_id) if committed else None
                 return committed, terminal
 
-            committed, terminal = await finish_cleanup(persist_terminal(), settings.database_pool_timeout_seconds + 1)
+            committed, terminal = await finish_cleanup(persist_terminal(), settings.database_pool_timeout_seconds + 10)
             if terminal is not None and terminal.state != "succeeded":
                 trip = None
                 state = terminal.state if terminal.state in {"failed", "timed_out", "interrupted", "cancelled"} else "failed"

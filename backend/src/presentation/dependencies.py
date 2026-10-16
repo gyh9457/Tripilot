@@ -188,3 +188,9 @@ async def get_paid_user(
     ])
     with model_actor(user.id):
         yield user
+
+
+def get_planning_activity_use_cases():
+    from src.application.use_cases.planning_activity_use_cases import PlanningActivityUseCases
+    from src.infrastructure.persistence.planning_activity import SQLPlanningActivity
+    return PlanningActivityUseCases(SQLPlanningActivity())

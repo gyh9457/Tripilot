@@ -4,6 +4,7 @@ import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4, uuid5, uuid7
+import asyncio
 
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -70,6 +71,13 @@ class SQLPlanningOperations:
             for state, queue_seconds, execution_seconds, operation_id, run_id, cancel_seconds in session.info.get("planning_transitions", []):
                 record_planning_transition(state, queue_seconds=queue_seconds, execution_seconds=execution_seconds, cancel_seconds=cancel_seconds)
                 logger.info("planning.transition operation_id=%s run_id=%s state=%s", operation_id, run_id, state)
+            for event in session.info.get("activity_notifications", []):
+                try:
+                    from src.infrastructure.persistence.planning_activity import publish_activity
+                    async with asyncio.timeout(2):
+                        await publish_activity(event)
+                except Exception:
+                    pass
             if session.info.get("planning_admitted"):
                 record_planning_admission("accepted")
         except PlanningAdmissionError as exc:
@@ -108,7 +116,7 @@ class SQLPlanningOperations:
                 raise PlanningAdmissionError("operation_not_found")
             if op.state in ACTIVE_STATES and op.state != "cancel_requested":
                 op.cancel_requested_at = now_utc()
-                run = await session.get(PlanningRunModel, op.run_id) if op.run_id else None
+                run = await session.get(PlanningRunModel, op.run_id, with_for_update=True) if op.run_id else None
                 if op.state in ("dispatch_pending", "queued") and op.owner_instance is None:
                     await self._finish(session, op, run, "cancelled", safe_error("operation_cancelled"))
                 else:
@@ -196,21 +204,21 @@ class SQLPlanningOperations:
                 await session.execute(delete(MessageModel).where(MessageModel.conversation_id == op.conversation_id,
                     MessageModel.type == MessageType.GENERATION_FAILED.value))
                 deadline = now_utc() + timedelta(seconds=self.config.planning_queue_timeout_seconds)
-                session.add(PlanningRunModel(run_id=run_id, operation_id=op.operation_id, trip_id=trip.id, deadline=deadline))
+                session.add(PlanningRunModel(run_id=run_id, operation_id=op.operation_id, trip_id=trip.id, deadline=deadline, activity_version=1, activity_history_state="partial"))
                 op.state, op.owner_instance, op.deadline = "dispatch_pending", None, deadline
             await session.flush()
             return _operation(op)
 
     async def mark_queued(self, run_id):
         async with self.transaction() as session:
-            run = await session.get(PlanningRunModel, run_id)
+            run = await session.get(PlanningRunModel, run_id, with_for_update=True)
             if run and run.state == "dispatch_pending":
                 op = await session.get(PlanningOperationModel, run.operation_id)
                 run.state, run.queued_at, op.state = "queued", now_utc(), "queued"
 
     async def queue_failed(self, run_id):
         async with self.transaction() as session:
-            run = await session.get(PlanningRunModel, run_id)
+            run = await session.get(PlanningRunModel, run_id, with_for_update=True)
             if run is None:
                 raise PlanningAdmissionError("admission_unavailable")
             op = await session.get(PlanningOperationModel, run.operation_id)
@@ -246,6 +254,30 @@ class SQLPlanningOperations:
                     await session.merge(restored)
         op.state, op.error, op.finished_at, op.owner_instance = state, error, now_utc(), None
         if run:
+            if run.activity_version is not None:
+                from src.infrastructure.persistence.models import PlanningActivityEventModel
+                from src.infrastructure.persistence.planning_activity import append_in_session
+                from types import SimpleNamespace
+                closed = True
+                # Keep activity-only mutations off the live ORM run. A failed
+                # savepoint must not expire business attributes or need a read.
+                activity_run = SimpleNamespace(run_id=run.run_id, trip_id=run.trip_id, activity_seq=run.activity_seq)
+                event = None
+                try:
+                    async with asyncio.timeout(2), session.begin_nested():
+                        latest = (await session.execute(select(PlanningActivityEventModel).where(
+                            PlanningActivityEventModel.run_id == run.run_id).order_by(
+                            PlanningActivityEventModel.seq.desc()).limit(1))).scalars().first()
+                        if latest and latest.payload.get('code') == 'saving' and latest.state == 'running':
+                            event = append_in_session(session, activity_run, op, latest.activity_id, 'phase', 'saving',
+                                                      'succeeded' if state == 'succeeded' else 'failed')
+                            await session.flush()
+                except Exception:  # noqa: BLE001 - Savepoint failure cannot reverse the business terminal.
+                    closed = False
+                if closed and event is not None:
+                    run.activity_seq = activity_run.activity_seq
+                    session.info.setdefault('activity_notifications', []).append(event)
+                run.activity_history_state = 'available' if closed and run.activity_complete else 'partial'
             run.state, run.error, run.finished_at, run.owner_instance = state, error, op.finished_at, None
         queue_seconds = (run.started_at - run.created_at).total_seconds() if run and run.started_at else None
         execution_seconds = (run.finished_at - run.started_at).total_seconds() if run and run.started_at else None
@@ -261,7 +293,7 @@ class SQLPlanningOperations:
 
     async def claim_run(self, run_id):
         async with self.transaction() as session:
-            run = await session.get(PlanningRunModel, run_id)
+            run = await session.get(PlanningRunModel, run_id, with_for_update=True)
             if run is None or run.state not in ("dispatch_pending", "queued"):
                 return "skip"
             op = await session.get(PlanningOperationModel, run.operation_id)
@@ -285,13 +317,13 @@ class SQLPlanningOperations:
 
     async def run_operation(self, run_id):
         async with bounded_session(self.factory, timeout_seconds=self.config.database_pool_timeout_seconds) as session:
-            run = await session.get(PlanningRunModel, run_id)
+            run = await session.get(PlanningRunModel, run_id, with_for_update=True)
             op = await session.get(PlanningOperationModel, run.operation_id) if run else None
             return _operation(op) if op else None
 
     async def finish_run(self, run_id, *, trip=None, error=None, state="failed"):
         async with self.transaction() as session:
-            run = await session.get(PlanningRunModel, run_id)
+            run = await session.get(PlanningRunModel, run_id, with_for_update=True)
             if run is None or run.state not in ("running", "suspect", "cancel_requested") or run.owner_instance != self.owner:
                 return False
             op = await session.get(PlanningOperationModel, run.operation_id)
@@ -351,7 +383,7 @@ class SQLPlanningOperations:
             ops = (await session.execute(select(PlanningOperationModel).where(
                 PlanningOperationModel.state.in_(ACTIVE_STATES), PlanningOperationModel.deadline <= now))).scalars().all()
             for op in ops:
-                run = await session.get(PlanningRunModel, op.run_id) if op.run_id else None
+                run = await session.get(PlanningRunModel, op.run_id, with_for_update=True) if op.run_id else None
                 if op.state in ("dispatch_pending", "queued") and op.owner_instance is None:
                     await self._finish(session, op, run, "timed_out", safe_error("operation_timeout"))
                 elif op.state != "cancel_requested" and op.deadline + timedelta(seconds=self.config.planning_cleanup_grace_seconds) <= now:
@@ -370,7 +402,7 @@ class SQLPlanningOperations:
             ops = (await session.execute(query)).scalars().all()
             for op in ops:
                 await session.execute(delete(PlanningExternalPermit).where(PlanningExternalPermit.operation_id == op.operation_id))
-                run = await session.get(PlanningRunModel, op.run_id) if op.run_id else None
+                run = await session.get(PlanningRunModel, op.run_id, with_for_update=True) if op.run_id else None
                 await self._finish(session, op, run, "interrupted", safe_error("operation_interrupted"))
             legacy_count = 0
             if all_owners:

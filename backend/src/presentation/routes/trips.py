@@ -6,7 +6,7 @@ from uuid import UUID
 
 import redis.asyncio as aioredis
 from anyio import CancelScope
-from fastapi import APIRouter, Depends, Response, Header
+from fastapi import APIRouter, Depends, Response, Header, Query
 from fastapi.responses import StreamingResponse
 from opentelemetry import trace
 from opentelemetry.trace import Link, SpanKind
@@ -25,6 +25,7 @@ from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.observability.tracing import TRIP_ID, extract_trace_context
 from src.presentation.dependencies import (
     get_current_user,
+    get_planning_activity_use_cases,
     get_paid_user,
     get_redis,
     get_requirement_use_cases,
@@ -39,6 +40,8 @@ from src.presentation.schemas.trips import (
     TripOut,
     UpdateTripRequest,
 )
+
+from src.presentation.schemas.planning_activity import PlanningActivitiesPage
 
 router = APIRouter(prefix="/trips", tags=["trips"])
 tracer = trace.get_tracer(__name__)
@@ -170,6 +173,9 @@ async def _status_stream(
     redis: aioredis.Redis,
 ) -> AsyncGenerator[str, None]:
     from src.infrastructure.runtime_resources import subscription_pubsub
+    from src.infrastructure.persistence.planning_activity import activity_channel
+    from src.presentation.schemas.planning_activity import PlanningActivityOut
+    from pydantic import ValidationError
     pubsub = subscription_pubsub(redis)
     channel = RedisStatusPublisher.channel(trip_id)
     progress = RedisGenerationProgress(redis)
@@ -182,7 +188,7 @@ async def _status_stream(
                 yield _sse_event({"trip_id": str(trip_id), "status": trip.status.value,
                     "failed": operation.state in {"failed", "timed_out", "interrupted"}, "run_id": str(operation.run_id), "operation_state": operation.state})
                 return
-        await pubsub.subscribe(channel, progress.channel(trip_id))
+        await pubsub.subscribe(channel, progress.channel(trip_id), activity_channel(trip_id))
         # generation-hardening D4：补 created_at，前端据此算「已等待 Xs」，
         # 刷新/重连后时间戳一致（避免本地计时归零跳变）。
         yield _sse_event(
@@ -213,6 +219,16 @@ async def _status_stream(
             if message["type"] != "message":
                 continue
             payload = json.loads(message["data"])
+            if message['channel'] == activity_channel(trip_id):
+                current_run = expected_run or await progress.current_run(trip_id)
+                if payload.get('trip_id') != str(trip_id) or current_run is None or payload.get('run_id') != str(current_run):
+                    continue
+                try:
+                    PlanningActivityOut.model_validate(payload)
+                except ValidationError:
+                    continue
+                yield f"event: activity\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                continue
             if message["channel"] == progress.channel(trip_id):
                 if payload.get("trip_id") != str(trip_id):
                     continue
@@ -314,3 +330,14 @@ async def stream_trip_status(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache"},
     )
+
+
+@router.get("/{trip_id}/runs/{run_id}/activities", response_model=PlanningActivitiesPage, response_model_exclude_none=True)
+async def get_planning_activities(
+    trip_id: UUID, run_id: UUID,
+    after_seq: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=200),
+    current_user: User = Depends(get_current_user),
+    activities = Depends(get_planning_activity_use_cases),
+):
+    return await activities.activities(trip_id,run_id,current_user.id,after_seq=after_seq,limit=limit)

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, Header
+from fastapi import APIRouter, Depends, Response, Header, Query
 
 from src.application.use_cases.conversation_turn_use_case import SubmitConversationTurnUseCase
 from src.application.use_cases.conversation_use_cases import ConversationUseCases
@@ -10,6 +10,7 @@ from src.presentation.dependencies import (
     get_conversation_turn_use_case,
     get_conversation_use_cases,
     get_current_user,
+    get_planning_activity_use_cases,
     get_paid_user,
 )
 from src.presentation.schemas.conversations import (
@@ -23,6 +24,8 @@ from src.presentation.schemas.conversations import (
     TurnResponse,
 )
 from src.presentation.schemas.trips import ParsedRequirementOut, TripOut
+
+from src.presentation.schemas.planning_activity import PlanningRunsPage
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
@@ -147,3 +150,14 @@ async def delete_conversation(
     # 软删（design D3）；越权/不存在由 use case 抛 ConversationNotFoundError → 404。
     await conversations.delete_conversation(conversation_id, current_user.id)
     return Response(status_code=204)
+
+
+@router.get("/{conversation_id}/planning-runs", response_model=PlanningRunsPage)
+async def get_planning_runs(
+    conversation_id: UUID,
+    before: str | None = Query(default=None, max_length=512),
+    limit: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    activities = Depends(get_planning_activity_use_cases),
+):
+    return await activities.runs(conversation_id,current_user.id,before=before,limit=limit)

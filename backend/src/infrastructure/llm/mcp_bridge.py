@@ -17,6 +17,9 @@
 """
 
 import asyncio
+import json
+from dataclasses import dataclass
+from uuid import uuid4
 import contextlib
 import logging
 import time
@@ -180,6 +183,15 @@ async def _check_cancellation():
         raise PlanningAdmissionError("operation_cancelled", operation_id=operation.operation_id)
 
 
+@dataclass(frozen=True)
+class ToolExecutionResult:
+    text: str
+    requested: bool
+    category: str
+    subject: str | None = None
+    count: int | None = None
+
+
 class McpSession:
     """单次生成内复用的高德 MCP 会话。
 
@@ -226,6 +238,9 @@ class McpSession:
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> str:
         """在已建立的连接上执行工具；限流时退避重试，其他失败/超时返回空串（模型兜底）。"""
+        return (await self.execute_tool(name, arguments)).text
+
+    async def execute_tool(self, name: str, arguments: dict[str, Any]) -> ToolExecutionResult:
         started = time.perf_counter()
         record_mcp_call()
         with tracer.start_as_current_span(
@@ -239,15 +254,25 @@ class McpSession:
                 record_mcp_result("failure", "worker_cancelled", time.perf_counter() - started)
                 raise
 
-    async def _call_tool(self, span, name: str, arguments: dict[str, Any]) -> str:
+    async def _call_tool(self, span, name: str, arguments: dict[str, Any]) -> ToolExecutionResult:
+        from src.application.planning_activity import current_activity
+        from src.domain.value_objects.planning_activity import tool_code, tool_facts
         started = time.perf_counter()
+        recorder = current_activity()
+        activity_id, code = uuid4(), tool_code(name)
+        requested = False
+        category, subject, count = 'unknown', None, None
 
-        def finish(text: str, error_type: str = "none") -> str:
+        async def finish(text: str, error_type: str = "none") -> ToolExecutionResult:
             record_mcp_result(
                 "success" if error_type == "none" else "failure",
                 error_type, time.perf_counter() - started,
             )
-            return text
+            outcome = category if error_type == 'none' else 'not_executed' if not requested else 'empty' if error_type == 'mcp_empty_result' else 'failed'
+            if recorder and requested:
+                await recorder.emit(activity_id, 'tool', code, 'succeeded' if outcome == 'valid' else 'failed',
+                                    subject=subject, count=count)
+            return ToolExecutionResult(text, requested, outcome, subject, count)
 
         missing = self._missing_required(name, arguments)
         if missing:
@@ -255,7 +280,7 @@ class McpSession:
                 "高德 MCP 跳过调用(%s)：缺必填参数 %s，模型应补齐后重试",
                 name, missing,
             )
-            return finish("", "validation")
+            return await finish("", "validation")
         # 出站前先取令牌，把速率压在免费限额内（3 次/秒），避免瞬时多发触发限流。
         # 每次重试前也重新取令牌：否则重试调用不受令牌桶约束，可能在退避间隙
         # 立即又打给高德形成补刀，反而加重限流。
@@ -265,6 +290,10 @@ class McpSession:
             await _check_cancellation()
             if attempt > 0:
                 record_mcp_retry()
+            if not requested:
+                requested = True
+                if recorder:
+                    await recorder.emit(activity_id, 'tool', code, 'running')
             try:
                 result = await asyncio.wait_for(
                     self._session.call_tool(name, arguments),
@@ -273,6 +302,13 @@ class McpSession:
                 # _extract_text 遇限流错误会抛 _AmapRateLimitError，须在同一 try 内
                 # 才能被下面的退避重试捕获，而不是冒泡成「失败」被熔断逻辑跳过。
                 text = _extract_text(result, name)
+                data = getattr(result, 'structured_content', None)
+                if not isinstance(data, dict):
+                    try:
+                        data = json.loads(text)
+                    except (ValueError, TypeError):
+                        data = None
+                category, subject, count = tool_facts(data)
             except TimeoutError:
                 span.set_attribute("error.type", "mcp_timeout")
                 span.set_status(Status(StatusCode.ERROR))
@@ -281,7 +317,7 @@ class McpSession:
                     _CALL_TIMEOUT_SECONDS,
                     name,
                 )
-                return finish("", "mcp_timeout")
+                return await finish("", "mcp_timeout")
             except _AmapRateLimitError:
                 record_retry()
                 span.add_event(
@@ -297,18 +333,20 @@ class McpSession:
                 )
                 await asyncio.sleep(delay)
                 continue
+            except PlanningAdmissionError:
+                raise
             except Exception:
                 span.set_attribute("error.type", "mcp_transport")
                 span.set_status(Status(StatusCode.ERROR))
                 logger.warning("高德 MCP 工具调用失败，模型兜底: %s", name)
-                return finish("", "mcp_transport")
+                return await finish("", "mcp_transport")
             if text.strip():
                 logger.info("高德 MCP 工具调用成功: %s", name)
-            return finish(text, "none" if text.strip() else "mcp_empty_result")
+            return await finish(text, "none" if text.strip() else "mcp_empty_result")
         span.set_attribute("error.type", "mcp_rate_limited")
         span.set_status(Status(StatusCode.ERROR))
         logger.warning("高德 MCP 限流重试耗尽，模型兜底: %s", name)
-        return finish("", "mcp_rate_limited")
+        return await finish("", "mcp_rate_limited")
 
 
 class AmapMcpBridge:

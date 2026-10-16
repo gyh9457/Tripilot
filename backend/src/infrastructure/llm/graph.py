@@ -1,4 +1,6 @@
 from src.domain.exceptions import ModelAdmissionError
+from src.application.planning_activity import phase, fallback, current_activity
+from uuid import uuid4
 
 """行程生成的 LangGraph 编排。
 
@@ -183,6 +185,7 @@ async def _run_tool_loop(
                 "高德 MCP 连续 %s 轮无有效结果，熔断工具循环，改为纯模型收尾",
                 consecutive_failures,
             )
+            await fallback()
             messages.append({"role": "user", "content": _TOOL_FAILURE_NOTICE})
             # 不再传 tools，模型无法继续调用工具，只能直接输出
             resp = await client.llm_chat(messages)
@@ -195,6 +198,7 @@ async def _run_tool_loop(
 async def _pack_result(
     raw: str, attempts: int, progress: ProgressCallback | None = None
 ) -> dict[str, Any]:
+    await phase('validating')
     if progress is not None:
         await progress(GenerationStage.VALIDATING)
     plan: TripPlan | None = None
@@ -209,6 +213,7 @@ async def _pack_result(
 @tracer.start_as_current_span("langgraph.generate", record_exception=False)
 async def _generate(state: PlanState) -> dict[str, Any]:
     progress = state.get("progress")
+    await phase('generating')
     if progress is not None:
         await progress(GenerationStage.GENERATING)
     errors = state["errors"]
@@ -219,6 +224,10 @@ async def _generate(state: PlanState) -> dict[str, Any]:
     # 关键不变量：messages 必须由首轮回写，否则重试会丢失 POI 信息，比现状更差。
     prior = state["messages"]
     if prior is not None:
+        repair_id = uuid4()
+        recorder = current_activity()
+        if recorder:
+            await recorder.emit(repair_id, 'repair', 'validation_repair', 'running')
         record_retry()
         trace.get_current_span().add_event(
             "retry", {"component": "langgraph", "reason": "validation"}
@@ -228,6 +237,8 @@ async def _generate(state: PlanState) -> dict[str, Any]:
         if feedback:
             messages.append({"role": "user", "content": feedback})
         resp = await client.llm_chat(messages)  # 不带 tools → 模型无法再调用工具
+        if recorder:
+            await recorder.emit(repair_id, 'repair', 'validation_repair', 'succeeded')
         return await _pack_result(resp.choices[0].message.content or "", state["attempts"], progress)
 
     prompt = state["user_prompt"]
@@ -246,6 +257,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
         # 避免每次 call_tool 都重新建连 + initialize（旧实现最大的无效开销）。
         async with amap_bridge.open_session() as mcp:
             if mcp is None:
+                await fallback()
                 # 未配置 key / 连接失败：保持原纯模型行为
                 trace.get_current_span().add_event(
                     "degradation",
@@ -257,6 +269,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
                 return result
             tool_schemas = await mcp.list_tools()
             if not tool_schemas:
+                await fallback()
                 trace.get_current_span().add_event(
                     "degradation",
                     {"from": "mcp", "to": "llm", "reason": "no_tools"},
@@ -269,6 +282,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
     except ModelAdmissionError:
         raise
     except Exception:  # noqa: BLE001 — supplier failures use the existing fallback
+        await fallback()
         if progress is not None:
             await progress(GenerationStage.GENERATING)
         logger.warning("高德 MCP 工具循环异常，降级纯模型")
