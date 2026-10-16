@@ -136,6 +136,8 @@ class PlanningOperationModel(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_utc_now)
     started_at: datetime | None = None
     finished_at: datetime | None = None
+    cancel_requested_at: datetime | None = None
+    previous_trip: dict | None = Field(default=None, sa_column=Column(JSON))
     deadline: datetime
     response: dict | None = Field(default=None, sa_column=Column(JSON))
     response_status: int | None = None

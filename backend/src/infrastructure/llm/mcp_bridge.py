@@ -29,6 +29,9 @@ from mcp.client.streamable_http import streamable_http_client
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
+from src.application.operation_context import current_operation
+from src.domain.exceptions import PlanningAdmissionError
+from src.infrastructure.persistence.planning_operations import get_planning_operations
 from src.infrastructure.config import settings
 from src.infrastructure.external_capacity import external_permit
 from src.infrastructure.observability.generation import record_mcp_call, record_retry
@@ -171,6 +174,12 @@ class _SchemaCache:
         self.value: list[dict] | None = None
 
 
+async def _check_cancellation():
+    operation = current_operation()
+    if operation is not None and await get_planning_operations().cancellation_requested(operation.operation_id):
+        raise PlanningAdmissionError("operation_cancelled", operation_id=operation.operation_id)
+
+
 class McpSession:
     """单次生成内复用的高德 MCP 会话。
 
@@ -185,6 +194,7 @@ class McpSession:
         """返回 OpenAI tools 格式 schema；命中进程内缓存时不再请求服务端。"""
         if self._cache.value is not None:
             return self._cache.value
+        await _check_cancellation()
         with tracer.start_as_current_span("mcp.list_tools", record_exception=False) as span:
             try:
                 result = await asyncio.wait_for(
@@ -250,7 +260,9 @@ class McpSession:
         # 每次重试前也重新取令牌：否则重试调用不受令牌桶约束，可能在退避间隙
         # 立即又打给高德形成补刀，反而加重限流。
         for attempt in range(_RATE_LIMIT_MAX_RETRIES + 1):
+            await _check_cancellation()
             await _RATE_LIMITER.acquire()
+            await _check_cancellation()
             if attempt > 0:
                 record_mcp_retry()
             try:
@@ -323,6 +335,9 @@ class AmapMcpBridge:
         except asyncio.CancelledError:
             await stack.aclose()
             raise
+        except PlanningAdmissionError:
+            await stack.aclose()
+            raise
         except TimeoutError:
             logger.warning(
                 "高德 MCP 建立连接超时(%ss)，降级纯模型", _CONNECT_TIMEOUT_SECONDS
@@ -352,7 +367,10 @@ class AmapMcpBridge:
     async def _open(self, stack: contextlib.AsyncExitStack) -> ClientSession:
         url = _AMAP_MCP_URL.format(key=self._api_key)
         client = await stack.enter_async_context(httpx2.AsyncClient(
-            limits=httpx2.Limits(max_connections=2, max_keepalive_connections=2),
+            # Legacy MCP sends cancellation notifications and DELETE while the
+            # SSE subscription and tools/call POST are both still in flight.
+            # Reserve a control connection so cancellation cannot wait on itself.
+            limits=httpx2.Limits(max_connections=3, max_keepalive_connections=3),
             timeout=_CALL_TIMEOUT_SECONDS))
         read_stream, write_stream = await stack.enter_async_context(
             streamable_http_client(url, http_client=client)
@@ -360,6 +378,7 @@ class AmapMcpBridge:
         session = await stack.enter_async_context(
             ClientSession(read_stream, write_stream)
         )
+        await _check_cancellation()
         await session.initialize()
         return session
 

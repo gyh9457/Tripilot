@@ -118,6 +118,7 @@ class TurnResponse(BaseModel):
 
 
 class ConversationDetail(BaseModel):
+    active_operation_id: UUID | None = None
     id: UUID
     user_id: UUID
     created_at: datetime

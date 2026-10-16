@@ -101,7 +101,9 @@ async def get_conversation(
     conv, messages, trip_id = await conversations.get_conversation(
         conversation_id, current_user.id
     )
-    return ConversationDetail.from_domain(conv, messages, trip_id)
+    detail = ConversationDetail.from_domain(conv, messages, trip_id)
+    detail.active_operation_id = await conversations.active_operation_id(conversation_id, current_user.id)
+    return detail
 
 
 @router.post("/{conversation_id}/messages", response_model=MessageOut, status_code=201)

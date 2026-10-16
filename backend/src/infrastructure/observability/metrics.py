@@ -40,6 +40,7 @@ class MetricsRecorder:
         self.capacity_current = meter.create_gauge("tripilot.capacity.current", unit="{work}")
         self.planning_admissions = meter.create_counter("tripilot.planning.admissions", unit="{operation}")
         self.planning_transitions = meter.create_counter("tripilot.planning.transitions", unit="{operation}")
+        self.planning_cancel_duration = meter.create_histogram("tripilot.planning.cancel_duration", unit="s")
         self.planning_queue_duration = meter.create_histogram("tripilot.planning.queue_duration", unit="s")
         self.planning_execution_duration = meter.create_histogram("tripilot.planning.execution_duration", unit="s")
         self.planning_started = meter.create_counter("tripilot.planning.started", unit="{task}")
@@ -188,10 +189,12 @@ def record_planning_admission(result: str, reason: str = "none") -> None:
         logger.warning("Admission metric unavailable")
 
 
-def record_planning_transition(state: str, *, queue_seconds=None, execution_seconds=None) -> None:
+def record_planning_transition(state: str, *, queue_seconds=None, execution_seconds=None, cancel_seconds=None) -> None:
     try:
         attributes = {"state": state}
         _recorder.planning_transitions.add(1, attributes)
+        if cancel_seconds is not None:
+            _recorder.planning_cancel_duration.record(max(0, cancel_seconds), {"reason": "user"})
         if queue_seconds is not None:
             _recorder.planning_queue_duration.record(max(0, queue_seconds), attributes)
         if execution_seconds is not None:

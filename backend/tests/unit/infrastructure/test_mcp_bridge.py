@@ -301,3 +301,24 @@ async def test_mcp_metrics_cancellation_records_failure_and_preserves_cancel(met
     points = _metric_points(metric_reader, "tripilot.mcp.calls")
     assert [(dict(p.attributes), p.value) for p in points] == [({"result": "failure", "error_type": "worker_cancelled"}, 1)]
     assert sum(p.count for p in _metric_points(metric_reader, "tripilot.mcp.duration")) == 1
+
+
+async def test_cancel_requested_blocks_next_tool_even_before_monitor_poll(monkeypatch):
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from src.application.operation_context import operation_context
+    from src.domain.exceptions import PlanningAdmissionError
+    from src.domain.interfaces.planning_operations import PlanningOperation
+    from src.infrastructure.llm import mcp_bridge
+
+    operations = AsyncMock()
+    operations.cancellation_requested.return_value = True
+    monkeypatch.setattr(mcp_bridge, "get_planning_operations", lambda: operations)
+    session = _FakeSession(call_result=_FakeCallResult("unused"))
+    wrapped = mcp_bridge.McpSession(session, mcp_bridge._SchemaCache())
+    op = PlanningOperation(uuid4(), "running")
+    with operation_context(op), pytest.raises(PlanningAdmissionError) as caught:
+        await wrapped.call_tool("maps_text_search", {})
+    assert caught.value.code == "operation_cancelled"
+    assert session._call_count == 0

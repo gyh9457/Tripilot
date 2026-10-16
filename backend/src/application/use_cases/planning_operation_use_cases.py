@@ -3,6 +3,7 @@ import asyncio
 from uuid import uuid5, uuid7
 
 from src.application.cleanup import finish_cleanup
+from src.application.operation_cancellation import managed_operation
 from src.application.operation_codec import encode, message_from, parsed_from, trip_from
 from src.application.operation_context import operation_context
 from src.application.planning_context import build_planning_context, with_requirement
@@ -46,19 +47,33 @@ def failure(exc):
 
 
 class PlanningOperationUseCases:
-    def __init__(self, operations, reads, extractor, queue, *, parse_timeout_seconds=150):
+    def __init__(self, operations, reads, extractor, queue, *, parse_timeout_seconds=150, events=None):
         self.operations, self.reads, self.extractor, self.queue = operations, reads, extractor, queue
         self.parse_timeout_seconds = parse_timeout_seconds
+        self.events = events
+
+    async def cancel(self, operation_id, user_id):
+        op = await self.operations.cancel(operation_id, user_id)
+        if self.events is not None and op.trip_id and op.state in {"cancel_requested", "cancelled"}:
+            try:
+                trip = await self.reads.trip(op.trip_id, user_id)
+                if trip:
+                    await self.events.publish(op.trip_id, trip.status, run_id=op.run_id, operation_state=op.state)
+            except Exception:  # noqa: BLE001, S110 - A notification cannot reverse durable cancellation.
+                pass
+        return op
 
     async def _failed(self, op, exc):
         error = failure(exc)
         state = "timed_out" if isinstance(exc, TimeoutError) else "interrupted" if isinstance(exc, asyncio.CancelledError) else "failed"
         try:
-            await finish_cleanup(self.operations.fail(op.operation_id, error, state=state), 6)
+            terminal = await finish_cleanup(self.operations.fail(op.operation_id, error, state=state), 6)
         except (Exception, asyncio.CancelledError) as cleanup_error:
             if isinstance(exc, asyncio.CancelledError):
                 raise exc
             raise PlanningAdmissionError("admission_unavailable", operation_id=op.operation_id, run_id=op.run_id) from cleanup_error
+        if terminal.state == "cancelled":
+            replay_error(terminal)
         if isinstance(exc, asyncio.CancelledError):
             raise exc
         refused = PlanningAdmissionError(error["error"], error["message"], operation_id=op.operation_id,
@@ -68,6 +83,9 @@ class PlanningOperationUseCases:
 
     async def _dispatch(self, operation, trip, user_id, context):
         try:
+            current = await self.operations.get(operation.operation_id, user_id)
+            if current.state in {"cancel_requested", "cancelled"}:
+                return
             await self.queue.enqueue_trip_generation(trip.id, user_id, context, run_id=operation.run_id)
             await self.operations.mark_queued(operation.run_id)
         except (Exception, asyncio.CancelledError) as exc:
@@ -89,7 +107,7 @@ class PlanningOperationUseCases:
             return parsed_from(op.response["parsed"])
         try:
             with operation_context(op):
-                async with asyncio.timeout(self.parse_timeout_seconds):
+                async with managed_operation(self.operations, op), asyncio.timeout(self.parse_timeout_seconds):
                     parsed = await self.extractor.parse(text)
                     validate_parsed_requirement(parsed)
                     await self.operations.complete_response(operation_id, {"parsed": encode(parsed)}, 200)
@@ -108,7 +126,7 @@ class PlanningOperationUseCases:
             return TurnResult(parsed_from(data["parsed"]), message_from(data["user_message"]), message_from(data["assistant_message"]), trip_from(data["trip"]))
         try:
             with operation_context(op):
-                async with asyncio.timeout(self.parse_timeout_seconds):
+                async with managed_operation(self.operations, op), asyncio.timeout(self.parse_timeout_seconds):
                     owned, trip = await self.reads.context(conversation_id, user_id)
                     if owned is None:
                         raise ConversationNotFoundError("conversation not found or not owned")
@@ -169,7 +187,7 @@ class PlanningOperationUseCases:
             return trip_from(op.response["trip"])
         try:
             with operation_context(op):
-                async with asyncio.timeout(self.parse_timeout_seconds):
+                async with managed_operation(self.operations, op), asyncio.timeout(self.parse_timeout_seconds):
                     owned, trip = await self.reads.context(conversation_id, user_id)
                     if owned is None or trip is None:
                         raise ConversationNotFoundError("trip not found or not owned")

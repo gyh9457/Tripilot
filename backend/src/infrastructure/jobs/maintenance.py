@@ -29,7 +29,7 @@ async def scan_once():
     pool = await _get_pool()
     async with bounded_session(operations.factory) as session:
         ids = (await session.execute(select(PlanningRunModel.run_id).where(
-            PlanningRunModel.state.in_(("succeeded", "failed", "timed_out", "interrupted")),
+            PlanningRunModel.state.in_(("succeeded", "failed", "timed_out", "interrupted", "cancelled")),
             PlanningRunModel.queue_cleaned.is_(False)).limit(100))).scalars().all()
     if ids:
         async with pool.pipeline(transaction=True) as pipe:

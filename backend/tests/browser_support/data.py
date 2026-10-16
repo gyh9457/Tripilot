@@ -8,7 +8,7 @@ from uuid import UUID
 
 from tests.browser_support.bootstrap import prepare_environment
 
-ACCOUNTS = ("success@tripilot.example", "failure@tripilot.example",
+ACCOUNTS = ("cancel@tripilot.example", "success@tripilot.example", "failure@tripilot.example",
             "quota@tripilot.example", "session@tripilot.example",
             "cookie-old@tripilot.example", "cookie-new@tripilot.example")
 PASSWORD = "E2e-password-2099!"

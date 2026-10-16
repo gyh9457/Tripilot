@@ -318,3 +318,181 @@ async def test_reconciled_old_run_cannot_overwrite_new_run_on_same_trip(operatio
     assert saved.destination.city == "New"
     assert saved.run_id == current.run_id != old.run_id
     assert saved.operation_id == new_id
+
+
+@pytest.mark.asyncio
+async def test_cancel_requires_owner_and_retains_capacity_until_exit(operations):
+    from src.domain.exceptions import PlanningAdmissionError
+    user, conversation = await identity(operations)
+    op_id = uuid4()
+    await operations.reserve(op_id, user, "turn", conversation, {"text": "hello"})
+    with pytest.raises(PlanningAdmissionError) as caught:
+        await operations.cancel(op_id, uuid4())
+    assert caught.value.http_status == 404
+    assert (await operations.cancel(op_id, user)).state == "cancel_requested"
+    assert (await operations.snapshot())["active"] == 1
+    with pytest.raises(PlanningAdmissionError) as caught:
+        await operations.complete_response(op_id, {"late": True}, 200)
+    assert caught.value.code == "operation_cancelled"
+    terminal = await operations.fail(op_id, {"error": "operation_interrupted", "message": "unused"})
+    assert terminal.state == "cancelled"
+    assert terminal.error["error"] == "operation_cancelled"
+    assert (await operations.cancel(op_id, user)).state == "cancelled"
+    assert (await operations.snapshot())["active"] == 0
+
+
+@pytest.mark.asyncio
+async def test_expiry_preserves_cancel_intent_until_confirmed_process_exit(operations):
+    user, conversation = await identity(operations)
+    op_id = uuid4()
+    await operations.reserve(op_id, user, "turn", conversation, {})
+    await operations.cancel(op_id, user)
+    await operations.expire(now=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=1))
+    assert (await operations.get(op_id, user)).state == "cancel_requested"
+    await operations.reconcile(operations.owner, confirmed_stopped=True)
+    assert (await operations.get(op_id, user)).state == "cancelled"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("claimed", [False, True])
+async def test_cancel_fences_delivery_and_restores_last_successful_plan(operations, claimed):
+    from datetime import date
+    from uuid import uuid7
+    from src.domain.entities.trip import Trip, TripStatus, Day
+    from src.domain.value_objects.destination import Destination
+    from src.domain.value_objects.date_range import DateRange
+    from src.infrastructure.persistence.trip_repository import _trip_to_model, SQLModelTripRepository
+    from src.domain.exceptions import PlanningAdmissionError
+
+    user, conversation = await identity(operations)
+    old = Trip(user, Destination("Tokyo", "Japan"), DateRange(date(2026, 10, 1), date(2026, 10, 2)), conversation_id=conversation)
+    old.status = TripStatus.GENERATED
+    old.days = [Day(day_number=1, date=date(2026, 10, 1))]
+    async with operations.factory() as session, session.begin():
+        session.add(_trip_to_model(old))
+    operation_id = uuid4()
+    await operations.reserve(operation_id, user, "turn", conversation, {})
+    replacement = Trip(user, Destination("Paris", "France"), DateRange(date(2026, 11, 1), date(2026, 11, 3)), id=old.id, conversation_id=conversation, run_id=uuid7())
+    replacement.days = old.days
+    staged = await operations.complete_response(operation_id, {}, 200, trip=replacement)
+    if claimed:
+        assert await operations.claim_run(staged.run_id) == "claimed"
+    result = await operations.cancel(operation_id, user)
+    if claimed:
+        assert result.state == "cancel_requested"
+        with pytest.raises(PlanningAdmissionError) as caught:
+            await operations.acquire_permit("model", operation_id)
+        assert caught.value.code == "operation_cancelled"
+        replacement.status = TripStatus.GENERATED
+        await operations.finish_run(staged.run_id, trip=replacement)
+    assert (await operations.get(operation_id, user)).state == "cancelled"
+    assert await operations.claim_run(staged.run_id) == "skip"
+    async with operations.factory() as session:
+        restored = await SQLModelTripRepository(session).get_by_id(old.id, user)
+        assert restored.destination.city == "Tokyo"
+        assert restored.date_range == old.date_range
+        assert restored.status == TripStatus.GENERATED
+        assert [day.id for day in restored.days] == [day.id for day in old.days]
+        assert (await session.execute(select(MessageModel).where(MessageModel.conversation_id == conversation))).scalars().all() == []
+    assert (await operations.snapshot())["active"] == 0
+
+
+@pytest.mark.asyncio
+async def test_cancel_does_not_confirm_when_request_permit_cleanup_is_unconfirmed(operations):
+    user, conversation = await identity(operations)
+    operation_id = uuid4()
+    await operations.reserve(operation_id, user, "turn", conversation, {})
+    permit = await operations.acquire_permit("model", operation_id)
+    await operations.cancel(operation_id, user)
+    await operations.fail(operation_id, {"error": "planning_failed"})
+    assert (await operations.get(operation_id, user)).state == "cancel_requested"
+    assert (await operations.snapshot())["active"] == 1
+    assert await operations.release_permit(permit)
+    await operations.fail(operation_id, {"error": "planning_failed"})
+    assert (await operations.get(operation_id, user)).state == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_success_committed_before_stop_is_immutable(operations):
+    user, conversation = await identity(operations)
+    operation_id = uuid4()
+    await operations.reserve(operation_id, user, "turn", conversation, {})
+    await operations.complete_response(operation_id, {"answer": "completed"}, 200)
+    terminal = await operations.cancel(operation_id, user)
+    assert terminal.state == "succeeded"
+    assert terminal.response == {"answer": "completed"}
+    assert not await operations.cancellation_requested(operation_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("claimed", [False, True])
+@pytest.mark.parametrize("invalidated", ["trip", "conversation", "new_run"])
+async def test_cancel_snapshot_never_resurrects_deleted_or_replaced_trip(operations, claimed, invalidated):
+    from datetime import date
+    from uuid import uuid7
+    from src.domain.entities.trip import Trip, TripStatus
+    from src.domain.value_objects.destination import Destination
+    from src.domain.value_objects.date_range import DateRange
+    from src.infrastructure.persistence.models import TripModel
+    from src.infrastructure.persistence.trip_repository import _trip_to_model
+
+    user, conversation = await identity(operations)
+    old = Trip(user, Destination("Tokyo", "Japan"), DateRange(date(2026, 10, 1), date(2026, 10, 2)), conversation_id=conversation, status=TripStatus.GENERATED)
+    async with operations.factory() as session, session.begin():
+        session.add(_trip_to_model(old))
+    operation_id = uuid4()
+    await operations.reserve(operation_id, user, "turn", conversation, {})
+    replacement = Trip(user, Destination("Paris", "France"), old.date_range, id=old.id, conversation_id=conversation, run_id=uuid7())
+    staged = await operations.complete_response(operation_id, {}, 200, trip=replacement)
+    if claimed:
+        assert await operations.claim_run(staged.run_id) == "claimed"
+    deleted_at = datetime.now(UTC).replace(tzinfo=None)
+    next_run = uuid7()
+    async with operations.factory() as session, session.begin():
+        if invalidated == "conversation":
+            row = await session.get(ConversationModel, conversation)
+            row.deleted_at = deleted_at
+        else:
+            row = await session.get(TripModel, old.id)
+            if invalidated == "trip":
+                row.deleted_at = deleted_at
+            else:
+                row.current_run_id = next_run
+    await operations.cancel(operation_id, user)
+    if claimed:
+        assert not await operations.finish_run(staged.run_id, trip=replacement)
+    assert (await operations.get(operation_id, user)).state == "cancelled"
+    async with operations.factory() as session:
+        row = await session.get(TripModel, old.id)
+        assert row.city == "Paris"
+        assert row.status == "PLANNING"
+        if invalidated == "trip":
+            assert row.deleted_at == deleted_at
+        if invalidated == "new_run":
+            assert row.current_run_id == next_run
+
+
+@pytest.mark.asyncio
+async def test_model_failure_preserves_recovery_code_in_conversation(operations):
+    from datetime import date
+
+    from src.domain.entities.trip import Trip
+    from src.domain.value_objects.date_range import DateRange
+    from src.domain.value_objects.destination import Destination
+
+    user, conversation = await identity(operations)
+    operation_id = uuid4()
+    await operations.reserve(operation_id, user, 'create', conversation, {})
+    trip = Trip(user, Destination('Tokyo', 'Japan'),
+                DateRange(date(2026, 10, 1), date(2026, 10, 2)), conversation_id=conversation)
+    staged = await operations.complete_response(operation_id, {}, 200, trip=trip)
+    assert await operations.claim_run(staged.run_id) == 'claimed'
+    await operations.finish_run(staged.run_id, error={
+        'error': 'model_quota_exceeded',
+        'message': '今日模型调用额度已用尽，请于 2026-10-17T00:00:00+00:00 后重试。',
+    })
+    async with operations.factory() as session:
+        message = (await session.execute(select(MessageModel).where(
+            MessageModel.conversation_id == conversation))).scalar_one()
+    assert message.content == ('model_quota_exceeded: 今日模型调用额度已用尽，'
+                               '请于 2026-10-17T00:00:00+00:00 后重试。')

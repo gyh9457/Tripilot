@@ -113,7 +113,7 @@ def get_planning_operation_use_cases(
     factory=Depends(get_session_factory), queue: JobQueue = Depends(get_job_queue),
 ) -> PlanningOperationUseCases:
     return PlanningOperationUseCases(SQLPlanningOperations(factory), SQLPlanningReads(factory),
-        LLMRequirementExtractor(), queue, parse_timeout_seconds=settings.planning_parse_timeout_seconds)
+        LLMRequirementExtractor(), queue, parse_timeout_seconds=settings.planning_parse_timeout_seconds, events=RedisStatusPublisher())
 
 
 def get_trip_use_cases(
@@ -134,10 +134,11 @@ def get_trip_use_cases(
 
 
 def get_conversation_use_cases(
+    planning=Depends(get_planning_operation_use_cases),
     conversations: ConversationRepository = Depends(get_conversation_repository),
     trips: TripRepository = Depends(get_trip_repository),
 ) -> ConversationUseCases:
-    return ConversationUseCases(conversations=conversations, trips=trips)
+    return ConversationUseCases(conversations=conversations, trips=trips, operations=planning.operations)
 
 
 def get_requirement_use_cases(planning=Depends(get_planning_operation_use_cases)) -> ParseRequirementUseCase:

@@ -16,9 +16,11 @@ class ConversationUseCases:
         self,
         conversations: ConversationRepository,
         trips: TripRepository,
+        operations=None,
     ) -> None:
         self.conversations = conversations
         self.trips = trips
+        self.operations = operations
 
     async def create_conversation(
         self, user_id: UUID, trip_id: UUID | None = None,
@@ -58,6 +60,9 @@ class ConversationUseCases:
         if result is None:
             raise ConversationNotFoundError("conversation not found or not owned")
         return result
+
+    async def active_operation_id(self, conversation_id, user_id):
+        return await self.operations.active_operation_id(conversation_id, user_id) if self.operations else None
 
     async def append_message(
         self, conversation_id: UUID, user_id: UUID, role: MessageRole, content: str

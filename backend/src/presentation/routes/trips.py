@@ -178,9 +178,9 @@ async def _status_stream(
         planning = getattr(trips, "planning", None)
         if planning is not None and trip.operation_id is not None:
             operation = await planning.operations.get(trip.operation_id, user_id)
-            if operation.state in {"failed", "timed_out", "interrupted", "succeeded"}:
+            if operation.state in {"failed", "timed_out", "interrupted", "succeeded", "cancelled", "cancel_requested"}:
                 yield _sse_event({"trip_id": str(trip_id), "status": trip.status.value,
-                    "failed": operation.state != "succeeded", "run_id": str(operation.run_id)})
+                    "failed": operation.state in {"failed", "timed_out", "interrupted"}, "run_id": str(operation.run_id), "operation_state": operation.state})
                 return
         await pubsub.subscribe(channel, progress.channel(trip_id))
         # generation-hardening D4：补 created_at，前端据此算「已等待 Xs」，
@@ -251,6 +251,8 @@ async def _status_stream(
             yield event
             # 失败事件状态仍是 PLANNING（行程不回翻终态），需单独判 failed 收尾，
             # 否则流不关闭，未主动断开的订阅端会一直挂着等不到 GENERATED。
+            if payload.get("operation_state") in {"cancel_requested", "cancelled"}:
+                return
             if payload.get("failed"):
                 return
             if TripStatus(payload["status"]) != TripStatus.PLANNING:

@@ -67,8 +67,8 @@ class SQLPlanningOperations:
                 record_planning_admission,
                 record_planning_transition,
             )
-            for state, queue_seconds, execution_seconds, operation_id, run_id in session.info.get("planning_transitions", []):
-                record_planning_transition(state, queue_seconds=queue_seconds, execution_seconds=execution_seconds)
+            for state, queue_seconds, execution_seconds, operation_id, run_id, cancel_seconds in session.info.get("planning_transitions", []):
+                record_planning_transition(state, queue_seconds=queue_seconds, execution_seconds=execution_seconds, cancel_seconds=cancel_seconds)
                 logger.info("planning.transition operation_id=%s run_id=%s state=%s", operation_id, run_id, state)
             if session.info.get("planning_admitted"):
                 record_planning_admission("accepted")
@@ -89,6 +89,35 @@ class SQLPlanningOperations:
         except (SQLAlchemyError, OSError, TimeoutError) as exc:
             raise PlanningAdmissionError("admission_unavailable", operation_id=operation_id) from exc
 
+    async def active_operation_id(self, conversation_id, user_id):
+        async with bounded_session(self.factory) as session:
+            return await session.scalar(select(PlanningOperationModel.operation_id).where(
+                PlanningOperationModel.conversation_id == conversation_id,
+                PlanningOperationModel.user_id == user_id,
+                PlanningOperationModel.state.in_(ACTIVE_STATES)))
+
+    async def cancellation_requested(self, operation_id):
+        async with bounded_session(self.factory, timeout_seconds=self.config.database_pool_timeout_seconds) as session:
+            op = await session.get(PlanningOperationModel, operation_id)
+            return op is not None and op.cancel_requested_at is not None
+
+    async def cancel(self, operation_id, user_id):
+        async with self.transaction() as session:
+            op = await session.get(PlanningOperationModel, operation_id)
+            if op is None or op.user_id != user_id:
+                raise PlanningAdmissionError("operation_not_found")
+            if op.state in ACTIVE_STATES and op.state != "cancel_requested":
+                op.cancel_requested_at = now_utc()
+                run = await session.get(PlanningRunModel, op.run_id) if op.run_id else None
+                if op.state in ("dispatch_pending", "queued") and op.owner_instance is None:
+                    await self._finish(session, op, run, "cancelled", safe_error("operation_cancelled"))
+                else:
+                    session.info.setdefault("planning_transitions", []).append(("cancel_requested", None, None, op.operation_id, op.run_id, None))
+                    op.state = "cancel_requested"
+                    if run:
+                        run.state = "cancel_requested"
+            return _operation(op)
+
     async def reserve(self, operation_id, user_id, kind, conversation_id, payload, *, message=None):
         digest = fingerprint(payload)
         async with self.transaction() as session:
@@ -98,6 +127,8 @@ class SQLPlanningOperations:
                     raise PlanningAdmissionError("operation_not_found")
                 if (existing.kind, existing.conversation_id, existing.fingerprint) != (kind, conversation_id, digest):
                     raise PlanningAdmissionError("idempotency_conflict", operation_id=operation_id)
+                if existing.state == "cancel_requested":
+                    raise PlanningAdmissionError("operation_in_progress", operation_id=operation_id, run_id=existing.run_id)
                 if existing.error or existing.response is not None:
                     return _operation(existing)
                 raise PlanningAdmissionError("operation_in_progress", operation_id=operation_id, run_id=existing.run_id)
@@ -133,6 +164,8 @@ class SQLPlanningOperations:
 
     async def _owned_reserved(self, session, operation_id):
         op = await session.get(PlanningOperationModel, operation_id)
+        if op is not None and op.cancel_requested_at is not None:
+            raise PlanningAdmissionError("operation_cancelled", operation_id=operation_id)
         if op is None or op.owner_instance != self.owner or op.state != "reserved" or op.deadline <= now_utc():
             raise PlanningAdmissionError("operation_timeout", operation_id=operation_id)
         if op.conversation_id:
@@ -151,6 +184,10 @@ class SQLPlanningOperations:
                 op.state, op.finished_at, op.owner_instance = "succeeded", now_utc(), None
             else:
                 run_id = trip.run_id if hasattr(trip, "run_id") and trip.run_id else uuid7()
+                previous = await session.get(TripModel, trip.id)
+                if previous is not None and previous.status == "GENERATED":
+                    from src.application.operation_codec import encode
+                    op.previous_trip = encode(previous.model_dump(mode="json"))
                 model = _trip_to_model(trip)
                 model.current_run_id = run_id
                 await session.merge(model)
@@ -192,15 +229,34 @@ class SQLPlanningOperations:
             return _operation(op)
 
     async def _finish(self, session, op, run, state, error):
+        if op.cancel_requested_at is not None:
+            permit = await session.scalar(select(PlanningExternalPermit.token).where(PlanningExternalPermit.operation_id == op.operation_id).limit(1))
+            if permit is not None:
+                return
+            state, error = "cancelled", safe_error("operation_cancelled")
+            op.response, op.response_status = None, None
+            if op.previous_trip:
+                current_trip = await session.get(TripModel, op.trip_id, with_for_update=True)
+                conversation = await session.get(ConversationModel, op.conversation_id, with_for_update=True) if op.conversation_id else None
+                if (current_trip is not None and current_trip.deleted_at is None
+                        and current_trip.current_run_id == op.run_id
+                        and conversation is not None and conversation.deleted_at is None):
+                    restored = TripModel.model_validate(op.previous_trip)
+                    restored.current_run_id = op.run_id
+                    await session.merge(restored)
         op.state, op.error, op.finished_at, op.owner_instance = state, error, now_utc(), None
         if run:
             run.state, run.error, run.finished_at, run.owner_instance = state, error, op.finished_at, None
         queue_seconds = (run.started_at - run.created_at).total_seconds() if run and run.started_at else None
         execution_seconds = (run.finished_at - run.started_at).total_seconds() if run and run.started_at else None
-        session.info.setdefault("planning_transitions", []).append((state, queue_seconds, execution_seconds, op.operation_id, op.run_id))
-        if error and op.trip_id and op.conversation_id:
+        session.info.setdefault("planning_transitions", []).append((state, queue_seconds, execution_seconds, op.operation_id, op.run_id,
+            (op.finished_at - op.cancel_requested_at).total_seconds() if op.cancel_requested_at else None))
+        if error and state != "cancelled" and op.trip_id and op.conversation_id:
+            content = error.get("message", "行程生成失败，请重试。")
+            if error.get("error", "").startswith("model_"):
+                content = f"{error['error']}: {content}"
             message = Message(id=uuid5(op.operation_id, "generation-failed"), conversation_id=op.conversation_id,
-                role=MessageRole.ASSISTANT, type=MessageType.GENERATION_FAILED, content=error.get("message", "行程生成失败，请重试。"))
+                role=MessageRole.ASSISTANT, type=MessageType.GENERATION_FAILED, content=content)
             await session.execute(insert(MessageModel).values(**_message_to_model(message).model_dump()).on_conflict_do_nothing())
 
     async def claim_run(self, run_id):
@@ -218,7 +274,7 @@ class SQLPlanningOperations:
                 await self._finish(session, op, run, "timed_out", safe_error("operation_timeout"))
                 return "skip"
             count = await session.scalar(select(func.count()).select_from(PlanningRunModel).where(
-                PlanningRunModel.state.in_(("running", "suspect"))))
+                PlanningRunModel.state.in_(("running", "suspect", "cancel_requested"))))
             if count >= self.config.planning_execution_limit:
                 return "defer"
             run.state, op.state = "running", "running"
@@ -236,11 +292,13 @@ class SQLPlanningOperations:
     async def finish_run(self, run_id, *, trip=None, error=None, state="failed"):
         async with self.transaction() as session:
             run = await session.get(PlanningRunModel, run_id)
-            if run is None or run.state not in ("running", "suspect") or run.owner_instance != self.owner:
+            if run is None or run.state not in ("running", "suspect", "cancel_requested") or run.owner_instance != self.owner:
                 return False
             op = await session.get(PlanningOperationModel, run.operation_id)
-            current_trip = await session.get(TripModel, run.trip_id)
-            current = current_trip and current_trip.current_run_id == run_id and not current_trip.deleted_at
+            current_trip = await session.get(TripModel, run.trip_id, with_for_update=True)
+            conversation = await session.get(ConversationModel, op.conversation_id, with_for_update=True) if op.conversation_id else None
+            current = (current_trip is not None and current_trip.current_run_id == run_id
+                and current_trip.deleted_at is None and conversation is not None and conversation.deleted_at is None)
             if trip is not None and current and op.state == "running" and op.deadline > now_utc():
                 model = _trip_to_model(trip)
                 model.current_run_id = run_id
@@ -250,7 +308,7 @@ class SQLPlanningOperations:
                 if trip is not None and op.deadline <= now_utc():
                     state, error = "timed_out", safe_error("operation_timeout")
                 await self._finish(session, op, run, state, error or safe_error("operation_interrupted"))
-            return bool(current)
+            return bool(current) and op.state != "cancel_requested"
 
     async def acquire_permit(self, kind, operation_id=None):
         if kind not in {"model", "mcp"}:
@@ -258,6 +316,8 @@ class SQLPlanningOperations:
         async with self.transaction() as session:
             if operation_id:
                 op = await session.get(PlanningOperationModel, operation_id)
+                if op is not None and op.cancel_requested_at is not None:
+                    raise PlanningAdmissionError("operation_cancelled", operation_id=operation_id)
                 if op is None or op.owner_instance != self.owner or op.state not in ("reserved", "running") or op.deadline <= now_utc():
                     raise PlanningAdmissionError("operation_timeout", operation_id=operation_id)
                 deadline = op.deadline
@@ -294,7 +354,7 @@ class SQLPlanningOperations:
                 run = await session.get(PlanningRunModel, op.run_id) if op.run_id else None
                 if op.state in ("dispatch_pending", "queued") and op.owner_instance is None:
                     await self._finish(session, op, run, "timed_out", safe_error("operation_timeout"))
-                elif op.deadline + timedelta(seconds=self.config.planning_cleanup_grace_seconds) <= now:
+                elif op.state != "cancel_requested" and op.deadline + timedelta(seconds=self.config.planning_cleanup_grace_seconds) <= now:
                     op.state = "suspect"
                     if run:
                         run.state = "suspect"
@@ -309,6 +369,7 @@ class SQLPlanningOperations:
                 query = query.where(PlanningOperationModel.owner_instance == owner)
             ops = (await session.execute(query)).scalars().all()
             for op in ops:
+                await session.execute(delete(PlanningExternalPermit).where(PlanningExternalPermit.operation_id == op.operation_id))
                 run = await session.get(PlanningRunModel, op.run_id) if op.run_id else None
                 await self._finish(session, op, run, "interrupted", safe_error("operation_interrupted"))
             legacy_count = 0
@@ -347,6 +408,7 @@ class SQLPlanningOperations:
             return {"active": sum(states.get(state, 0) for state in ACTIVE_STATES),
                 "reserved": states.get("reserved", 0), "queued": states.get("queued", 0) + states.get("dispatch_pending", 0),
                 "running": states.get("running", 0), "suspect": states.get("suspect", 0),
+                "cancel_requested": states.get("cancel_requested", 0), "cancelled": states.get("cancelled", 0),
                 "model": permits.get("model", 0), "mcp": permits.get("mcp", 0)}
 
 

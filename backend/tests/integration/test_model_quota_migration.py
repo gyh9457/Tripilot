@@ -53,7 +53,15 @@ async def test_quota_upgrade_empty_and_legacy(legacy):
         )
         try:
             assert await current.fetchval('SELECT count(*) FROM model_daily_quotas') == 0
-            assert await current.fetchval('SELECT version_num FROM alembic_version') == 'b0c1d2e3f4a5'
+            assert await current.fetchval('SELECT version_num FROM alembic_version') == 'b1c2d3e4f5a6'
+            cancellation_columns = await current.fetch(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema='public' AND table_name='planning_operations' "
+                "AND column_name IN ('cancel_requested_at', 'previous_trip')"
+            )
+            assert {row['column_name'] for row in cancellation_columns} == {
+                'cancel_requested_at', 'previous_trip',
+            }
             if legacy:
                 row = await current.fetchrow('SELECT hashed_password,token_version,is_active FROM users')
                 assert tuple(row.values()) == ('preserved-hash', 7, True)

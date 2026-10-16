@@ -49,17 +49,20 @@ async def generate_itinerary(
 
 async def _durable_generate(ctx, trip_id, user_id, context, run_id):
     import asyncio
-    from src.application.cleanup import finish_cleanup
+
     from arq import Retry
+
+    from src.application.cleanup import finish_cleanup
+    from src.application.operation_cancellation import managed_operation
     from src.application.operation_context import operation_context
     from src.application.use_cases.planning_operation_use_cases import failure
     from src.domain.entities.trip import TripStatus
     from src.domain.value_objects.generation_progress import GenerationStage
     from src.infrastructure.config import settings
+    from src.infrastructure.observability.generation import generation_telemetry
+    from src.infrastructure.observability.metrics import planning_metrics
     from src.infrastructure.persistence.planning_operations import get_planning_operations, now_utc
     from src.infrastructure.persistence.planning_reads import SQLPlanningReads
-    from src.infrastructure.observability.metrics import planning_metrics
-    from src.infrastructure.observability.generation import generation_telemetry
 
     operations = get_planning_operations()
     claim = await operations.claim_run(run_id)
@@ -94,7 +97,7 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
             span.set_attribute("tripilot.operation_id", str(op.operation_id))
             progress = RedisGenerationProgress()
             with operation_context(op):
-                async with asyncio.timeout(settings.planning_job_timeout_seconds):
+                async with managed_operation(operations, op), asyncio.timeout(settings.planning_job_timeout_seconds):
                     trip = await SQLPlanningReads().trip(trip_id, user_id)
                     if trip is None:
                         raise RuntimeError("trip was deleted")
@@ -117,13 +120,15 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
             committed, terminal = await finish_cleanup(persist_terminal(), settings.database_pool_timeout_seconds + 1)
             if terminal is not None and terminal.state != "succeeded":
                 trip = None
-                state = terminal.state if terminal.state in {"failed", "timed_out", "interrupted"} else "failed"
+                state = terminal.state if terminal.state in {"failed", "timed_out", "interrupted", "cancelled"} else "failed"
                 error = terminal.error
-            metrics.finish("success" if committed and trip else {"failed": "failure", "timed_out": "timeout", "interrupted": "interrupted"}[state], "none" if committed and trip else (error or {}).get("error", "operation_interrupted"))
+            metrics.finish("success" if committed and trip else {"failed": "failure", "timed_out": "timeout", "interrupted": "interrupted", "cancelled": "interrupted"}[state], "none" if committed and trip else (error or {}).get("error", "operation_interrupted"))
             set_generation_attributes(span, stats)
             if committed:
-                await report(GenerationStage.COMPLETED if trip else GenerationStage.FAILED)
+                if state != "cancelled":
+                    await report(GenerationStage.COMPLETED if trip else GenerationStage.FAILED)
                 try:
-                    await RedisStatusPublisher().publish(trip_id, TripStatus.GENERATED if trip else TripStatus.PLANNING, failed=trip is None, run_id=run_id)
+                    final_trip = await SQLPlanningReads().trip(trip_id, user_id) if state == "cancelled" else trip
+                    await RedisStatusPublisher().publish(trip_id, final_trip.status if final_trip else TripStatus.PLANNING, failed=trip is None and state != "cancelled", run_id=run_id, operation_state=terminal.state if terminal else None)
                 except Exception:  # noqa: BLE001, S110 - Publication cannot reverse the committed terminal.
                     pass

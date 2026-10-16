@@ -122,6 +122,7 @@ class PlanningAdmissionError(ModelAdmissionError):
         self.http_status = http_status or {
             "user_concurrency_exceeded": 429,
             "operation_in_progress": 409,
+            "operation_cancelled": 409,
             "idempotency_conflict": 409,
             "generation_in_progress": 409,
             "operation_not_found": 404,
@@ -139,6 +140,7 @@ class PlanningAdmissionError(ModelAdmissionError):
             "idempotency_conflict": "操作标识与原请求不一致。",
             "generation_in_progress": "当前会话已有操作处理中。",
             "operation_not_found": "操作不存在。",
+            "operation_cancelled": "操作已取消。",
             "queue_unavailable": "任务派发失败，请手动重试。",
             "operation_timeout": "操作超时，请手动重试。",
             "operation_interrupted": "操作已中断，请手动重试。",

@@ -8,5 +8,5 @@ class StatusPublisher(ABC):
     @abstractmethod
     async def publish(
         self, trip_id: UUID, status: TripStatus, failed: bool = False,
-        run_id: UUID | None = None,
+        run_id: UUID | None = None, operation_state: str | None = None,
     ) -> None: ...
