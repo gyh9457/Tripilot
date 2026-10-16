@@ -49,7 +49,7 @@ export type TripStatus = 'PLANNING' | 'GENERATED';
 
 export type OperationState =
   | 'reserved' | 'dispatch_pending' | 'queued' | 'running' | 'suspect'
-  | 'succeeded' | 'failed' | 'timed_out' | 'interrupted';
+  | 'succeeded' | 'failed' | 'timed_out' | 'interrupted' | 'cancel_requested' | 'cancelled';
 
 export interface OperationStatus {
   operation_id: string;
@@ -133,6 +133,7 @@ export interface ConversationMessage {
 }
 
 export interface ConversationDetail {
+  active_operation_id?: string | null;
   id: string;
   user_id: string;
   created_at: string;

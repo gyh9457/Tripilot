@@ -1,5 +1,7 @@
 'use client';
 
+import { PlanningComposer } from '@/components/trips/planning-composer';
+import { cancelOperation, cancellationPending, operationWasStopped, releaseExecution, waitForCancellation } from '@/lib/operation-cancellation';
 import { accessErrorMessage } from '@/lib/access-errors';
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -51,7 +53,7 @@ const StableThread = memo(Thread);
 const COMPOSER_PLACEHOLDER: Record<FlowState, string> = {
   empty: '说说你想去哪，比如「东京 5 天」',
   clarifying: '说说你的想法，或让我继续优化…',
-  generating: '正在生成中，请稍候…',
+  generating: '说说你的想法，或让我继续优化…',
   failed: '说说你的想法，或让我继续优化…',
   generated: '说说你的想法，或让我继续优化…',
 };
@@ -121,6 +123,9 @@ interface ActiveGeneration {
  */
 function ConversationSession({ conversationId }: { conversationId?: string }) {
   const [history, setHistory] = useState<ThreadMessageLike[] | null>(conversationId ? null : []);
+  const [initialOperationId, setInitialOperationId] = useState<string | null>(null);
+  const [initialStopped, setInitialStopped] = useState(false);
+  const [initialOperationActive, setInitialOperationActive] = useState(false);
   const [initialTrip, setInitialTrip] = useState<Trip | null>(null);
   const [initialFailure, setInitialFailure] = useState(false);
   const [initialFailureContent, setInitialFailureContent] = useState<string | null>(null);
@@ -146,17 +151,36 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
         }
         if (cancelled) return;
         let failed = hasFailureMessage(detail.messages);
-        if (trip?.operation_id) {
+        let restoredOperationState: string | undefined;
+        if (detail.active_operation_id || trip?.operation_id) {
           failed = false;
           try {
-            const operation = await api.operations.get(trip.operation_id);
+            const operation = await api.operations.get(detail.active_operation_id ?? trip!.operation_id!);
             if (cancelled) return;
+            restoredOperationState = operation.state;
             failed = operationFailed(operation);
             if (failed && !hasFailureMessage(detail.messages)) setInitialFailureContent('原行程生成已失败或中断，请重试。');
           } catch {
             // Unknown current state stays in read-only generation recovery.
           }
         }
+        const operationId = detail.active_operation_id ?? trip?.operation_id ?? null;
+        setInitialOperationId(operationId);
+        let stopped = Boolean(cancellationPending(conversationId));
+        if (operationId) {
+          stopped ||= operationWasStopped(conversationId, operationId)
+            || ['cancel_requested', 'cancelled'].includes(restoredOperationState ?? '');
+          if (restoredOperationState === 'cancel_requested') {
+            void cancelOperation(conversationId, operationId).then(() => waitForCancellation(conversationId)).catch(() => {});
+          }
+        }
+        if (stopped) {
+          failed = false;
+          setInitialFailureContent(null);
+          void waitForCancellation(conversationId).catch(() => {});
+        }
+        setInitialOperationActive(!stopped && !['succeeded', 'failed', 'timed_out', 'interrupted', 'cancelled'].includes(restoredOperationState ?? 'succeeded'));
+        setInitialStopped(stopped);
         setInitialFailure(failed);
         setInitialTrip(trip);
         setHistory(toThreadMessages(detail.messages));
@@ -199,6 +223,9 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
       initialTrip={initialTrip}
       initialFailure={initialFailure}
       initialFailureContent={initialFailureContent}
+      initialOperationId={initialOperationId}
+      initialStopped={initialStopped}
+      initialOperationActive={initialOperationActive}
     />
   );
 }
@@ -209,19 +236,26 @@ function ConversationThread({
   initialTrip,
   initialFailure,
   initialFailureContent,
+  initialOperationId,
+  initialStopped,
+  initialOperationActive,
 }: {
   conversationId?: string;
   initialMessages: ThreadMessageLike[];
   initialTrip: Trip | null;
   initialFailure: boolean;
   initialFailureContent: string | null;
+  initialOperationId: string | null;
+  initialStopped: boolean;
+  initialOperationActive: boolean;
 }) {
   const router = useRouter();
+  const routerRef = useRef(router);
   const [parseError, setParseError] = useState<string | null>(null);
   const [failedText, setFailedText] = useState<string | null>(null);
   // 生成任务：创建或重试后置位，驱动状态流订阅（G1/D5）
   const [activeGeneration, setActiveGeneration] = useState<ActiveGeneration | null>(() =>
-    initialTrip?.status === 'PLANNING' && !initialFailure
+    initialTrip?.status === 'PLANNING' && !initialFailure && !initialStopped
       ? { tripId: initialTrip.id, token: 0 }
       : null,
   );
@@ -241,18 +275,19 @@ function ConversationThread({
   // 上一版方案快照（D6）：仅在本会话内触发生成时记录，用于微调回显的高亮比对。
   const [previousDays, setPreviousDays] = useState<Day[] | null>(null);
   const runTokenRef = useRef(0);
-  const currentOperationRef = useRef(initialTrip?.operation_id ?? null);
+  const currentOperationRef = useRef(initialOperationId ?? initialTrip?.operation_id ?? null);
   // 当前会话 id：续聊模式由路由锁定；新建模式在首次提交时创建。
   const conversationIdRef = useRef<string | null>(conversationId ?? null);
   const [resolvedConversationId, setResolvedConversationId] = useState(conversationId ?? null);
   const draftIdRef = useRef<string | null>(null);
   const conversationInitRef = useRef<Promise<string | null> | null>(null);
-  const pendingTurn = useMemo<{
-    current: { conversationId: string; text: string; messageId: string } | null;
-  }>(() => ({ current: null }), []);
+  const pendingTurn = useRef<{ conversationId: string; text: string; messageId: string } | null>(null);
   const mountedRef = useRef(true);
 
-  const flowState = deriveFlowState({
+  const [stopped, setStopped] = useState(initialStopped);
+  const [restoring, setRestoring] = useState(initialOperationActive && !initialTrip);
+  const previousPlanRef = useRef<Trip | null>(null);
+  const flowState = stopped ? (generatedPlan ? 'generated' : 'clarifying') : deriveFlowState({
     hasMessages,
     trip,
     hasFailure,
@@ -324,6 +359,7 @@ function ConversationThread({
   }, [trip]);
 
   const finishFailedGeneration = useCallback(() => {
+    if (conversationIdRef.current) releaseExecution(conversationIdRef.current, currentOperationRef.current);
     setLiveFailure({ id: 'generation-failed', content: '行程生成失败，请重试。' });
     setHasFailure(true);
     setActiveGeneration(null);
@@ -343,6 +379,16 @@ function ConversationThread({
       tripId,
       (event) => {
         if (controller.signal.aborted) return;
+        if (event.operation_state === 'cancel_requested' || event.operation_state === 'cancelled') {
+          controller.abort();
+          setActiveGeneration(null);
+          setStopped(true);
+          setGeneratedPlan(previousPlanRef.current);
+          setHasFailure(false);
+          setLiveFailure(null);
+          setHideHistoricalFailure(true);
+          return;
+        }
         if (event.failed) {
           // 生成失败（含任务被取消/超时）：退出生成态并回查失败消息，
           // 切到 failed 态（而非永远等待 GENERATED）。SSE 仅推状态，
@@ -352,12 +398,14 @@ function ConversationThread({
           return;
         }
         if (event.status !== 'GENERATED') return;
+        if (conversationIdRef.current) releaseExecution(conversationIdRef.current, currentOperationRef.current);
         // 终态：停止订阅并取回方案（SSE 仅推状态，不携带 days）
         controller.abort();
         notifyConversationsChanged();
         api.trips
           .get(tripId)
           .then((nextTrip) => {
+            if (runTokenRef.current !== activeGeneration.token) return;
             setTrip(nextTrip);
             setGeneratedPlan(nextTrip);
             setActiveGeneration(null);
@@ -388,6 +436,7 @@ function ConversationThread({
   }, [activeGeneration, finishFailedGeneration, refreshFailureState]);
 
   const onTurn = useCallback((turn: ConversationTurn) => {
+    setStopped(false);
     setHasMessages(true);
     setParseError(null);
     setStreamDisconnected(false);
@@ -398,6 +447,7 @@ function ConversationThread({
     }
     if (turn.trip?.status === 'PLANNING') {
       currentOperationRef.current = turn.trip.operation_id ?? null;
+      previousPlanRef.current = generatedPlan;
       setPreviousDays(generatedPlan?.days ?? null);
       setGeneratedPlan(null);
       setHasFailure(false);
@@ -422,7 +472,24 @@ function ConversationThread({
   const adapter = useMemo<ChatModelAdapter>(
     () => ({
       async *run(options) {
-        yield* createRequirementAdapter({ onTurn, onError, getConversationId, pendingTurn }).run(options);
+        yield* createRequirementAdapter({ onTurn, onError, getConversationId, pendingTurn,
+        submission: () => {
+          const id = conversationIdRef.current;
+          if (!id) return null;
+          const value = localStorage.getItem(`tripilot:dispatch:${id}`);
+          if (!value) return null;
+          localStorage.removeItem(`tripilot:dispatch:${id}`);
+          return JSON.parse(value) as { operationId: string; epoch: string };
+        },
+        epoch: () => {
+          const id = conversationIdRef.current;
+          return id ? localStorage.getItem(`tripilot:stop-epoch:${id}`) ?? '' : '';
+        },
+        onOperation: (id) => {
+          currentOperationRef.current = id;
+          const conversation = conversationIdRef.current;
+          if (conversation) localStorage.setItem(`tripilot:active-operation:${conversation}`, id);
+        } }).run(options);
       },
     }),
     [onTurn, onError, getConversationId, pendingTurn],
@@ -430,20 +497,33 @@ function ConversationThread({
 
   // 行内重试只提交会话 ID，需求与 Trip 从服务端恢复。
   const retryingRef = useRef(false);
+  const [retrying, setRetrying] = useState(false);
   const retryOperationId = useRef<string | null>(null);
   const retry = useCallback(async () => {
     const id = conversationIdRef.current;
     if (!id || retryingRef.current) return;
     retryingRef.current = true;
+    setRetrying(true);
+    const token = runTokenRef.current;
     try {
       const recovering = retryOperationId.current !== null;
       const operationId = retryOperationId.current ?? crypto.randomUUID();
       retryOperationId.current = operationId;
+      currentOperationRef.current = operationId;
+      localStorage.setItem(`tripilot:active-operation:${id}`, operationId);
       const submit = () => api.conversations.retryGeneration(id, operationId);
       const retried = recovering
         ? await recoverOperation(operationId, submit, api.operations.get, api.trips.get)
         : await submit();
+      if (token !== runTokenRef.current || operationWasStopped(id, operationId)) {
+        if (cancellationPending(id) === operationId) {
+          void cancelOperation(id, operationId).then(() => waitForCancellation(id)).catch(() => {});
+        }
+        retryOperationId.current = null;
+        return;
+      }
       retryOperationId.current = null;
+      setStopped(false);
       currentOperationRef.current = retried.operation_id ?? null;
       setParseError(null);
       setStreamDisconnected(false);
@@ -456,10 +536,15 @@ function ConversationThread({
       runTokenRef.current += 1;
       setActiveGeneration({ tripId: retried.id, token: runTokenRef.current });
     } catch (err) {
-      if (!preserveOperationId(err)) retryOperationId.current = null;
+      if (token !== runTokenRef.current) { retryOperationId.current = null; return; }
+      if (!preserveOperationId(err)) {
+        releaseExecution(id, retryOperationId.current);
+        retryOperationId.current = null;
+      }
       setParseError(accessErrorMessage(err));
     } finally {
       retryingRef.current = false;
+      setRetrying(false);
     }
   }, []);
 
@@ -469,6 +554,92 @@ function ConversationThread({
   );
 
   const runtime = useLocalRuntime(adapter, { initialMessages });
+
+  useEffect(() => {
+    if (!restoring || !initialOperationId || !resolvedConversationId) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      try {
+        const operation = await api.operations.get(initialOperationId);
+        if (disposed || operationWasStopped(resolvedConversationId, initialOperationId)) return;
+        if (['cancel_requested', 'cancelled'].includes(operation.state)) {
+          setStopped(true);
+          setRestoring(false);
+          return;
+        }
+        if (operation.state === 'succeeded' || operation.trip_id) {
+          const detail = await api.conversations.get(resolvedConversationId);
+          const restoredTrip = detail.trip_id ? await api.trips.get(detail.trip_id) : null;
+          if (disposed || operationWasStopped(resolvedConversationId, initialOperationId)) return;
+          runtime.thread.reset(toThreadMessages(detail.messages));
+          setTrip(restoredTrip);
+          if (restoredTrip?.status === 'GENERATED') setGeneratedPlan(restoredTrip);
+          if (restoredTrip?.status === 'PLANNING') setActiveGeneration({ tripId: restoredTrip.id, token: runTokenRef.current });
+          setRestoring(false);
+          return;
+        }
+        if (operationFailed(operation)) { setRestoring(false); return; }
+      } catch { /* Read-only recovery never resubmits an old turn. */ }
+      if (!disposed) timer = setTimeout(() => void refresh(), 1000);
+    };
+    void refresh();
+    return () => { disposed = true; clearTimeout(timer); };
+  }, [restoring, initialOperationId, resolvedConversationId, runtime]);
+
+  const stop = useCallback(() => {
+    const id = conversationIdRef.current;
+    if (id) localStorage.setItem(`tripilot:stop-epoch:${id}`, crypto.randomUUID());
+    const operationId = (id ? localStorage.getItem(`tripilot:active-operation:${id}`) : null) ?? currentOperationRef.current;
+    runTokenRef.current += 1;
+    setStopped(true);
+    setRestoring(false);
+    setRetrying(false);
+    setGeneratedPlan(previousPlanRef.current ?? generatedPlan);
+    runtime.thread.cancelRun();
+    pendingTurn.current = null;
+    setActiveGeneration(null);
+    setGenerationProgress(null);
+    setStreamDisconnected(false);
+    setParseError(null);
+    setFailedText(null);
+    setHasFailure(false);
+    setLiveFailure(null);
+    setHideHistoricalFailure(true);
+    if (!conversationId && id) routerRef.current.replace(`/conversations/${id}`);
+    if (id && operationId) {
+      const token = runTokenRef.current;
+      void cancelOperation(id, operationId).then(() => waitForCancellation(id)).then(async (terminated) => {
+        if (!terminated || !trip?.id || token !== runTokenRef.current) return;
+        const restored = await api.trips.get(trip.id);
+        if (token !== runTokenRef.current || !mountedRef.current) return;
+        if (restored.status === 'GENERATED') {
+          setTrip(restored);
+          setGeneratedPlan(restored);
+        }
+      }).catch(() => {});
+    }
+  }, [runtime, pendingTurn, generatedPlan, trip, conversationId]);
+
+  useEffect(() => {
+    const id = resolvedConversationId;
+    if (!id) return;
+    const receive = (event: StorageEvent) => {
+      if (event.key !== `tripilot:cancel:${id}` || !event.newValue) return;
+      if (currentOperationRef.current && event.newValue !== currentOperationRef.current) return;
+      runTokenRef.current += 1;
+      runtime.thread.cancelRun();
+      setStopped(true);
+      setActiveGeneration(null);
+      setStreamDisconnected(false);
+      setParseError(null);
+      setHasFailure(false);
+      setLiveFailure(null);
+      setHideHistoricalFailure(true);
+    };
+    window.addEventListener('storage', receive);
+    return () => window.removeEventListener('storage', receive);
+  }, [resolvedConversationId, runtime]);
 
   const title = deriveConversationTitle(trip, firstUserMessageText(initialMessages));
   const dayCount = generatedPlan ? tripDayCount(generatedPlan) : 0;
@@ -508,9 +679,10 @@ function ConversationThread({
     Welcome: ConversationWelcome,
     AssistantMessage: AssistantMessageComponent,
     composerPlaceholder: COMPOSER_PLACEHOLDER[flowState],
-    composerDisabled: flowState === 'generating',
+    composer: <PlanningComposer runtime={runtime.thread} conversationId={resolvedConversationId}
+      busy={activeGeneration !== null || restoring || retrying} placeholder={COMPOSER_PLACEHOLDER[flowState]} onStop={stop} />,
     afterMessages: planSection ?? failureSection,
-  }), [AssistantMessageComponent, flowState, planSection, failureSection]);
+  }), [AssistantMessageComponent, flowState, planSection, failureSection, runtime, resolvedConversationId, activeGeneration, restoring, retrying, stop]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>

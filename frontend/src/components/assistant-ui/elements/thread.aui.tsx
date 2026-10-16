@@ -77,6 +77,7 @@ export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
  */
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
+  composer?: ReactNode | undefined;
   Welcome?: ComponentType | undefined;
   // local（conversation-flow-ui）：内联方案插槽——渲染在 Viewport 滚动容器内、
   // 消息组之后，与消息同一滚动流。放在 Viewport 外会被定高 flex 挤压消息视口。
@@ -280,6 +281,12 @@ const ThreadSuggestionItem: FC = () => {
 };
 
 const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
+  const customComposer = useContext(ThreadComponentsContext).composer;
+  if (customComposer) return customComposer;
+  return <DefaultComposer autoFocus={autoFocus} />;
+};
+
+const DefaultComposer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
   // local（conversation-flow-ui）：三态输入区，默认沿用库内文案与可用态。
   const {
     composerPlaceholder = '描述你的旅行需求，例如：下周末带娃去上海玩两天',

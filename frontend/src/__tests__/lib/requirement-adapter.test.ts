@@ -4,7 +4,7 @@ import { createRequirementAdapter, getMissingTokens } from '@/lib/assistant/requ
 import { ApiError } from '@/types';
 import type { ConversationTurn, ParsedRequirement } from '@/types';
 
-vi.mock('@/lib/api', () => ({ api: { conversations: { turn: vi.fn() }, operations: { get: vi.fn() } } }));
+vi.mock('@/lib/api', () => ({ api: { conversations: { turn: vi.fn() }, operations: { get: vi.fn(), cancel: vi.fn() } } }));
 
 const parsed: ParsedRequirement = {
   destination: { city: '东京', country: '日本' },
@@ -35,7 +35,59 @@ async function run(text: string, id: string | null = 'conversation-1') {
 describe('conversation-aware requirement adapter', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
     vi.mocked(api.operations.get).mockRejectedValue(new ApiError('missing', 404, 'not_found'));
+  });
+
+  it('does not admit a dequeued message after a stop epoch changed', async () => {
+    let resolveConversation!: (id: string) => void;
+    let epoch = 'before-stop';
+    localStorage.setItem('tripilot:active-operation:conversation-1', 'queued-id');
+    localStorage.setItem('tripilot:cancel:conversation-1', 'queued-id');
+    const adapter = createRequirementAdapter({
+      getConversationId: () => new Promise((resolve) => { resolveConversation = resolve; }),
+      submission: () => ({ operationId: 'queued-id', epoch: 'before-stop' }),
+      epoch: () => epoch,
+      onTurn: vi.fn(), onError: vi.fn(),
+    });
+    const result = (adapter.run({ messages: [] } as never) as AsyncGenerator).next();
+    epoch = 'after-stop';
+    resolveConversation('conversation-1');
+    await expect(result).resolves.toEqual({ done: true, value: undefined });
+    expect(api.conversations.turn).not.toHaveBeenCalled();
+    expect(localStorage.getItem('tripilot:active-operation:conversation-1')).toBeNull();
+    expect(localStorage.getItem('tripilot:cancel:conversation-1')).toBeNull();
+  });
+
+  it('does not release a newer tab operation when an old response arrives', async () => {
+    vi.mocked(api.conversations.turn).mockImplementation(async () => {
+      localStorage.setItem('tripilot:active-operation:conversation-1', 'newer-operation');
+      return turn;
+    });
+    await run('东京');
+    expect(localStorage.getItem('tripilot:active-operation:conversation-1')).toBe('newer-operation');
+    localStorage.clear();
+  });
+
+  it('silently ends the UI and suppresses a late response without cancelling on page detach', async () => {
+    let complete!: (value: ConversationTurn) => void;
+    vi.mocked(api.conversations.turn).mockImplementation(() => new Promise((resolve) => { complete = resolve; }));
+    vi.mocked(api.operations.cancel).mockResolvedValue({ operation_id: 'op', state: 'cancelled' });
+    const controller = new AbortController();
+    const handlers = { getConversationId: () => 'conversation-1', onTurn: vi.fn(), onError: vi.fn() };
+    const stream = createRequirementAdapter(handlers).run({
+      messages: [{ role: 'user', content: [{ type: 'text', text: '东京' }] }],
+      abortSignal: controller.signal,
+    } as never) as AsyncGenerator;
+    const result = stream.next();
+    await vi.waitFor(() => expect(api.conversations.turn).toHaveBeenCalledOnce());
+    controller.abort();
+    await expect(result).resolves.toEqual({ value: undefined, done: true });
+    complete(turn);
+    await Promise.resolve();
+    expect(handlers.onTurn).not.toHaveBeenCalled();
+    expect(handlers.onError).not.toHaveBeenCalled();
+    expect(api.operations.cancel).not.toHaveBeenCalled();
   });
 
   it('sends only conversation ID, stable turn ID, and latest text; never sends history', async () => {

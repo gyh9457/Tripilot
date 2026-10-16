@@ -10,7 +10,7 @@ export function preserveOperationId(error: unknown): boolean {
   if (['operation_in_progress', 'generation_in_progress', 'admission_unavailable'].includes(error.code)) return true;
   if (['queue_unavailable', 'model_unavailable', 'model_quota_unavailable', 'rate_limit_unavailable',
     'external_capacity_unavailable', 'planning_failed', 'operation_timeout',
-    'operation_failed', 'operation_timed_out', 'operation_interrupted'].includes(error.code)) return false;
+    'operation_failed', 'operation_timed_out', 'operation_interrupted', 'operation_cancelled'].includes(error.code)) return false;
   return error.status >= 500;
 }
 
@@ -28,7 +28,7 @@ export async function recoverOperation<T>(
     if (error instanceof ApiError && error.status === 404) return submit();
     throw new ApiError('暂时无法确认原操作结果', 503, 'admission_unavailable', undefined, undefined, operationId);
   }
-  if (operationFailed(operation)) {
+  if (operationFailed(operation) || ['cancel_requested', 'cancelled'].includes(operation.state)) {
     throw new ApiError('原操作已结束', 409, `operation_${operation.state}`, undefined, undefined, operationId, operation.run_id ?? undefined);
   }
   if (recoverTrip && operation.trip_id) return recoverTrip(operation.trip_id);

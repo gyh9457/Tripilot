@@ -31,6 +31,7 @@ const mockApi = vi.hoisted(() => ({
   getTrip: vi.fn(),
   streamTripStatus: vi.fn(),
   getOperation: vi.fn(),
+  cancelOperation: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -48,7 +49,7 @@ vi.mock('next/link', () => ({
 
 vi.mock('@/lib/api', () => ({
   api: {
-    operations: { get: mockApi.getOperation },
+    operations: { get: mockApi.getOperation, cancel: mockApi.cancelOperation },
     trips: {
       parse: mockApi.parse,
       create: mockApi.createTrip,
@@ -138,6 +139,43 @@ describe('ConversationInput', () => {
     }));
     mockApi.streamTripStatus.mockResolvedValue(undefined);
     sessionStorage.clear();
+    localStorage.clear();
+    mockApi.cancelOperation.mockReset();
+    mockApi.cancelOperation.mockResolvedValue({ operation_id: 'op', state: 'cancelled' });
+  });
+
+  it('stops parsing and queued messages without replacing the draft or showing a notice', async () => {
+    let resolveTurn!: (value: unknown) => void;
+    mockApi.turn.mockReturnValue(new Promise((resolve) => { resolveTurn = resolve; }));
+    const user = userEvent.setup();
+    render(<ConversationInput />);
+    await submit('第一条');
+    await waitFor(() => expect(mockApi.turn).toHaveBeenCalledOnce());
+    const input = screen.getByLabelText('Message input');
+    await user.type(input, '第二条');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+    await screen.findByLabelText('待发送消息');
+    await user.type(input, '未发草稿');
+    await user.click(screen.getByRole('button', { name: 'Stop generating' }));
+    expect(screen.getByLabelText('保留的消息')).toHaveValue('第二条');
+    expect(input).toHaveValue('未发草稿');
+    expect(screen.queryByLabelText('待发送消息')).not.toBeInTheDocument();
+    expect(mockApi.cancelOperation).toHaveBeenCalledWith(mockApi.turn.mock.calls[0][1]);
+    resolveTurn({ parsed: complete, assistant_message: { content: '迟到回复' }, trip: null });
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByText('迟到回复')).not.toBeInTheDocument();
+    expect(mockApi.turn).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/正在停止|已停止|无法确认|停止失败/)).not.toBeInTheDocument();
+  });
+
+  it('does not cancel the backend when leaving the conversation', async () => {
+    mockApi.turn.mockReturnValue(new Promise(() => {}));
+    const view = render(<ConversationInput />);
+    await submit('去东京');
+    await waitFor(() => expect(mockApi.turn).toHaveBeenCalledOnce());
+    view.unmount();
+    await act(async () => { await Promise.resolve(); });
+    expect(mockApi.cancelOperation).not.toHaveBeenCalled();
   });
 
   it('renders an unsaved draft without creating a conversation', async () => {

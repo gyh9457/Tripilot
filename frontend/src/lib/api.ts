@@ -42,6 +42,9 @@ export function invalidateAuthSession(): void {
   if (invalidated) return;
   beginAuthSession();
   invalidated = true;
+  if (typeof localStorage !== 'undefined') {
+    Object.keys(localStorage).filter((key) => key.startsWith('tripilot:')).forEach((key) => localStorage.removeItem(key));
+  }
   for (const listener of authListeners) listener();
 }
 
@@ -119,6 +122,7 @@ export interface TripStatusEvent {
   status: TripStatus;
   /** 生成失败（含任务被取消/超时）：前端据此切到 failed 态，而非永远等待 GENERATED。 */
   failed?: boolean;
+  operation_state?: import('@/types').OperationState;
   // generation-hardening D4：行程创建时间，前端据其算「已等待 Xs」（与 trip.created_at 同源）。
   created_at?: string | null;
 }
@@ -197,7 +201,7 @@ export function streamTripStatus(
         if (event.trip_id !== id || !['PLANNING', 'GENERATED'].includes(event.status)) return;
         resumeConnection();
         onEvent(event);
-        if (event.failed || event.status === 'GENERATED') finish(true);
+        if (event.failed || event.status === 'GENERATED' || ['cancel_requested', 'cancelled'].includes(event.operation_state ?? '')) finish(true);
       } catch {
         // 忽略格式异常的帧，不中断整条流
       }
@@ -231,7 +235,10 @@ export function streamTripStatus(
         if (trip.operation_id) {
           const operation = await api.operations.get(trip.operation_id, probeController.signal);
           if (settled) return;
-          if (operationFailed(operation)) {
+          if (['cancel_requested', 'cancelled'].includes(operation.state)) {
+            onEvent({ trip_id: id, status: trip.status, operation_state: operation.state });
+            finish(true);
+          } else if (operationFailed(operation)) {
             onEvent({ trip_id: id, status: 'PLANNING', failed: true });
             finish(true);
           }
@@ -266,7 +273,10 @@ export interface ModelUsage {
 }
 
 export const api = {
-  operations: { get: (id: string, signal?: AbortSignal) => request<OperationStatus>(`/operations/${id}`, { signal }) },
+  operations: {
+    get: (id: string, signal?: AbortSignal) => request<OperationStatus>(`/operations/${id}`, { signal }),
+    cancel: (id: string) => request<OperationStatus>(`/operations/${id}/cancel`, { method: 'POST' }),
+  },
   usage: { me: () => request<ModelUsage>('/usage/me') },
   auth: {
     register: (data: { email: string; password: string; display_name?: string }) =>
@@ -320,10 +330,11 @@ export const api = {
     delete: (id: string) => request<void>(`/trips/${id}`, { method: 'DELETE' }),
   },
   conversations: {
-    turn: (id: string, messageId: string, text: string) =>
+    turn: (id: string, messageId: string, text: string, signal?: AbortSignal) =>
       request<ConversationTurn>(`/conversations/${id}/turns`, {
         method: 'POST',
         body: JSON.stringify({ message_id: messageId, text }),
+        signal,
       }),
     retryGeneration: (id: string, operationId: string) =>
       submitOperation(operationId, () => request<Trip>(`/conversations/${id}/generation/retry`, {
