@@ -1,3 +1,4 @@
+import { parseActivity, type PlanningActivity, type PlanningRunsPage, type PlanningActivitiesPage } from '@/lib/planning-activity';
 // frontend/src/lib/api.ts
 import {
   ApiError,
@@ -150,6 +151,7 @@ export function streamTripStatus(
   onEvent: (event: TripStatusEvent) => void,
   signal?: AbortSignal,
   onProgress?: (event: TripProgressEvent) => void,
+  activity?: { onActivity: (event: PlanningActivity) => void; onOpen?: () => void },
 ): Promise<void> {
   if (invalidated) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
@@ -191,7 +193,16 @@ export function streamTripStatus(
       reconnectTimer = undefined;
       lastFrameAt = Date.now();
     };
-    es.addEventListener('open', resumeConnection);
+    es.addEventListener('open', () => { resumeConnection(); if (!settled) activity?.onOpen?.(); });
+    es.addEventListener('activity', (e) => {
+      if (settled) return;
+      try {
+        const event = parseActivity(JSON.parse((e as MessageEvent).data));
+        if (!event || event.trip_id !== id) return;
+        resumeConnection();
+        activity?.onActivity(event);
+      } catch { /* Ignore invalid activity frames independently of status. */ }
+    });
 
     es.addEventListener('status', (e) => {
       if (settled) return;
@@ -303,6 +314,8 @@ export const api = {
       }),
   },
   trips: {
+    activities: (id: string, runId: string, afterSeq = 0, signal?: AbortSignal) =>
+      request<PlanningActivitiesPage>(`/trips/${id}/runs/${runId}/activities?after_seq=${afterSeq}&limit=100`, { signal }),
     get: (id: string, signal?: AbortSignal) => request<Trip>(`/trips/${id}`, { signal }),
     create: (data: CreateTripRequest, operationId: string) => {
       // conversation-native-ui D3：缺失 conversation_id 时发出前拦截，不调后端（避免 400）。
@@ -330,6 +343,8 @@ export const api = {
     delete: (id: string) => request<void>(`/trips/${id}`, { method: 'DELETE' }),
   },
   conversations: {
+    planningRuns: (id: string, before?: string, signal?: AbortSignal) =>
+      request<PlanningRunsPage>(`/conversations/${id}/planning-runs?limit=20${before ? `&before=${encodeURIComponent(before)}` : ''}`, { signal }),
     turn: (id: string, messageId: string, text: string, signal?: AbortSignal) =>
       request<ConversationTurn>(`/conversations/${id}/turns`, {
         method: 'POST',

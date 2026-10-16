@@ -16,7 +16,9 @@ import {
 import { Thread } from '@/components/assistant-ui/elements/thread.aui';
 import { ConversationDetail } from '@/components/conversations/conversation-detail';
 import { ConversationHeader } from '@/components/trips/conversation-header';
-import { GenerationProgressCard } from '@/components/trips/generation-progress-card';
+import { PlanningActivityBlock } from '@/components/trips/planning-activity-block';
+import { usePlanningActivities } from '@/hooks/use-planning-activities';
+import type { PlanningRun } from '@/lib/planning-activity';
 import { GenerationFailureBubble } from '@/components/trips/generation-failure-bubble';
 import { PlanDaySection } from '@/components/trips/plan-day-section';
 import { FailureAwareAssistantMessage } from '@/components/trips/failure-aware-assistant-message';
@@ -287,6 +289,8 @@ function ConversationThread({
   const [stopped, setStopped] = useState(initialStopped);
   const [restoring, setRestoring] = useState(initialOperationActive && !initialTrip);
   const previousPlanRef = useRef<Trip | null>(null);
+  const activity = usePlanningActivities(resolvedConversationId, trip?.operation_id ?? initialOperationId, activeGeneration !== null);
+  const { onActivity, onOpen: onActivityOpen, refresh: refreshActivities, freeze: freezeActivities } = activity;
   const flowState = stopped ? (generatedPlan ? 'generated' : 'clarifying') : deriveFlowState({
     hasMessages,
     trip,
@@ -380,6 +384,7 @@ function ConversationThread({
       (event) => {
         if (controller.signal.aborted) return;
         if (event.operation_state === 'cancel_requested' || event.operation_state === 'cancelled') {
+          freezeActivities(currentOperationRef.current);
           controller.abort();
           setActiveGeneration(null);
           setStopped(true);
@@ -389,6 +394,7 @@ function ConversationThread({
           setHideHistoricalFailure(true);
           return;
         }
+        if (event.failed || event.status === 'GENERATED') void refreshActivities();
         if (event.failed) {
           // 生成失败（含任务被取消/超时）：退出生成态并回查失败消息，
           // 切到 failed 态（而非永远等待 GENERATED）。SSE 仅推状态，
@@ -424,6 +430,7 @@ function ConversationThread({
           finishFailedGeneration();
         }
       },
+      { onActivity, onOpen: onActivityOpen },
     ).catch(() => {
       if (controller.signal.aborted) return;
       setStreamDisconnected(true);
@@ -433,7 +440,7 @@ function ConversationThread({
     return () => {
       controller.abort();
     };
-  }, [activeGeneration, finishFailedGeneration, refreshFailureState]);
+  }, [activeGeneration, finishFailedGeneration, refreshFailureState, onActivity, onActivityOpen, refreshActivities, freezeActivities]);
 
   const onTurn = useCallback((turn: ConversationTurn) => {
     setStopped(false);
@@ -591,6 +598,7 @@ function ConversationThread({
     const id = conversationIdRef.current;
     if (id) localStorage.setItem(`tripilot:stop-epoch:${id}`, crypto.randomUUID());
     const operationId = (id ? localStorage.getItem(`tripilot:active-operation:${id}`) : null) ?? currentOperationRef.current;
+    freezeActivities(operationId);
     runTokenRef.current += 1;
     setStopped(true);
     setRestoring(false);
@@ -619,7 +627,7 @@ function ConversationThread({
         }
       }).catch(() => {});
     }
-  }, [runtime, pendingTurn, generatedPlan, trip, conversationId]);
+  }, [runtime, pendingTurn, generatedPlan, trip, conversationId, freezeActivities]);
 
   useEffect(() => {
     const id = resolvedConversationId;
@@ -675,6 +683,25 @@ function ConversationThread({
       <GenerationFailureBubble message={liveFailure} onRetry={retry} />
     </div>
   ) : null;
+  const processRuns = [...activity.runs];
+  if (flowState === 'generating' && trip && !processRuns.some(run => run.operation_id === trip.operation_id && Boolean(trip.operation_id))) {
+    processRuns.push({
+      conversation_id: resolvedConversationId ?? '', trip_id: trip.id,
+      operation_id: trip.operation_id ?? '', run_id: trip.run_id ?? generationProgress?.run_id ?? 'pending',
+      trigger_message_id: runtime.thread.getState().messages.findLast(message => message.role === 'user')?.id ?? null,
+      created_at: trip.created_at ?? '', started_at: null, finished_at: null,
+      state: 'running', history_availability: 'available',
+    } as PlanningRun);
+  }
+  const planningActivities = processRuns.map(run => ({ run, content: <PlanningActivityBlock key={run.run_id}
+    run={run} entries={activity.entries[run.run_id] ?? []}
+    stopped={['cancel_requested', 'cancelled'].includes(run.state) || Boolean(resolvedConversationId && operationWasStopped(resolvedConversationId, run.operation_id)) || (stopped && run.operation_id === (trip?.operation_id ?? ''))}
+    error={activity.errors[run.run_id]} onExpand={() => { void activity.backfill(run.run_id); }}
+    progress={run.trip_id === activeGeneration?.tripId && run.operation_id === (trip?.operation_id ?? '') ? generationProgress : null} /> }));
+  const beforeMessages = useMemo(() => <>
+    {activity.nextCursor && <button type="button" onClick={activity.loadMore} disabled={activity.loadingMore} className="mb-4 text-sm text-primary underline">查看更早的规划过程</button>}
+    {activity.listError && <button type="button" onClick={() => { void activity.refresh(); }} className="mb-4 text-sm text-muted-foreground underline">过程暂时无法读取，重新读取过程</button>}
+  </>, [activity]);
   const threadComponents = useMemo(() => ({
     Welcome: ConversationWelcome,
     AssistantMessage: AssistantMessageComponent,
@@ -682,7 +709,9 @@ function ConversationThread({
     composer: <PlanningComposer runtime={runtime.thread} conversationId={resolvedConversationId}
       busy={activeGeneration !== null || restoring || retrying} placeholder={COMPOSER_PLACEHOLDER[flowState]} onStop={stop} />,
     afterMessages: planSection ?? failureSection,
-  }), [AssistantMessageComponent, flowState, planSection, failureSection, runtime, resolvedConversationId, activeGeneration, restoring, retrying, stop]);
+    planningActivities,
+    beforeMessages,
+  }), [AssistantMessageComponent, flowState, planSection, failureSection, runtime, resolvedConversationId, activeGeneration, restoring, retrying, stop, planningActivities, beforeMessages]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -740,17 +769,7 @@ function ConversationThread({
           </div>
         )}
 
-        {/* 生成进度（页 4）：内容高度有限，留在滚动容器外不影响消息视口 */}
-        {flowState === 'generating' && (
-          <div className="mx-auto w-full max-w-2xl pb-6">
-            <GenerationProgressCard
-              destination={trip?.destination?.city}
-              dayCount={trip ? tripDayCount(trip) : undefined}
-              createdAt={trip?.created_at}
-              progress={generationProgress?.trip_id === activeGeneration?.tripId ? generationProgress : null}
-            />
-          </div>
-        )}
+
       </div>
     </AssistantRuntimeProvider>
   );

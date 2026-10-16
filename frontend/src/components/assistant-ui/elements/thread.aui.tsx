@@ -26,6 +26,7 @@ import { TooltipIconButton } from '@/components/assistant-ui/elements/tooltip-ic
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { activityAnchor, type PlanningRun } from '@/lib/planning-activity';
 import {
   ActionBarMorePrimitive,
   ActionBarPrimitive,
@@ -82,6 +83,8 @@ export type ThreadComponents = {
   // local（conversation-flow-ui）：内联方案插槽——渲染在 Viewport 滚动容器内、
   // 消息组之后，与消息同一滚动流。放在 Viewport 外会被定高 flex 挤压消息视口。
   afterMessages?: ReactNode | undefined;
+  beforeMessages?: ReactNode | undefined;
+  planningActivities?: { run: PlanningRun; content: ReactNode }[] | undefined;
   // local（conversation-flow-ui）：输入区三态——占位文案与生成中禁用。
   // 不传时沿用库默认行为，避免影响其他使用方。
   composerPlaceholder?: string | undefined;
@@ -144,7 +147,8 @@ export const Thread: FC<ThreadProps> = ({ components = EMPTY_COMPONENTS, autoFoc
 };
 
 const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({ isEmpty, autoFocus }) => {
-  const { Welcome = ThreadWelcome, afterMessages } = useContext(ThreadComponentsContext);
+  const { Welcome = ThreadWelcome, afterMessages, beforeMessages, planningActivities } = useContext(ThreadComponentsContext);
+  const messages = useAuiState((s) => s.thread.messages);
 
   return (
     <ThreadPrimitive.Root
@@ -188,6 +192,8 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({ isEmpty, aut
             <ThreadHistorySkeleton />
           </AuiIf>
 
+          {beforeMessages}
+          {planningActivities?.filter(item => activityAnchor(item.run, messages) === null).map(item => <div key={item.run.run_id}>{item.content}</div>)}
           <div data-slot="aui_message-group" className="mb-14 flex flex-col gap-y-6 empty:hidden">
             <ThreadPrimitive.Messages>{() => <ThreadMessage />}</ThreadPrimitive.Messages>
           </div>
@@ -217,14 +223,16 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({ isEmpty, aut
 };
 
 const ThreadMessage: FC = () => {
-  const { AssistantMessage: AssistantMessageComponent = AssistantMessage } =
+  const { AssistantMessage: AssistantMessageComponent = AssistantMessage, planningActivities } =
     useContext(ThreadComponentsContext);
   const role = useAuiState((s) => s.message.role);
+  const id = useAuiState((s) => s.message.id);
+  const messages = useAuiState((s) => s.thread.messages);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
-
-  if (isEditing) return <EditComposer />;
-  if (role === 'user') return <UserMessage />;
-  return <AssistantMessageComponent />;
+  return <>
+    {isEditing ? <EditComposer /> : role === 'user' ? <UserMessage /> : <AssistantMessageComponent />}
+    {planningActivities?.filter(item => activityAnchor(item.run, messages) === id).map(item => <div key={item.run.run_id}>{item.content}</div>)}
+  </>;
 };
 
 const ThreadScrollToBottom: FC = () => {
