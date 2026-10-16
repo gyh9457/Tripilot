@@ -99,6 +99,25 @@ describe('streamTripStatus', () => {
     expect(stages).toEqual(['validating']);
   });
 
+  it('validates named activity frames and reports opens without changing progress callbacks', async () => {
+    const onActivity = vi.fn();
+    const onOpen = vi.fn();
+    const controller = new AbortController();
+    const p = streamTripStatus('1', () => {}, controller.signal, undefined, { onActivity, onOpen });
+    const es = MockEventSource.instances[0];
+    const event = { conversation_id: 'c', trip_id: '1', operation_id: 'o', run_id: 'r', activity_id: 'a', seq: 1, kind: 'tool', code: 'place_search', state: 'running', occurred_at: '2026-10-16T00:00:00Z' };
+    es.emit('open', '');
+    es.emit('activity', JSON.stringify(event));
+    es.emit('activity', JSON.stringify({ ...event, code: 'unknown' }));
+    es.emit('activity', JSON.stringify({ ...event, trip_id: 'other' }));
+    expect(onActivity).toHaveBeenCalledExactlyOnceWith(event);
+    expect(onOpen).toHaveBeenCalledOnce();
+    controller.abort();
+    await p;
+    es.emit('activity', JSON.stringify(event));
+    expect(onActivity).toHaveBeenCalledOnce();
+  });
+
   it('rejects with ApiError and closes stream on fatal error (4xx)', async () => {
     const fetchMock = stubFetch(404, { message: 'not found', error: 'not_found' });
 

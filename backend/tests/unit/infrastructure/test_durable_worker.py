@@ -17,6 +17,10 @@ async def test_worker_does_not_record_success_when_fenced_commit_is_rejected(mon
     run = uuid4()
     op = PlanningOperation(uuid4(), "running", trip.id, run, deadline=datetime.now() + timedelta(seconds=300))
     operations = AsyncMock()
+    operations.cancellation_requested.return_value = False
+    from src.infrastructure.persistence.planning_activity import SQLPlanningActivity
+    monkeypatch.setattr(SQLPlanningActivity, 'append', AsyncMock())
+    monkeypatch.setattr(SQLPlanningActivity, 'complete', AsyncMock())
     operations.claim_run.return_value = "claimed"
     operations.run_operation.return_value = op
     operations.finish_run.return_value = False
@@ -48,3 +52,37 @@ async def test_untracked_legacy_job_never_starts_external_work(monkeypatch):
     await tasks.generate_itinerary({}, str(uuid4()), str(uuid4()))
     completed.assert_not_awaited()
     executed.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_slow_activity_cleanup_does_not_consume_business_terminal_budget(monkeypatch):
+    import asyncio
+    from src.infrastructure.jobs import tasks
+    from src.infrastructure.persistence import planning_operations, planning_reads, planning_activity
+    from src.application.planning_activity import ActivityRecorder
+    from src.infrastructure.config import settings
+    trip = Trip(uuid4(), Destination('Tokyo','Japan'), DateRange(date(2026,10,1),date(2026,10,2)),conversation_id=uuid4())
+    run=uuid4()
+    op=PlanningOperation(uuid4(),'succeeded',trip.id,run,deadline=datetime.now()+timedelta(seconds=300))
+    operations=AsyncMock()
+    operations.claim_run.return_value='claimed'
+    operations.cancellation_requested.return_value=False
+    operations.run_operation.return_value=op
+    operations.finish_run.return_value=True
+    monkeypatch.setattr(planning_operations,'get_planning_operations',lambda:operations)
+    monkeypatch.setattr(planning_reads.SQLPlanningReads,'trip',AsyncMock(return_value=trip))
+    monkeypatch.setattr(planning_activity.SQLPlanningActivity,'append',AsyncMock())
+    monkeypatch.setattr(planning_activity.SQLPlanningActivity,'complete',AsyncMock())
+    original=ActivityRecorder.phase
+    async def slow_phase(self,code):
+        if code=='saving':
+            await asyncio.sleep(1.05)
+        await original(self,code)
+    monkeypatch.setattr(ActivityRecorder,'phase',slow_phase)
+    monkeypatch.setattr(settings,'database_pool_timeout_seconds',.01)
+    planner=AsyncMock();planner.generate.return_value=trip
+    monkeypatch.setattr(tasks,'LiteLLMItineraryPlanner',lambda:planner)
+    monkeypatch.setattr(tasks,'RedisGenerationProgress',lambda:AsyncMock())
+    monkeypatch.setattr(tasks,'RedisStatusPublisher',lambda:AsyncMock())
+    await tasks._durable_generate({},trip.id,trip.user_id,None,run)
+    assert operations.finish_run.await_count==1

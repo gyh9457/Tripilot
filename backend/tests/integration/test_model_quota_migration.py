@@ -6,6 +6,8 @@ from uuid import uuid4
 
 import asyncpg
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy.engine import make_url
 
 
@@ -53,7 +55,28 @@ async def test_quota_upgrade_empty_and_legacy(legacy):
         )
         try:
             assert await current.fetchval('SELECT count(*) FROM model_daily_quotas') == 0
-            assert await current.fetchval('SELECT version_num FROM alembic_version') == 'b1c2d3e4f5a6'
+            expected_heads = set(ScriptDirectory.from_config(Config('alembic.ini')).get_heads())
+            applied_heads = {row['version_num'] for row in await current.fetch(
+                'SELECT version_num FROM alembic_version'
+            )}
+            assert applied_heads == expected_heads
+            activity_columns = await current.fetch(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema='public' AND table_name='planning_runs' "
+                "AND column_name IN ('activity_version', 'activity_history_state', "
+                "'activity_seq', 'activity_complete')"
+            )
+            assert {row['column_name'] for row in activity_columns} == {
+                'activity_version', 'activity_history_state', 'activity_seq', 'activity_complete',
+            }
+            assert await current.fetchval('SELECT count(*) FROM planning_activity_events') == 0
+            event_columns = await current.fetch(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema='public' AND table_name='planning_activity_events'"
+            )
+            assert {row['column_name'] for row in event_columns} == {
+                'run_id', 'seq', 'activity_id', 'state', 'payload',
+            }
             cancellation_columns = await current.fetch(
                 "SELECT column_name FROM information_schema.columns "
                 "WHERE table_schema='public' AND table_name='planning_operations' "

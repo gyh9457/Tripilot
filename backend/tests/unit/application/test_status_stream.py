@@ -216,3 +216,24 @@ async def test_status_stream_uses_database_run_when_redis_snapshot_is_old():
     assert 'event: status' in result
     assert '"status": "GENERATED"' in result
     await stream.aclose()
+
+
+async def test_activity_stream_preserves_independent_out_of_order_seq_and_isolates_run():
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    trip_id,run_id=uuid4(),uuid7()
+    progress=RedisGenerationProgress(redis)
+    await progress.claim_run(trip_id,run_id)
+    stream=_status_stream(trip_id,uuid4(),cast('TripUseCases',StubTrips(TripStatus.PLANNING)),redis)
+    await anext(stream)
+    from datetime import UTC,datetime
+    from src.domain.value_objects.planning_activity import PlanningActivityEvent
+    def event(run,seq):
+        return PlanningActivityEvent(uuid4(),trip_id,uuid4(),run,uuid4(),seq,'tool','place_search','running',datetime.now(UTC).isoformat()).to_dict()
+    await redis.publish(f'trip:{trip_id}:activity',json.dumps(event(uuid7(),99)))
+    await redis.publish(f'trip:{trip_id}:activity',json.dumps(event(run_id,4)))
+    # Final status bounds a missing-feature failure instead of hanging on an
+    # unsubscribed channel.
+    await redis.publish(f'trip:{trip_id}:status',json.dumps({'trip_id':str(trip_id),'status':'GENERATED','run_id':str(run_id)}))
+    message=await anext(stream)
+    assert 'event: activity' in message and '"seq": 4' in message
+    await stream.aclose()

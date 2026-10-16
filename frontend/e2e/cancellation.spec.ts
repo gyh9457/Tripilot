@@ -97,7 +97,7 @@ test('后台生成停止不追加提示，清理完成后可以续聊', async ({
     expect((await turn).ok()).toBe(true);
   }
   await waitCall(request, 'llm.generation_tools');
-  await expect(page.getByTestId('generation-progress-card')).toBeVisible();
+  await expect(page.getByTestId('planning-activity-block')).toBeVisible();
   await stop(page).click();
   await assertSilent(page);
   const next = page.waitForResponse(r => r.url().endsWith('/turns') && r.request().method() === 'POST');

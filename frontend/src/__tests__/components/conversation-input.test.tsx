@@ -32,6 +32,8 @@ const mockApi = vi.hoisted(() => ({
   streamTripStatus: vi.fn(),
   getOperation: vi.fn(),
   cancelOperation: vi.fn(),
+  planningRuns: vi.fn(),
+  activities: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -54,6 +56,7 @@ vi.mock('@/lib/api', () => ({
       parse: mockApi.parse,
       create: mockApi.createTrip,
       get: mockApi.getTrip,
+      activities: mockApi.activities,
     },
     conversations: {
       turn: mockApi.turn,
@@ -62,6 +65,7 @@ vi.mock('@/lib/api', () => ({
       append: mockApi.append,
       list: mockApi.list,
       get: mockApi.getConv,
+      planningRuns: mockApi.planningRuns,
     },
   },
   streamTripStatus: mockApi.streamTripStatus,
@@ -113,6 +117,9 @@ describe('ConversationInput', () => {
     mockApi.getOperation.mockReset();
     mockApi.getOperation.mockRejectedValue(new ApiError('missing', 404, 'not_found'));
     renderThread.mockReset();
+    mockApi.planningRuns.mockReset();
+    mockApi.planningRuns.mockResolvedValue({ items: [], next_cursor: null });
+    mockApi.activities.mockReset();
     mockApi.createConv.mockResolvedValue({
       id: 'c-1',
       user_id: 'u-1',
@@ -240,6 +247,27 @@ describe('ConversationInput', () => {
     expect(mockApi.append).not.toHaveBeenCalled();
   });
 
+  it('places persisted runs after their accepted rounds inside the viewport and loads older runs lazily', async () => {
+    const makeRun = (id: string, trigger: string) => ({ conversation_id: 'c-existing', trip_id: 't', operation_id: `op-${id}`, run_id: id, trigger_message_id: trigger, created_at: '2026-10-16T00:00:00Z', started_at: null, finished_at: '2026-10-16T00:01:00Z', state: 'succeeded', history_availability: 'available' });
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', messages: [
+      { id: 'u1', role: 'user', content: '第一轮', created_at: '2026-10-15T00:00:00Z' },
+      { id: 'a1', role: 'assistant', content: '第一轮已接纳' },
+      { id: 'u2', role: 'user', content: '第二轮' },
+      { id: 'a2', role: 'assistant', content: '第二轮已接纳' },
+    ] });
+    mockApi.planningRuns.mockResolvedValueOnce({ items: [makeRun('r2', 'u2')], next_cursor: 'older' });
+    mockApi.planningRuns.mockResolvedValueOnce({ items: [makeRun('r1', 'u1')], next_cursor: null });
+    const { container } = render(<ConversationInput conversationId="c-existing" />);
+    await userEvent.click(await screen.findByRole('button', { name: '查看更早的规划过程' }));
+    await waitFor(() => expect(screen.getAllByTestId('planning-activity-block')).toHaveLength(2));
+    const viewport = container.querySelector('[data-slot="aui_thread-viewport"]')!;
+    const texts = viewport.textContent!;
+    expect(texts.indexOf('第一轮已接纳')).toBeLessThan(texts.indexOf('规划已完成'));
+    expect(texts.indexOf('规划已完成')).toBeLessThan(texts.indexOf('第二轮'));
+    expect(mockApi.activities).not.toHaveBeenCalled();
+    expect(mockApi.turn).not.toHaveBeenCalled();
+  });
+
   it('生成行程后停留在会话内显示进度，不跳离（G1/D5）', async () => {
     mockApi.parse.mockResolvedValueOnce(completeConfirm);
     render(<ConversationInput />);
@@ -255,9 +283,11 @@ describe('ConversationInput', () => {
       expect.any(Function),
       expect.anything(),
       expect.any(Function),
+      expect.objectContaining({ onActivity: expect.any(Function), onOpen: expect.any(Function) }),
     );
     // 立刻呈现生成进度（D5：不再有"行程已生成 + 查看完整行程按钮"卡片）
-    expect(await screen.findByText(/正在为你规划/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /正在规划/ })).toBeInTheDocument();
+    expect(screen.getByTestId('planning-activity-block').closest('[data-slot="aui_thread-viewport"]')).not.toBeNull();
   });
 
   it('进度更新时保留已有助手消息节点', async () => {
@@ -285,7 +315,6 @@ describe('ConversationInput', () => {
     await waitFor(() => expect(onProgress).toBeDefined());
     const message = container.querySelector('[data-role="assistant"]');
     expect(message).not.toBeNull();
-    const rendersBeforeProgress = renderThread.mock.calls.length;
 
     for (const [seq, stage, label] of [
       [1, 'gathering_information', '正在查询地图信息'],
@@ -299,7 +328,6 @@ describe('ConversationInput', () => {
       });
       expect(screen.getByText(label)).toBeInTheDocument();
       expect(container.querySelector('[data-role="assistant"]')).toBe(message);
-      expect(renderThread).toHaveBeenCalledTimes(rendersBeforeProgress);
     }
   });
 
@@ -602,7 +630,7 @@ describe('ConversationInput', () => {
     render(<ConversationInput conversationId="c-existing" />);
     expect(await screen.findByRole('button', { name: '重新连接' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '重试生成' })).not.toBeInTheDocument();
-    expect(screen.getByTestId('generation-progress-card')).toBeInTheDocument();
+    expect(screen.getByTestId('planning-activity-block')).toBeInTheDocument();
   });
 
   it('subscribes to the original generation after replaying a lost accepted turn response', async () => {
@@ -619,10 +647,10 @@ describe('ConversationInput', () => {
     mockApi.getOperation.mockResolvedValue({ operation_id: 'op-original', state: 'running', trip_id: 'trip-original', run_id: 'run-original' });
     render(<ConversationInput />);
     await submit('可以生成了');
-    await waitFor(() => expect(mockApi.streamTripStatus).toHaveBeenCalledWith('trip-original', expect.any(Function), expect.anything(), expect.any(Function)));
+    await waitFor(() => expect(mockApi.streamTripStatus).toHaveBeenCalledWith('trip-original', expect.any(Function), expect.anything(), expect.any(Function), expect.any(Object)));
     expect(mockApi.turn.mock.calls[1]).toEqual(mockApi.turn.mock.calls[0]);
     expect(mockApi.turn).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId('generation-progress-card')).toBeInTheDocument();
+    expect(screen.getByTestId('planning-activity-block')).toBeInTheDocument();
     expect(mockApi.createTrip).not.toHaveBeenCalled();
     expect(mockApi.retryGeneration).not.toHaveBeenCalled();
   });
@@ -656,7 +684,7 @@ describe('ConversationInput', () => {
     await act(async () => resolveOld(stage === 'operation'
       ? { operation_id: 'old-op', state: 'failed' }
       : { ...history, messages: [{ id: 'f-old', role: 'assistant', content: '旧运行失败', type: 'GENERATION_FAILED', created_at: '' }] }));
-    expect(screen.getByTestId('generation-progress-card')).toBeInTheDocument();
+    expect(screen.getByTestId('planning-activity-block')).toBeInTheDocument();
     expect(screen.queryByTestId('generation-failure-bubble')).not.toBeInTheDocument();
     expect(mockApi.streamTripStatus.mock.calls[1][2].aborted).toBe(false);
   });

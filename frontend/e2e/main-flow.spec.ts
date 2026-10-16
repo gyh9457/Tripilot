@@ -51,7 +51,7 @@ async function send(page: Page, text: string) {
   expect((await turn).ok()).toBeTruthy();
 }
 
-async function confirmPlanning(page: Page, email: string) {
+async function confirmPlanning(page: Page, email: string, onGenerationStart?: () => void) {
   await page.goto('/');
   await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel('邮箱').fill(email);
@@ -63,9 +63,10 @@ async function confirmPlanning(page: Page, email: string) {
   await expect(page.getByText('打算什么时候出发、玩几天？', { exact: false })).toBeVisible();
   await send(page, '2099-05-01 到 2099-05-02');
   await expect(page.getByText('帮你确认一下：', { exact: false })).toBeVisible();
+  onGenerationStart?.();
   await send(page, '没问题，开始安排吧');
-  await expect(page.getByTestId('generation-progress-card')).toBeVisible();
-  await expect(page.getByTestId('generation-progress-card')).toContainText('正在生成行程');
+  await expect(page.getByTestId('planning-activity-block')).toBeVisible();
+  await expect(page.getByTestId('planning-activity-block')).toContainText('正在生成行程');
   return new URL(page.url()).pathname.split('/')[2];
 }
 
@@ -79,9 +80,18 @@ function inspectDatabase(email: string, id: string, status: 'generated' | 'faile
 
 test('登录、澄清、生成、刷新和重新进入均使用真实持久化结果', async ({ page, request }, testInfo) => {
   expect((await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } })).ok()).toBeTruthy();
-  const id = await confirmPlanning(page, 'success@tripilot.example');
+  await page.setViewportSize({ width: 1280, height: 600 });
+  let generationStartedAt = 0;
+  const id = await confirmPlanning(page, 'success@tripilot.example', () => { generationStartedAt = Date.now(); });
+  const process = page.getByTestId('planning-activity-block');
+  await expect(process.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
+  await process.locator('button[aria-expanded]').click();
+  await expect(process.locator('ol li:not(:has(li))').first()).toBeVisible();
+  const viewport = page.locator('[data-slot="aui_thread-viewport"]');
+  await viewport.evaluate(element => { element.scrollTop = 0; element.dispatchEvent(new Event('scroll')); });
   expect((await request.post(fakeURL + '/control/release')).ok()).toBeTruthy();
   await expect(page.getByTestId('conversation-header')).toContainText('已生成');
+  const observedGenerationDurationMs = Date.now() - generationStartedAt;
   const days = page.getByTestId('plan-day-section');
   await expect(days).toHaveCount(2);
   await expect(days.nth(0)).toContainText('2099年5月1日');
@@ -90,12 +100,38 @@ test('登录、澄清、生成、刷新和重新进入均使用真实持久化�
   await expect(days.nth(1)).toContainText('南普陀寺');
   await expect(page.getByTestId('plan-day-cover-placeholder')).toHaveCount(2);
   await expect(page.getByTestId('generation-progress-card')).toHaveCount(0);
+  await expect(page.getByTestId('planning-activity-block')).toHaveAttribute('data-state', 'terminal');
+  await expect(process).toHaveAttribute('data-state', 'terminal');
+  await expect(process.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBe(0);
+  await process.locator('button[aria-expanded]').click();
+  const runsResponse = await page.context().request.get(apiURL + `/api/v1/conversations/${id}/planning-runs`);
+  expect(runsResponse.ok()).toBeTruthy();
+  const runs = await runsResponse.json();
+  expect(runs.items).toHaveLength(1);
+  expect(runs.items[0].state).toBe('succeeded');
+  await expect(process).toHaveAttribute('data-run-id', runs.items[0].run_id);
+  const activitiesResponse = await page.context().request.get(apiURL + `/api/v1/trips/${runs.items[0].trip_id}/runs/${runs.items[0].run_id}/activities`);
+  expect(activitiesResponse.ok()).toBeTruthy();
+  const history = await activitiesResponse.json();
+  expect(history.items.length).toBeGreaterThan(0);
+  expect(history.has_more).toBe(false);
+  expect(history.run_state).toBe('succeeded');
+  const activityCount = new Set(history.items.map((item: { activity_id: string }) => item.activity_id)).size;
+  await expect(process.locator('ol li:not(:has(li))')).toHaveCount(activityCount);
+  const activityTexts = await process.locator('ol li:not(:has(li))').allTextContents();
+  await process.screenshot({ path: path.join(results, 'planning-process-expanded.png') });
   const before = await (await request.get(fakeURL + '/control/records')).json() as Records;
   expect(before.violations).toEqual([]);
   expect(before.calls.some((call) => call.kind === 'mcp' && call.method === 'tools/call')).toBeTruthy();
   expect(before.calls.some((call) => call.stage === 'generation_plan')).toBeTruthy();
   await page.reload();
   await expect(page.getByTestId('plan-day-section')).toHaveCount(2);
+  await expect(process.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
+  await process.locator('button[aria-expanded]').focus();
+  await page.keyboard.press('Enter');
+  await expect(process.locator('ol li:not(:has(li))')).toHaveCount(activityCount);
+  expect(await process.locator('ol li:not(:has(li))').allTextContents()).toEqual(activityTexts);
   await expect(page.getByRole('textbox', { name: 'Message input' })).toBeEnabled();
   await page.getByRole('button', { name: '＋ 新建会话', exact: true }).click();
   await expect(page).toHaveURL(frontendURL + '/');
@@ -111,7 +147,51 @@ test('登录、澄清、生成、刷新和重新进入均使用真实持久化�
   const persisted = inspectDatabase('success@tripilot.example', id, 'generated');
   expect(persisted.days).toBe(2);
   expect(persisted.items).toBeGreaterThanOrEqual(2);
-  await testInfo.attach('calls-and-persistence', { body: JSON.stringify({ records: after, persisted }), contentType: 'application/json' });
+  const supplierCounts = (records: Records) => ({
+    llm: records.calls.filter(call => call.kind === 'llm').length,
+    mcpTools: records.calls.filter(call => call.kind === 'mcp' && call.method === 'tools/call').length,
+    mcpAll: records.calls.filter(call => call.kind === 'mcp').length,
+  });
+  const evidence = {
+    conversationId: id, runId: runs.items[0].run_id,
+    persistedEventCount: history.items.length, uniqueActivities: activityCount,
+    observedGenerationDurationMs, observedDurationIncludesIntentionalSupplierGate: true,
+    serverGenerationDurationMs: Date.parse(runs.items[0].finished_at) - Date.parse(runs.items[0].started_at),
+    supplierCallsBeforeReplay: supplierCounts(before), supplierCallsAfterReplay: supplierCounts(after),
+    persisted,
+  };
+  fs.writeFileSync(path.join(results, 'planning-activity-evidence.json'), JSON.stringify(evidence, null, 2));
+  await testInfo.attach('calls-and-persistence', { body: JSON.stringify({ records: after, ...evidence }), contentType: 'application/json' });
+
+  // The strict fixture recognizes this exact confirmation; exercise a real second round.
+  await page.goto(`/conversations/${id}`);
+  await send(page, '没问题，开始安排吧');
+  await expect(page.getByTestId('planning-activity-block')).toHaveCount(2);
+  await expect(page.getByTestId('planning-activity-block').nth(1)).toHaveAttribute('data-state', 'terminal');
+  const secondRunsResponse = await page.context().request.get(apiURL + `/api/v1/conversations/${id}/planning-runs`);
+  expect(secondRunsResponse.ok()).toBeTruthy();
+  const secondRuns = await secondRunsResponse.json();
+  expect(secondRuns.items).toHaveLength(2);
+  expect(new Set(secondRuns.items.map((item: { run_id: string }) => item.run_id)).size).toBe(2);
+  expect(secondRuns.items.every((item: { state: string }) => item.state === 'succeeded')).toBe(true);
+  const beforeSecondReplay = await (await request.get(fakeURL + '/control/records')).json() as Records;
+  await page.reload();
+  const historyBlocks = page.getByTestId('planning-activity-block');
+  await expect(historyBlocks).toHaveCount(2);
+  for (const historicalRun of secondRuns.items) {
+    // Locate by the durable run identity rather than list ordering.
+    const byId = page.locator(`[data-testid="planning-activity-block"][data-run-id="${historicalRun.run_id}"]`);
+    await expect(byId).toHaveAttribute('data-state', 'terminal');
+    await byId.locator('button[aria-expanded]').click();
+    await expect(byId.locator('ol li:not(:has(li))').first()).toBeVisible();
+  }
+  const afterSecondReplay = await (await request.get(fakeURL + '/control/records')).json() as Records;
+  expect(afterSecondReplay.calls).toEqual(beforeSecondReplay.calls);
+  expect(afterSecondReplay.violations).toEqual([]);
+  fs.writeFileSync(path.join(results, 'planning-two-round-evidence.json'), JSON.stringify({
+    runIds: secondRuns.items.map((item: { run_id: string }) => item.run_id),
+    supplierCallsBeforeReplay: supplierCounts(beforeSecondReplay), supplierCallsAfterReplay: supplierCounts(afterSecondReplay),
+  }, null, 2));
 });
 
 test('Worker 生成失败传递到页面且刷新后保留失败消息', async ({ page, request }, testInfo) => {
@@ -120,6 +200,7 @@ test('Worker 生成失败传递到页面且刷新后保留失败消息', async (
   expect((await request.post(fakeURL + '/control/release')).ok()).toBeTruthy();
   await expect(page.getByTestId('conversation-header')).toContainText('生成失败');
   await expect(page.getByTestId('generation-progress-card')).toHaveCount(0);
+  await expect(page.getByTestId('planning-activity-block')).toHaveAttribute('data-state', 'terminal');
   await expect(page.getByRole('textbox', { name: 'Message input' })).toBeEnabled();
   await expect(page.getByRole('button', { name: '重试生成', exact: true })).toBeVisible();
   await page.reload();
@@ -207,6 +288,7 @@ test('生成中途额度用尽持久化失败并恢复输入，个人用量匹�
   await request.post(fakeURL + '/control/release');
   await expect(page.getByTestId('conversation-header')).toContainText('生成失败');
   await expect(page.getByTestId('generation-progress-card')).toHaveCount(0);
+  await expect(page.getByTestId('planning-activity-block')).toHaveAttribute('data-state', 'terminal');
   await expect(page.getByTestId('generation-failure-bubble')).toContainText('额度');
   await expect(page.getByTestId('quota-recovery-time')).toContainText(localReset);
   await expect(page.getByRole('textbox', { name: 'Message input' })).toBeEnabled();
