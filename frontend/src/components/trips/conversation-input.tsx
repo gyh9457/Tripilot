@@ -8,7 +8,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AssistantRuntimeProvider,
-  ThreadPrimitive,
   useLocalRuntime,
   type ChatModelAdapter,
   type ThreadMessageLike,
@@ -31,6 +30,7 @@ import { ConversationMessage, ConversationTurn, Day, Trip } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
 import {
   firstUserMessageText,
+  persistedUtcDate,
   hasFailureMessage,
   toThreadMessages,
 } from '@/lib/conversation-message-utils';
@@ -41,14 +41,6 @@ import {
   tripDayCount,
   type FlowState,
 } from '@/lib/assistant/flow-state';
-
-/** 空态目的地快捷入口（D4）：点击即以示例提示词直接发起对话，不填入输入框等待二次确认。 */
-const DESTINATION_SUGGESTIONS = [
-  { text: '东京', prompt: '去东京玩 5 天' },
-  { text: '京都', prompt: '去京都玩 4 天' },
-  { text: '大阪', prompt: '去大阪玩 3 天' },
-  { text: '北海道', prompt: '去北海道玩 6 天' },
-];
 
 const StableThread = memo(Thread);
 
@@ -96,18 +88,7 @@ function ConversationWelcome() {
       <p className="mt-2 text-[15px] text-muted-foreground">
         告诉我目的地、天数、偏好，我来帮你规划行程
       </p>
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-        {DESTINATION_SUGGESTIONS.map((suggestion) => (
-          <ThreadPrimitive.Suggestion
-            key={suggestion.text}
-            prompt={suggestion.prompt}
-            send
-            className="aui-thread-welcome-suggestion inline-flex h-8 items-center rounded-2xl border border-border bg-secondary px-3 text-sm text-foreground transition-colors hover:border-primary hover:text-primary"
-          >
-            {suggestion.text}
-          </ThreadPrimitive.Suggestion>
-        ))}
-      </div>
+
     </div>
   );
 }
@@ -556,7 +537,7 @@ function ConversationThread({
   }, []);
 
   const AssistantMessageComponent = useCallback(
-    () => <FailureAwareAssistantMessage onRetry={retry} hideHistoricalFailure={hideHistoricalFailure} />,
+    ({ children }: { children?: React.ReactNode }) => <FailureAwareAssistantMessage onRetry={retry} hideHistoricalFailure={hideHistoricalFailure}>{children}</FailureAwareAssistantMessage>,
     [retry, hideHistoricalFailure],
   );
 
@@ -652,9 +633,6 @@ function ConversationThread({
   const title = deriveConversationTitle(trip, firstUserMessageText(initialMessages));
   const dayCount = generatedPlan ? tripDayCount(generatedPlan) : 0;
 
-  // 内联方案（页 5）：作为 afterMessages 插槽渲染进 Thread 的 Viewport 滚动容器内，
-  // 与消息同一滚动流。不得放回 Thread 外的兄弟节点——外层是定高 flex 列，
-  // 方案无高度约束时会把 min-h-0 的消息视口挤压到 0（表现为只剩方案、看不到消息）。
   const planSection = generatedPlan ? (
     <div className="flex flex-col gap-6 pb-6">
       {isRefinement && (
@@ -678,11 +656,6 @@ function ConversationThread({
       )}
     </div>
   ) : null;
-  const failureSection = flowState === 'failed' && liveFailure ? (
-    <div className="pb-6">
-      <GenerationFailureBubble message={liveFailure} onRetry={retry} />
-    </div>
-  ) : null;
   const processRuns = [...activity.runs];
   if (flowState === 'generating' && trip && !processRuns.some(run => run.operation_id === trip.operation_id && Boolean(trip.operation_id))) {
     processRuns.push({
@@ -693,11 +666,44 @@ function ConversationThread({
       state: 'running', history_availability: 'available',
     } as PlanningRun);
   }
-  const planningActivities = processRuns.map(run => ({ run, content: <PlanningActivityBlock key={run.run_id}
+  const fallbackPlanRun = useMemo<PlanningRun | null>(() => {
+    if (!generatedPlan) return null;
+    const messages = runtime.thread.getState().messages.length ? runtime.thread.getState().messages : initialMessages;
+    const createdAt = generatedPlan.created_at ? persistedUtcDate(generatedPlan.created_at).getTime() : NaN;
+    const trigger = generatedPlan.run_id || generatedPlan.operation_id
+      ? messages.findLast(message => message.role === 'user')
+      : Number.isFinite(createdAt)
+        ? messages.findLast(message => message.role === 'user' && message.createdAt && message.createdAt.getTime() <= createdAt)
+        : messages.find(message => message.role === 'user');
+    return {
+      conversation_id: resolvedConversationId ?? '', trip_id: generatedPlan.id,
+      operation_id: '', run_id: `plan-${generatedPlan.id}`,
+      trigger_message_id: trigger?.id ?? null,
+      created_at: Number.isFinite(createdAt) ? new Date(createdAt).toISOString() : '', started_at: null, finished_at: null,
+      state: 'reserved', history_availability: 'legacy',
+    };
+  }, [generatedPlan, resolvedConversationId, runtime, initialMessages]);
+  const resultRun = generatedPlan ? processRuns.find(run => run.trip_id === generatedPlan.id &&
+    (generatedPlan.run_id ? run.run_id === generatedPlan.run_id : Boolean(generatedPlan.operation_id) && run.operation_id === generatedPlan.operation_id)) : undefined;
+  const successfulRun = generatedPlan ? processRuns
+    .filter(run => run.trip_id === generatedPlan.id && run.state === 'succeeded')
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] : undefined;
+  const restoredPlan = Boolean(resultRun && ['cancelled', 'cancel_requested', 'failed'].includes(resultRun.state));
+  const planRun = generatedPlan ? restoredPlan ? successfulRun : resultRun ??
+    (generatedPlan.run_id || generatedPlan.operation_id ? undefined : successfulRun) : undefined;
+  const { nextCursor, loadingMore, listError, loadMore } = activity;
+  useEffect(() => {
+    if (restoredPlan && !successfulRun && nextCursor && !loadingMore && !listError) loadMore();
+  }, [restoredPlan, successfulRun, nextCursor, loadingMore, listError, loadMore]);
+  const planningActivities = processRuns.map(run => ({ run, content: <><PlanningActivityBlock key={run.run_id}
     run={run} entries={activity.entries[run.run_id] ?? []}
     stopped={['cancel_requested', 'cancelled'].includes(run.state) || Boolean(resolvedConversationId && operationWasStopped(resolvedConversationId, run.operation_id)) || (stopped && run.operation_id === (trip?.operation_id ?? ''))}
     error={activity.errors[run.run_id]} onExpand={() => { void activity.backfill(run.run_id); }}
-    progress={run.trip_id === activeGeneration?.tripId && run.operation_id === (trip?.operation_id ?? '') ? generationProgress : null} /> }));
+    progress={run.trip_id === activeGeneration?.tripId && run.operation_id === (trip?.operation_id ?? '') ? generationProgress : null} />{run === planRun && planSection}</> }));
+  if (generatedPlan && !planRun && fallbackPlanRun) planningActivities.push({
+    run: restoredPlan ? { ...fallbackPlanRun, trigger_message_id: null } : fallbackPlanRun,
+    content: <>{planSection}</>,
+  });
   const beforeMessages = useMemo(() => <>
     {activity.nextCursor && <button type="button" onClick={activity.loadMore} disabled={activity.loadingMore} className="mb-4 text-sm text-primary underline">查看更早的规划过程</button>}
     {activity.listError && <button type="button" onClick={() => { void activity.refresh(); }} className="mb-4 text-sm text-muted-foreground underline">过程暂时无法读取，重新读取过程</button>}
@@ -708,10 +714,12 @@ function ConversationThread({
     composerPlaceholder: COMPOSER_PLACEHOLDER[flowState],
     composer: <PlanningComposer runtime={runtime.thread} conversationId={resolvedConversationId}
       busy={activeGeneration !== null || restoring || retrying} placeholder={COMPOSER_PLACEHOLDER[flowState]} onStop={stop} />,
-    afterMessages: planSection ?? failureSection,
+    afterMessages: flowState === 'failed' && liveFailure ? (
+      <div className="pb-6"><GenerationFailureBubble message={liveFailure} onRetry={retry} /></div>
+    ) : null,
     planningActivities,
     beforeMessages,
-  }), [AssistantMessageComponent, flowState, planSection, failureSection, runtime, resolvedConversationId, activeGeneration, restoring, retrying, stop, planningActivities, beforeMessages]);
+  }), [AssistantMessageComponent, flowState, liveFailure, retry, runtime, resolvedConversationId, activeGeneration, restoring, retrying, stop, planningActivities, beforeMessages]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>

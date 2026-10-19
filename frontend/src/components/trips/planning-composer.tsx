@@ -288,7 +288,7 @@ export function PlanningComposer({
           rows={1}
         />
         <div className="flex justify-end gap-2">
-          {(busy || running || waiting || state.pending.length > 0) && (
+          {(busy || running || waiting || state.pending.length > 0) ? (
             <button
               type="button"
               aria-label="Stop generating"
@@ -297,15 +297,16 @@ export function PlanningComposer({
             >
               <SquareIcon className="size-3.5 fill-current" />
             </button>
+          ) : (
+            <button
+              type="submit"
+              aria-label="发送"
+              disabled={!state.draft.trim()}
+              className="flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-50"
+            >
+              <ArrowUpIcon className="size-4" />
+            </button>
           )}
-          <button
-            type="submit"
-            aria-label="发送"
-            disabled={!state.draft.trim()}
-            className="flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-50"
-          >
-            <ArrowUpIcon className="size-4" />
-          </button>
         </div>
       </form>
     </div>

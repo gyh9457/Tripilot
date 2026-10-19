@@ -131,16 +131,22 @@ export function runIsActive(state: OperationState): boolean {
 }
 export function activityAnchor(
   run: PlanningRun,
-  messages: readonly { id?: string; role: string; createdAt?: Date }[],
+  messages: readonly { id?: string; role: string; createdAt?: Date; metadata?: { custom?: Record<string, unknown> } }[],
 ): string | null {
   let index = run.trigger_message_id
     ? messages.findIndex((m) => m.id === run.trigger_message_id)
     : -1;
   if (index >= 0) {
-    while (index + 1 < messages.length && messages[index + 1].role !== 'user') index++;
-    return messages[index]?.id ?? null;
+    const trigger = index;
+    while (++index < messages.length && messages[index].role !== 'user') {
+      if (messages[index].role === 'assistant' && messages[index].metadata?.custom?.messageType !== 'GENERATION_FAILED') return messages[index].id ?? null;
+    }
+    return messages[trigger]?.id ?? null;
   }
   const timestamp = Date.parse(run.created_at);
+  if (!Number.isFinite(timestamp)) {
+    return messages.findLast(message => message.role === 'assistant' && message.metadata?.custom?.messageType !== 'GENERATION_FAILED')?.id ?? messages.at(-1)?.id ?? null;
+  }
   for (let i = 0; i < messages.length; i++) {
     const date = messages[i].createdAt;
     if (

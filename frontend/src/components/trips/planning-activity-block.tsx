@@ -108,7 +108,7 @@ export function PlanningActivityBlock({
       data-testid="planning-activity-block"
       data-run-id={run.run_id}
       data-state={running ? 'running' : 'terminal'}
-      className="my-2 rounded-xl border border-border bg-card p-4 text-sm"
+      className="my-2 text-sm"
     >
       <button
         type="button"

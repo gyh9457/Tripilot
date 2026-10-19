@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import { GenerationFailureBubble } from '@/components/trips/generation-failure-bubble';
 
@@ -12,10 +13,12 @@ import { GenerationFailureBubble } from '@/components/trips/generation-failure-b
  * 任何未设置为 failed 的助手消息（含 LLM 流式回应）走 Parts 分支。
  */
 export function FailureAwareAssistantMessage({
+  children,
   onRetry,
   retrying,
   hideHistoricalFailure = false,
 }: {
+  children?: ReactNode;
   onRetry?: () => void;
   retrying?: boolean;
   hideHistoricalFailure?: boolean;
@@ -51,6 +54,7 @@ export function FailureAwareAssistantMessage({
     >
       <div className="text-foreground px-2 leading-relaxed wrap-break-word">
         <MessagePrimitive.Parts />
+        {children}
       </div>
     </MessagePrimitive.Root>
   );

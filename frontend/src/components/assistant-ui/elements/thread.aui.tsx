@@ -77,7 +77,7 @@ export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
  * `ToolFallback`.
  */
 export type ThreadComponents = {
-  AssistantMessage?: ComponentType | undefined;
+  AssistantMessage?: ComponentType<PropsWithChildren> | undefined;
   composer?: ReactNode | undefined;
   Welcome?: ComponentType | undefined;
   // local（conversation-flow-ui）：内联方案插槽——渲染在 Viewport 滚动容器内、
@@ -193,7 +193,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({ isEmpty, aut
           </AuiIf>
 
           {beforeMessages}
-          {planningActivities?.filter(item => activityAnchor(item.run, messages) === null).map(item => <div key={item.run.run_id}>{item.content}</div>)}
+          {planningActivities?.filter(item => activityAnchor(item.run, messages) === null).map(item => <div data-role="assistant" key={item.run.run_id}>{item.content}</div>)}
           <div data-slot="aui_message-group" className="mb-14 flex flex-col gap-y-6 empty:hidden">
             <ThreadPrimitive.Messages>{() => <ThreadMessage />}</ThreadPrimitive.Messages>
           </div>
@@ -229,9 +229,13 @@ const ThreadMessage: FC = () => {
   const id = useAuiState((s) => s.message.id);
   const messages = useAuiState((s) => s.thread.messages);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
+  const failure = useAuiState((s) => s.message.metadata.custom?.messageType === 'GENERATION_FAILED');
+  const anchored = planningActivities?.filter(item => activityAnchor(item.run, messages) === id);
+  const content = anchored?.filter(item => item.run.trigger_message_id && role !== 'user' && !failure).map(item => <div key={item.run.run_id}>{item.content}</div>);
+  const standalone = anchored?.filter(item => !item.run.trigger_message_id || role === 'user' || failure);
   return <>
-    {isEditing ? <EditComposer /> : role === 'user' ? <UserMessage /> : <AssistantMessageComponent />}
-    {planningActivities?.filter(item => activityAnchor(item.run, messages) === id).map(item => <div key={item.run.run_id}>{item.content}</div>)}
+    {isEditing ? <EditComposer /> : role === 'user' ? <UserMessage /> : <AssistantMessageComponent>{content}</AssistantMessageComponent>}
+    {standalone?.map(item => <div data-role="assistant" key={item.run.run_id}>{item.content}</div>)}
   </>;
 };
 
@@ -416,7 +420,7 @@ const MessageError: FC = () => {
   );
 };
 
-const AssistantMessage: FC = () => {
+const AssistantMessage: FC<PropsWithChildren> = ({ children }) => {
   const {
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
@@ -511,6 +515,7 @@ const AssistantMessage: FC = () => {
           }}
         </MessagePrimitive.GroupedParts>
         <MessageError />
+        {children}
       </div>
 
       <div
