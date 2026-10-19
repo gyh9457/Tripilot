@@ -67,6 +67,7 @@ async function confirmPlanning(page: Page, email: string, onGenerationStart?: ()
   await send(page, '没问题，开始安排吧');
   await expect(page.getByTestId('planning-activity-block')).toBeVisible();
   await expect(page.getByTestId('planning-activity-block')).toContainText('正在生成行程');
+  await expect.poll(() => page.getByTestId('planning-activity-block').evaluate(element => Boolean(element.closest('[data-role="assistant"]')))).toBe(true);
   return new URL(page.url()).pathname.split('/')[2];
 }
 
@@ -102,6 +103,10 @@ test('登录、澄清、生成、刷新和重新进入均使用真实持久化�
   await expect(page.getByTestId('generation-progress-card')).toHaveCount(0);
   await expect(page.getByTestId('planning-activity-block')).toHaveAttribute('data-state', 'terminal');
   await expect(process).toHaveAttribute('data-state', 'terminal');
+  await expect.poll(() => process.evaluate(element => {
+    const reply = element.closest('[data-role="assistant"]');
+    return Boolean(reply?.querySelector('[data-testid="plan-day-section"]')) && !reply?.querySelector('[data-slot="aui_thread-composer-footer"]');
+  })).toBe(true);
   await expect(process.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
   await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBe(0);
   await process.locator('button[aria-expanded]').click();
@@ -168,6 +173,12 @@ test('登录、澄清、生成、刷新和重新进入均使用真实持久化�
   await send(page, '没问题，开始安排吧');
   await expect(page.getByTestId('planning-activity-block')).toHaveCount(2);
   await expect(page.getByTestId('planning-activity-block').nth(1)).toHaveAttribute('data-state', 'terminal');
+  await expect.poll(() => page.getByTestId('planning-activity-block').evaluateAll(blocks => {
+    const replies = blocks.map(block => block.closest('[data-role="assistant"]'));
+    return replies.every(Boolean) && replies[0] !== replies[1] &&
+      replies[0]?.querySelectorAll('[data-testid="plan-day-section"]').length === 0 &&
+      replies[1]?.querySelectorAll('[data-testid="plan-day-section"]').length === 2;
+  })).toBe(true);
   const secondRunsResponse = await page.context().request.get(apiURL + `/api/v1/conversations/${id}/planning-runs`);
   expect(secondRunsResponse.ok()).toBeTruthy();
   const secondRuns = await secondRunsResponse.json();

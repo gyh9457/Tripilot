@@ -160,7 +160,7 @@ describe('ConversationInput', () => {
     await waitFor(() => expect(mockApi.turn).toHaveBeenCalledOnce());
     const input = screen.getByLabelText('Message input');
     await user.type(input, '第二条');
-    await user.click(screen.getByRole('button', { name: '发送' }));
+    await user.keyboard('{Enter}');
     await screen.findByLabelText('待发送消息');
     await user.type(input, '未发草稿');
     await user.click(screen.getByRole('button', { name: 'Stop generating' }));
@@ -264,8 +264,152 @@ describe('ConversationInput', () => {
     const texts = viewport.textContent!;
     expect(texts.indexOf('第一轮已接纳')).toBeLessThan(texts.indexOf('规划已完成'));
     expect(texts.indexOf('规划已完成')).toBeLessThan(texts.indexOf('第二轮'));
+    for (const block of screen.getAllByTestId('planning-activity-block')) {
+      expect(block.closest('[data-role="assistant"]')).not.toBeNull();
+    }
+    expect(screen.getAllByTestId('planning-activity-block')[0].closest('[data-role="assistant"]')).toHaveTextContent('第一轮已接纳');
+    expect(screen.getAllByTestId('planning-activity-block')[1].closest('[data-role="assistant"]')).toHaveTextContent('第二轮已接纳');
     expect(mockApi.activities).not.toHaveBeenCalled();
     expect(mockApi.turn).not.toHaveBeenCalled();
+  });
+
+  it('keeps the current itinerary inside its successful reply when a later run is cancelled', async () => {
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', trip_id: 't', messages: [
+      { id: 'u1', role: 'user', content: '第一轮' },
+      { id: 'a1', role: 'assistant', content: '第一轮已接纳' },
+      { id: 'u2', role: 'user', content: '第二轮' },
+      { id: 'a2', role: 'assistant', content: '第二轮已接纳' },
+      { id: 'f2', role: 'assistant', content: '失败记录', type: 'GENERATION_FAILED' },
+    ] });
+    mockApi.getTrip.mockResolvedValue({ id: 't', status: 'GENERATED', operation_id: 'op2', run_id: 'r2', destination: complete.destination, date_range: complete.date_range, days: [] });
+    mockApi.planningRuns.mockResolvedValue({ items: [
+      { conversation_id: 'c-existing', trip_id: 't', operation_id: 'op2', run_id: 'r2', trigger_message_id: 'u2', created_at: '2026-10-16T00:02:00Z', state: 'cancelled', history_availability: 'available' },
+      { conversation_id: 'c-existing', trip_id: 't', operation_id: 'op1', run_id: 'r1', trigger_message_id: 'u1', created_at: '2026-10-16T00:00:00Z', state: 'succeeded', history_availability: 'available' },
+    ], next_cursor: null });
+    render(<ConversationInput conversationId="c-existing" />);
+    await screen.findByText(/行程已经生成好了/);
+    await waitFor(() => expect(screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]')).toHaveTextContent('第一轮已接纳'));
+    const reply = screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]')!;
+    expect(reply.querySelector('[data-run-id="r1"]')).not.toBeNull();
+    expect(reply.querySelector('[data-run-id="r2"]')).toBeNull();
+    expect(reply.textContent!.indexOf('规划已完成')).toBeLessThan(reply.textContent!.indexOf('行程已经生成好了'));
+  });
+
+  it('resolves a restored plan owner on older run pages without duplicating the cancelled run', async () => {
+    const messages = Array.from({ length: 21 }, (_, index) => [
+      { id: `u${index + 1}`, role: 'user', content: `需求${index + 1}`, created_at: `2026-10-16T00:${String(index).padStart(2, '0')}:00Z` },
+      { id: `a${index + 1}`, role: 'assistant', content: `接纳${index + 1}`, created_at: `2026-10-16T00:${String(index).padStart(2, '0')}:01Z` },
+    ]).flat();
+    const run = (index: number) => ({ conversation_id: 'c-existing', trip_id: 't', operation_id: `op${index}`, run_id: `r${index}`, trigger_message_id: `u${index}`, created_at: `2026-10-16T00:${String(index - 1).padStart(2, '0')}:02Z`, state: index === 1 ? 'succeeded' : 'cancelled', history_availability: 'available' });
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', trip_id: 't', messages });
+    mockApi.getTrip.mockResolvedValue({ id: 't', status: 'GENERATED', run_id: 'r21', operation_id: 'op21', created_at: '2026-10-16T00:00:02Z', destination: complete.destination, date_range: complete.date_range, days: [] });
+    mockApi.activities.mockResolvedValue({ items: [], next_seq: 0, has_more: false, run_state: 'cancelled', history_availability: 'available' });
+    let resolveOlder!: (page: unknown) => void;
+    mockApi.planningRuns.mockResolvedValueOnce({ items: Array.from({ length: 20 }, (_, index) => run(21 - index)), next_cursor: 'older' });
+    mockApi.planningRuns.mockReturnValueOnce(new Promise(resolve => { resolveOlder = resolve; }));
+    render(<ConversationInput conversationId="c-existing" />);
+    await screen.findByText(/行程已经生成好了/);
+    await waitFor(() => expect(document.querySelectorAll('[data-testid="planning-activity-block"][data-run-id="r21"]')).toHaveLength(1));
+    expect(screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]')).not.toHaveTextContent('接纳21');
+    await waitFor(() => expect(mockApi.planningRuns).toHaveBeenCalledWith('c-existing', 'older', expect.anything()));
+    await act(async () => resolveOlder({ items: [run(1)], next_cursor: null }));
+    await waitFor(() => expect(screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]')).toHaveTextContent('接纳1'));
+    expect(screen.getAllByText(/行程已经生成好了/)).toHaveLength(1);
+    expect(screen.getAllByTestId('planning-activity-block')).toHaveLength(21);
+  });
+
+  it('keeps a restored plan neutral when older ownership metadata cannot be read', async () => {
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', trip_id: 't', messages: [
+      { id: 'u-old', role: 'user', content: '旧需求', created_at: '2026-10-16T00:00:00Z' },
+      { id: 'a-old', role: 'assistant', content: '旧接纳', created_at: '2026-10-16T00:00:01Z' },
+      { id: 'u-new', role: 'user', content: '已取消需求', created_at: '2026-10-16T00:02:00Z' },
+      { id: 'a-new', role: 'assistant', content: '已取消接纳', created_at: '2026-10-16T00:02:01Z' },
+    ] });
+    mockApi.getTrip.mockResolvedValue({ id: 't', status: 'GENERATED', run_id: 'cancelled', operation_id: 'op', created_at: '2026-10-16T00:00:02Z', destination: complete.destination, date_range: complete.date_range, days: [] });
+    mockApi.activities.mockResolvedValue({ items: [], next_seq: 0, has_more: false, run_state: 'cancelled', history_availability: 'available' });
+    mockApi.planningRuns.mockResolvedValueOnce({ items: [{ conversation_id: 'c-existing', trip_id: 't', operation_id: 'op', run_id: 'cancelled', trigger_message_id: 'u-new', created_at: '2026-10-16T00:02:02Z', state: 'cancelled', history_availability: 'available' }], next_cursor: 'older' });
+    mockApi.planningRuns.mockRejectedValueOnce(new Error('unavailable'));
+    render(<ConversationInput conversationId="c-existing" />);
+    await screen.findByRole('button', { name: '过程暂时无法读取，重新读取过程' });
+    const reply = screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]');
+    expect(reply).not.toHaveTextContent('已取消接纳');
+    expect(reply?.querySelector('[data-testid="planning-activity-block"]')).toBeNull();
+    expect(screen.getAllByText(/行程已经生成好了/)).toHaveLength(1);
+    expect(screen.getAllByTestId('planning-activity-block')).toHaveLength(1);
+    expect(mockApi.planningRuns).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a new result with its own reply before its run metadata arrives', async () => {
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', trip_id: 't', messages: [
+      { id: 'u1', role: 'user', content: '旧需求' }, { id: 'a1', role: 'assistant', content: '旧接纳' },
+      { id: 'u2', role: 'user', content: '新需求' }, { id: 'a2', role: 'assistant', content: '新接纳' },
+    ] });
+    mockApi.getTrip.mockResolvedValue({ id: 't', run_id: 'new', operation_id: 'new-op', status: 'GENERATED', destination: complete.destination, date_range: complete.date_range, days: [] });
+    mockApi.planningRuns.mockResolvedValue({ items: [{ conversation_id: 'c-existing', trip_id: 't', operation_id: 'old-op', run_id: 'old', trigger_message_id: 'u1', created_at: '', state: 'succeeded', history_availability: 'available' }], next_cursor: null });
+    render(<ConversationInput conversationId="c-existing" />);
+    await waitFor(() => expect(screen.getAllByTestId('planning-activity-block').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]')).toHaveTextContent('新接纳'));
+    expect(screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]')).not.toHaveTextContent('旧接纳');
+  });
+
+  it('renders a direct retry without its own acceptance in a dedicated assistant wrapper', async () => {
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', messages: [
+      { id: 'u1', role: 'user', content: '开始规划', created_at: '2026-10-16T00:00:00Z' },
+      { id: 'a1', role: 'assistant', content: '已接纳', created_at: '2026-10-16T00:00:01Z' },
+      { id: 'f1', role: 'assistant', content: '失败记录', type: 'GENERATION_FAILED', created_at: '2026-10-16T00:00:02Z' },
+    ] });
+    mockApi.planningRuns.mockResolvedValue({ items: [{ conversation_id: 'c-existing', trip_id: 't', operation_id: 'retry', run_id: 'retry', trigger_message_id: null, created_at: '2026-10-16T00:00:01.500Z', state: 'running', history_availability: 'available' }], next_cursor: null });
+    render(<ConversationInput conversationId="c-existing" />);
+    const block = await screen.findByTestId('planning-activity-block');
+    const reply = block.closest('[data-role="assistant"]')!;
+    expect(reply).not.toBeNull();
+    expect(reply).not.toHaveTextContent('已接纳');
+    expect(reply).not.toHaveTextContent('失败记录');
+  });
+
+  it('keeps a legacy result in its original round when a new clarification arrives', async () => {
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', trip_id: 't', messages: [
+      { id: 'u1', role: 'user', content: '旧需求' },
+      { id: 'a1', role: 'assistant', content: '旧接纳' },
+    ] });
+    mockApi.getTrip.mockResolvedValue({ id: 't', status: 'GENERATED', destination: complete.destination, date_range: complete.date_range, days: [] });
+    render(<ConversationInput conversationId="c-existing" />);
+    await waitFor(() => expect(screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]')).toHaveTextContent('旧接纳'));
+    await userEvent.type(screen.getByPlaceholderText('说说你的想法，或让我继续优化…'), '新问题');
+    await userEvent.click(screen.getByRole('button', { name: '发送' }));
+    await screen.findByText('已记录');
+    expect(screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]')).toHaveTextContent('旧接纳');
+  });
+
+  it('restores legacy plan ownership from its creation round after a clarification and remount', async () => {
+    const originalMessages = [
+      { id: 'u-old', role: 'user', content: '旧需求', created_at: '2026-10-16T00:00:00' },
+      { id: 'a-old', role: 'assistant', content: '旧接纳', created_at: '2026-10-16T00:00:01' },
+    ];
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', trip_id: 'legacy', messages: originalMessages });
+    mockApi.getTrip.mockResolvedValue({ id: 'legacy', status: 'GENERATED', created_at: '2026-10-16T00:00:02', destination: complete.destination, date_range: complete.date_range, days: [] });
+    const view = render(<ConversationInput conversationId="c-existing" />);
+    await waitFor(() => expect(screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]')).toHaveTextContent('旧接纳'));
+    view.unmount();
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', trip_id: 'legacy', messages: [...originalMessages,
+      { id: 'u-new', role: 'user', content: '新澄清', created_at: '2026-10-16T00:02:00' },
+      { id: 'a-new', role: 'assistant', content: '澄清回复', created_at: '2026-10-16T00:02:01' },
+    ] });
+    render(<ConversationInput conversationId="c-existing" />);
+    await waitFor(() => expect(screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]')).toHaveTextContent('旧接纳'));
+    expect(screen.getByText(/行程已经生成好了/).closest('[data-role="assistant"]')).not.toHaveTextContent('澄清回复');
+  });
+
+  it('does not let a failure record steal the acceptance reply anchor', async () => {
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', messages: [
+      { id: 'u1', role: 'user', content: '开始规划' },
+      { id: 'a1', role: 'assistant', content: '已接纳' },
+      { id: 'f1', role: 'assistant', content: '失败记录', type: 'GENERATION_FAILED' },
+    ] });
+    mockApi.planningRuns.mockResolvedValue({ items: [{ conversation_id: 'c-existing', trip_id: 't', operation_id: 'op', run_id: 'r', trigger_message_id: 'u1', created_at: '', state: 'failed', history_availability: 'available' }], next_cursor: null });
+    render(<ConversationInput conversationId="c-existing" />);
+    const block = await screen.findByTestId('planning-activity-block');
+    expect(block.closest('[data-role="assistant"]')).toHaveTextContent('已接纳');
   });
 
   it('生成行程后停留在会话内显示进度，不跳离（G1/D5）', async () => {
@@ -287,7 +431,7 @@ describe('ConversationInput', () => {
     );
     // 立刻呈现生成进度（D5：不再有"行程已生成 + 查看完整行程按钮"卡片）
     expect(await screen.findByRole('button', { name: /正在规划/ })).toBeInTheDocument();
-    expect(screen.getByTestId('planning-activity-block').closest('[data-slot="aui_thread-viewport"]')).not.toBeNull();
+    expect(screen.getByTestId('planning-activity-block').closest('[data-role="assistant"]')).toHaveTextContent('已记录');
   });
 
   it('进度更新时保留已有助手消息节点', async () => {
@@ -459,7 +603,7 @@ describe('ConversationInput', () => {
       return new Promise<void>(() => {});
     });
     render(<ConversationInput conversationId="c-existing" />);
-    expect(await screen.findByText('外滩')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('外滩')).toBeInTheDocument());
     const user = userEvent.setup();
     await user.type(screen.getByPlaceholderText('说说你的想法，或让我继续优化…'), '加一个博物馆');
     await user.click(screen.getByRole('button', { name: '发送' }));

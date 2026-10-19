@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ConversationMessage } from '@/types';
 import {
   firstUserMessageText,
@@ -24,6 +24,16 @@ describe('conversation message utilities', () => {
       content: [{ type: 'text', text: '正在生成' }],
       metadata: { custom: { messageType: 'GENERATION_FAILED' } },
     });
+  });
+
+  it('interprets naive persisted timestamps as UTC in a Shanghai browser', () => {
+    vi.stubEnv('TZ', 'Asia/Shanghai');
+    try {
+      const messages = toThreadMessages([{ id: 'a', role: 'assistant', content: '接纳', created_at: '2026-10-16T00:00:01' } as ConversationMessage]);
+      expect(messages[0].createdAt?.toISOString()).toBe('2026-10-16T00:00:01.000Z');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('finds the first user message and detects generation failures', () => {

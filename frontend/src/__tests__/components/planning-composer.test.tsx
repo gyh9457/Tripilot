@@ -11,6 +11,16 @@ describe('planning composer durable queue', () => {
   beforeEach(() => { localStorage.clear(); vi.resetAllMocks(); });
   afterEach(() => { Reflect.deleteProperty(navigator, 'locks'); });
 
+  it('shows only stop during generation and restores send after completion', () => {
+    const props = { runtime, conversationId: 'c', placeholder: 'draft', onStop: vi.fn() };
+    const view = render(<PlanningComposer {...props} busy />);
+    expect(screen.getByRole('button', { name: 'Stop generating' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '发送' })).not.toBeInTheDocument();
+    view.rerender(<PlanningComposer {...props} busy={false} />);
+    expect(screen.queryByRole('button', { name: 'Stop generating' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '发送' })).toBeInTheDocument();
+  });
+
   it('stops an optimistic queued message before its storage-lock write commits', async () => {
     const writes: Array<() => void> = [];
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: vi.fn((_name, callback) => {
@@ -21,7 +31,7 @@ describe('planning composer durable queue', () => {
     const onStop = vi.fn();
     render(<PlanningComposer runtime={runtime} conversationId="c" busy placeholder="draft" onStop={onStop} />);
     await user.type(screen.getByLabelText('Message input'), 'queued text');
-    await user.click(screen.getByRole('button', { name: '发送' }));
+    await user.keyboard('{Enter}');
     expect(screen.getByLabelText('待发送消息')).toHaveValue('queued text');
     await user.type(screen.getByLabelText('Message input'), 'draft to preserve');
     await user.click(screen.getByRole('button', { name: 'Stop generating' }));
@@ -56,7 +66,7 @@ describe('planning composer durable queue', () => {
     const user = userEvent.setup();
     const first = render(<PlanningComposer runtime={runtime} conversationId="c" busy placeholder="draft" onStop={vi.fn()} />);
     await user.type(screen.getByLabelText('Message input'), 'next message');
-    await user.click(screen.getByRole('button', { name: '发送' }));
+    await user.keyboard('{Enter}');
     first.unmount();
     render(<PlanningComposer runtime={runtime} conversationId="c" busy placeholder="draft" onStop={vi.fn()} />);
     await act(async () => { writes.forEach((write) => write()); });

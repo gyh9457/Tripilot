@@ -39,7 +39,7 @@ async function login(page: Page) {
 
 async function submit(page: Page, text: string) {
   await input(page).fill(text);
-  await page.getByRole('button', { name: '发送', exact: true }).first().click();
+  await input(page).press('Enter');
 }
 
 async function block(request: APIRequestContext, operation: string) {

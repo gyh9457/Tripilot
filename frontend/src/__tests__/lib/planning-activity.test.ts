@@ -1,3 +1,4 @@
+import { toThreadMessages } from '@/lib/conversation-message-utils';
 import { describe, expect, it } from 'vitest';
 import {
   parseActivity,
@@ -43,6 +44,16 @@ describe('planning activity', () => {
     expect(merged).toHaveLength(1);
     expect(merged[0]).toMatchObject({ seq: 5, state: 'succeeded', started_at: event.occurred_at });
     expect(mergeActivities(merged, [{ ...event, run_id: 'other' }])).toHaveLength(2);
+  });
+  it('places a null-trigger retry before later naive-UTC persisted rounds', () => {
+    const messages = toThreadMessages([
+      { id: 'u1', role: 'user', content: '开始', created_at: '2026-10-16T00:00:00' },
+      { id: 'a1', role: 'assistant', content: '接纳', created_at: '2026-10-16T00:00:01' },
+      { id: 'f1', role: 'assistant', content: '失败', type: 'GENERATION_FAILED', created_at: '2026-10-16T00:00:02' },
+      { id: 'u2', role: 'user', content: '稍后问题', created_at: '2026-10-16T00:02:00' },
+      { id: 'a2', role: 'assistant', content: '稍后回答', created_at: '2026-10-16T00:02:01' },
+    ]);
+    expect(activityAnchor({ trigger_message_id: null, created_at: '2026-10-16T00:00:03Z', run_id: 'retry' } as PlanningRun, messages)).toBe('f1');
   });
   it('anchors after the triggering request and its assistant reply, before the next round', () => {
     const messages = [
