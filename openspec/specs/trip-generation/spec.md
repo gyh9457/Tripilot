@@ -7,7 +7,7 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 ### Requirement: 后台异步生成行程
 
-系统 SHALL 在后台任务中执行行程生成;成功后 SHALL 将行程 `status` 置为 `GENERATED` 并持久化生成内容,失败时 SHALL 保持 `status` 为 `PLANNING` 并在所属会话写入一条 `type=GENERATION_FAILED` 的消息(详见「生成失败写入会话消息」需求),**不将失败持久化为终态**。
+系统应当在后台任务中执行首次或全行程生成;成功后 应当 将行程 `status` 置为 `GENERATED` 并持久化生成内容,失败时 应当 保持 `status` 为 `PLANNING` 并在所属会话写入一条 `type=GENERATION_FAILED` 的消息(详见「生成失败写入会话消息」需求),**不将失败持久化为终态**。
 
 #### Scenario: 生成成功
 
@@ -18,6 +18,11 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 - **WHEN** 后台生成任务抛出异常
 - **THEN** 系统将行程 `status` 保持为 `PLANNING`,并在所属会话写入一条 `type=GENERATION_FAILED` 的消息;不将失败翻为终态
+
+#### Scenario: 已发布方案的局部任务
+
+- **WHEN** 后台执行已接纳的局部修改
+- **THEN** 原方案保持 GENERATED，成功保存后发布新版本；失败不回退为 PLANNING
 
 ### Requirement: 状态事件发布
 
@@ -30,7 +35,7 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 ### Requirement: 实时状态流
 
-系统应当通过现有行程状态流端点，向已认证且拥有该行程的客户端推送既有 `status`、`progress` 事件及独立的 `activity` 事件。`status` 中的 `PLANNING` / `GENERATED` 与 `failed` 语义保持兼容；生成失败时 Trip 仍为 `PLANNING`，失败详情由所属会话的 `GENERATION_FAILED` 消息承载。`activity` 遵循 `planning-activity` 的公开协议，不改变既有无内容 `progress` 协议及其序号；只向当前运行的订阅者交付已记录的活动通知，完整历史通过只读查询恢复。流在生成完成或失败后收尾，客户端仅在完整行程通过校验并持久化后获取并展示完整 Trip。
+系统应当通过现有行程状态流端点，向已认证且拥有该行程的客户端推送既有 `status`、`progress` 事件及独立的 `activity` 事件。`status` 中的 `PLANNING` / `GENERATED` 与 `failed` 语义保持兼容；生成失败时 Trip 仍为 `PLANNING`，失败详情由所属会话的 `GENERATION_FAILED` 消息承载。`activity` 遵循 `planning-activity` 的公开协议，不改变既有无内容 `progress` 协议及其序号；只向当前运行的订阅者交付已记录的活动通知，完整历史通过只读查询恢复。流在对应运行终态后收尾，客户端仅在完整行程通过校验并持久化后展示新结果。已有完整方案的局部修改期间，即使 Trip 为 GENERATED，也应当继续交付当前局部运行的进度和活动，原方案保持可读；初始状态应当包含适用的 run_id、operation_state，终态应当包含可用的结果版本身份。不得仅凭 GENERATED 结束活动局部运行的订阅。
 
 #### Scenario: 订阅生成中的行程
 
@@ -49,7 +54,7 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 #### Scenario: 已终态的行程
 
-- **WHEN** 客户端连接一个已处于 `GENERATED` 的行程的状态流
+- **WHEN** 客户端连接一个已处于 `GENERATED` 且没有活动局部运行的行程的状态流
 - **THEN** 系统立即推送当前终态事件并关闭连接
 
 #### Scenario: 订阅权限
@@ -71,6 +76,16 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 - **WHEN** 用户查看已结束运行的过程
 - **THEN** 通过只读历史查询取得已记录活动和运行状态，不要求状态流保持打开，也不重新执行规划
+
+#### Scenario: 已发布方案正在局部修改
+
+- **WHEN** 客户端连接 GENERATED 行程且其局部运行仍排队或执行
+- **THEN** 交付原方案状态及当前运行身份，继续当前运行的进度和活动，直到其真实终态
+
+#### Scenario: 局部失败收尾
+
+- **WHEN** 局部修改失败、超时或中断
+- **THEN** 推送该运行的失败终态并收尾，Trip 保持 GENERATED，原完整方案仍可读取
 
 ### Requirement: 状态流访问控制
 
@@ -191,7 +206,7 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 ### Requirement: 生成失败写入会话消息
 
-系统 SHALL 在后台生成任务失败时(含 LLM 异常、校验重试用尽等),于行程所属会话写入一条 `type=GENERATION_FAILED` 的会话消息,使失败原因与补救路径可通过对话流呈现;行程 `status` 保持 `PLANNING`。消息的 `type=GENERATION_FAILED` 中 `GENERATION_FAILED` 枚举值由本变更在 `conversation-session` 能力 ADDED 的「会话消息类型字段」需求定义,本需求引用之。行程必归属会话(见「行程必须归属会话」需求),故生成失败时总有目标会话可写入消息。
+系统应当在首次或全行程后台生成任务失败时(含 LLM 异常、校验重试用尽等),于行程所属会话写入一条 `type=GENERATION_FAILED` 的会话消息,使失败原因与补救路径可通过对话流呈现;行程 `status` 保持 `PLANNING`。消息的 `type=GENERATION_FAILED` 中 `GENERATION_FAILED` 枚举值由本变更在 `conversation-session` 能力 ADDED 的「会话消息类型字段」需求定义,本需求引用之。行程必归属会话(见「行程必须归属会话」需求),故生成失败时总有目标会话可写入消息。
 
 #### Scenario: 生成异常写入失败消息
 
@@ -202,6 +217,11 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 - **WHEN** 校验重试用尽仍不通过
 - **THEN** 系统写入附累计校验错误的 `GENERATION_FAILED` 消息,行程 `status` 保持 `PLANNING`
+
+#### Scenario: 局部修改失败沿用会话反馈
+
+- **WHEN** 局部修改因非法输出、工具失败或保存失败而结束
+- **THEN** 系统在本轮所属会话写入说明修改未保存的 GENERATION_FAILED 消息，Trip 保持 GENERATED 且原方案完整可读
 
 ### Requirement: 行程读取过滤软删除
 
@@ -242,16 +262,23 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 ### Requirement: 前端状态流终态判定为 GENERATED
 
-系统 SHALL 在前端订阅行程状态流时以 `GENERATED` 作为终态判定：到达 `GENERATED` 后停止订阅并渲染按天方案，不再以旧状态值判定终态。
+系统应当区分已发布内容状态和当前运行状态：首次生成或全量重排沿用 GENERATED 的完成判定；存在活动局部修改时，应当按匹配 run_id 的 operation_state 终态停止等待，并在成功保存后获取新版本。仅收到旧方案 GENERATED 不得当作局部修改完成。没有活动运行的 GENERATED 保持立即收尾。
 
 #### Scenario: 收到 GENERATED 停止订阅
 
-- **WHEN** 前端状态流推送 `GENERATED`
+- **WHEN** 首次生成或全量重排的状态流推送 `GENERATED` 且对应运行已经结束
 - **THEN** 前端停止订阅并渲染已生成方案
+
+#### Scenario: 旧方案状态不是局部任务终态
+
+- **WHEN** 局部修改排队或执行期间收到 GENERATED
+- **THEN** 前端保留原方案并继续恢复当前运行，不显示修改成功
 
 ### Requirement: 会话视图实时状态呈现
 
 系统应当在会话视图订阅行程状态流，对 `PLANNING` 状态的行程显示明确的生成中指示（而非空白或仅静态徽章），并在状态到达终态（`GENERATED`）后自动更新视图，无需用户手动刷新。生成失败不通过 `status` 终态表达，而由会话中的 `GENERATION_FAILED` 消息驱动失败呈现。
+
+已有已发布方案的局部修改应当依当前 operation/run 状态展示修改过程，不能仅以 PLANNING 判断是否订阅；失败后原方案保持 GENERATED，失败提示不遮蔽原完整内容。
 
 本需求只约束订阅时机与状态判定；生成中的界面形态由 `conversation-flow-ui` 的「语义生成进度呈现」定义，失败态的退出由 `conversation-flow-ui` 的「生成失败退出生成态」定义。
 
@@ -262,13 +289,18 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 #### Scenario: 收到终态后自动渲染行程
 
-- **WHEN** 状态流推送 `GENERATED`
+- **WHEN** 首次生成或全量重排的状态流推送 `GENERATED` 且对应运行已经结束
 - **THEN** 系统停止订阅并自动渲染完整 days，不要求用户刷新
 
 #### Scenario: 生成失败呈现失败态
 
 - **WHEN** 行程处于 `PLANNING` 且其所属会话存在 `type=GENERATION_FAILED` 的消息
 - **THEN** 系统不将失败翻为 `status` 终态，失败信息由该消息承载并据以呈现失败态
+
+#### Scenario: 局部修改后自动更新
+
+- **WHEN** 当前局部运行成功并提供已保存结果版本
+- **THEN** 界面自动获取新完整方案与本次差异，原方案不在候选阶段被覆盖
 
 ### Requirement: 生成的行程应携带每日封面图
 
@@ -362,7 +394,7 @@ Trip generation runs in the background so users are not blocked waiting for the 
 #### Scenario: 已有行程的定向修改
 
 - **WHEN** 关联行程已生成，用户要求“保留第一天，第三天轻松一点”或“换掉酒店，不要修改景点”
-- **THEN** 生成使用原方案作为修改基线，并参考该用户最新指令
+- **THEN** 系统使用原方案作为可信基线；明确支持的单日或时段请求按局部契约执行，其他局部组合先澄清，不自动全量重排
 
 #### Scenario: 不同用户或会话的行程不可利用
 
@@ -371,17 +403,22 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 ### Requirement: 相对修改保留当前方案的可用细节
 
-系统应当向生成过程提供当前方案中足以识别每日安排和项目类别的稳定摘要。用户要求只改某一天、预算或酒店时，模型应当参考当前方案中未请求修改的部分；最终仍允许全量重新生成，不承诺字段级 patch 或完全不变。
+系统应当区分受支持的局部修改与全行程重排。明确单日或单日命名时段修改应当遵循 partial-itinerary-revision 的范围及严格内容保留约束；含糊或不支持的局部请求应当澄清，不得默默全量生成。用户明确要求全行程重排时，应当提供当前方案中足以识别每日安排和项目类别的稳定摘要，供重排参考；全量重排不承诺范围外字段不变。
 
 #### Scenario: 只改第二天
 
 - **WHEN** 用户要求“第二天不要爬山，换成室内活动”
-- **THEN** 生成输入包含第二天及其他天的既有安排，并明确本轮修改范围
+- **THEN** 本次仅替换第二天的可修改内容，其他日期与保护项目完整保留
 
 #### Scenario: 只改预算
 
 - **WHEN** 用户要求“预算降低一些，其他安排不要动”
-- **THEN** 生成输入包含当前预算和原有每日安排，供模型尽量维持未点名内容
+- **THEN** 系统说明该全局联动要求不属于单日局部修改，先澄清是否明确进行全行程重排，原方案保持可用
+
+#### Scenario: 不靠全量结果模拟局部修改
+
+- **WHEN** 本轮被接纳为单日或时段局部修改
+- **THEN** 返回和保存的修改限定于目标范围，范围外不得因全量重排产生附带变化
 
 ### Requirement: 会话上下文不破坏生成可靠性
 
@@ -471,7 +508,7 @@ Trip generation runs in the background so users are not blocked waiting for the 
 
 ### Requirement: 派发失败与异常中断有明确终态
 
-任务派发失败、排队超过期限、执行超时和确认执行者退出后的中断应当具有可读取结果，不得无限显示处理中。未确认接纳的任务不得伪装成功；已经开始执行的任务不得因入队确认丢失被错误报告为未接纳。失败应当沿用 `GENERATION_FAILED` 会话消息及 `PLANNING` 行程状态，执行结果与容量释放应当一致，迟到或重复执行不得覆盖当前运行。
+任务派发失败、排队超过期限、执行超时和确认执行者退出后的中断应当具有可读取结果，不得无限显示处理中。未确认接纳的任务不得伪装成功；已经开始执行的任务不得因入队确认丢失被错误报告为未接纳。失败应当沿用 `GENERATION_FAILED` 会话消息；首次或全行程失败保持 `PLANNING`，局部失败保持原完整方案及 `GENERATED`，执行结果与容量释放应当一致，迟到或重复执行不得覆盖当前运行。
 
 #### Scenario: 保存成功但派发失败
 
