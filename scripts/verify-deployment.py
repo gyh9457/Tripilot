@@ -232,11 +232,11 @@ def certificates(run: Run, helper: str):
          "-out", "/certs/server.csr", "-subj", "/CN=tripilot.test"],
         ["openssl", "x509", "-req", "-in", "/certs/server.csr", "-CA", "/certs/ca.pem", "-CAkey", "/certs/ca.key",
          "-CAcreateserial", "-out", "/certs/server.pem", "-days", "1", "-extfile", "/certs/san.cnf"],
+        ["chmod", "0644", "/certs/server.key"],
     ]
     (directory / "san.cnf").write_text("subjectAltName=DNS:tripilot.test,DNS:mcp.amap.com,DNS:llm.tripilot.test,DNS:fixture,DNS:fonts.googleapis.com,DNS:fonts.gstatic.com,IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n")
     for command in commands:
         run.execute(["docker", "run", "--rm", "--network", "none", "-v", f"{directory}:/certs", helper, *command])
-    (directory / "server.key").chmod(0o644)  # Disposable synthetic key; Caddy's non-root image reads it.
 
 
 def overlay(run: Run, helper: str, browser: str, subnet: int, ports: tuple[int, int]):
