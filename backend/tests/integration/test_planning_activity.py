@@ -181,3 +181,20 @@ async def test_terminal_activity_failure_does_not_reverse_business_terminal(acti
     assert await operations.finish_run(ids['run'], error={'error':'test','message':'failed'})
     page = await store.activities(ids['trip'], ids['run'], ids['user'])
     assert page['run_state'] == 'failed' and page['history_availability'] == 'partial'
+
+
+async def test_runs_resolve_backfilled_baseline_version_even_without_operation_result(activity):
+    from src.infrastructure.persistence.models import ItineraryVersionModel
+
+    store, operations, ids, _ = activity
+    version_id = uuid4()
+    async with operations.factory.begin() as session:
+        op = await session.get(PlanningOperationModel, ids['operation'])
+        run = await session.get(PlanningRunModel, ids['run'])
+        op.state = run.state = 'succeeded'
+        assert op.result_version_id is None
+        session.add(ItineraryVersionModel(id=version_id, trip_id=ids['trip'], sequence=1,
+                                         snapshot={}, change_kind='baseline', run_id=run.run_id))
+    page = await store.runs(ids['conversation'], ids['user'])
+    assert page['items'][0]['result_version_id'] == str(version_id)
+    assert page['items'][0]['no_change'] is False

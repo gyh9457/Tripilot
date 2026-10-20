@@ -37,6 +37,12 @@ def _validate_cases(cases: list[dict]) -> None:
         seen.add(case["id"])
         if not isinstance(case["id"], str) or not case["id"].strip():
             raise ValueError("case ID required")
+        if case.get("case_type") not in {None, "partial"}:
+            raise ValueError("unknown evaluation case type")
+        if case.get("case_type") == "partial":
+            from evals.planning.revisions import validate_revision_case
+            validate_revision_case(case)
+            continue
         if case["category"] not in CATEGORIES or case["mcp"] not in {"unavailable", "empty"}:
             raise ValueError("unknown category or MCP condition")
         if not case.get("turns") or not case.get("checks"):

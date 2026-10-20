@@ -199,3 +199,50 @@ uv run python -m evals.planning.run compare /tmp/planning-next-reviewed.json --b
 - 模型温度沿用当前调用配置的 0.7，单次运行可能有随机波动。
 - 地图工具使用模拟响应，不验证真实高德服务或实际价格；预算和体力安排由人根据行程内容判断。
 - 评测检查到生成的行程数据（`TripPlan`）为止，不覆盖封面补图、数据库保存、HTTP 接口或页面交互。这些部分由其他测试覆盖。
+
+## 8. 局部修改契约集（partial-revisions-v1）
+
+新增的 [revisions-v1/cases.json](revisions-v1/cases.json) 有 13 个局部案例，与原来的 `v1/cases.json` 和冻结基线分开保存。原有相对修改 RM 案例仍沿用历史全量生成评分口径，不能当作新局部规则的验收证据。
+
+局部集通过实际 `generate_revision`、领域范围解析、候选验证、完整合并及快照差异代码运行。只在 LLM 与 MCP 边界使用固定响应，不替换领域服务，也不根据模型的修改说明评分。合成基线带有固定日期、稳定 Day/Item ID 和有效活动时间。它不执行数据库发布事务，也不验证 HTTP 或页面；原子发布、权限与浏览器行为由对应集成测试和端到端检查证明。
+
+在 `backend/` 执行：
+
+```bash
+LITELLM_LOCAL_MODEL_COST_MAP=True OTEL_ENABLED=false OTEL_METRICS_ENABLED=false \
+uv run python -m evals.planning.run run --mode contract \
+  --cases evals/planning/revisions-v1/cases.json \
+  --output evals/planning/runs/2026-10-19-partial-contract/partial-contract.json
+```
+
+若本机继承了缺少 SOCKS 支持的代理环境，可在命令前使用 `env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY` 清除当前进程的代理变量。局部集目前只支持 `contract`；传入 `--mode model` 会明确拒绝，不会把固定响应标为真实模型结果。原 v1 真实模型模式仍须经过账号、共享容量和额度检查。
+
+覆盖的场景包括整日/下午修改、默认酒店保护、明确换酒店、范围外引用、非法字段、保留活动时间冲突、带可靠分类的室内要求、缺失或混合分类证据、缺少日期的澄清、无法可靠解析的子集限定以及无实质变化。
+
+新增检查维度如下：
+
+| 维度 | 判定依据 |
+|---|---|
+| `revision_outcome` | 实际接受、拒绝、澄清或 no_change 是否符合固定案例期望 |
+| `modification_requirements` | 仅对实际成功修改检查固定目标集合、实际新安排名称、有效时段，以及实际工具分类；主观节奏要求待人工复核 |
+| `untouched_preservation` | 对照不可变基线逐字段检查范围外、保护项目和行程元数据，并检查基线未被原地修改 |
+| `revision_derived` | 单独检查目标日连续 order、保留项目相对顺序、目标日封面和更新时间；其他日期完整不变 |
+| `diff_consistency` | 逐项核对实际前后快照、增删及替换映射、变化字段和派生差异，不能用说明文字或名称相似猜替换 |
+
+拒绝、澄清与 no_change 仅检查各自结果和保留/差异约束，不进入“成功修改要求满足率”的分母。执行或 fixture 错误使用 `execution_error`，排除通过率分母；全部待判断或执行错误时，通过率为 `null` / `N/A`。例如，主观“更轻松”不会因为候选自述而自动通过。
+
+2026-10-19 的 [实际契约报告](runs/2026-10-19-partial-contract/partial-contract.md) 记录：13 案例中 5 次实际成功修改、5 次安全拒绝、2 次澄清、1 次 no_change；58 个检查项中 57 通过、1 待复核，执行错误和失败均为 0。修改要求维度为 5 项通过及 1 项待复核，覆盖率为 5/6。这些结果验证固定边界条件与程序契约，不能推断真实模型的质量、真实地图数据可靠性或服务性能。
+
+JSON 报告保存实际范围、前后快照、派生变化、差异、工具证据与调用次数；Markdown 展示实际新快照和差异，人工复核表只包含尚未判断的项目。源码摘要同时覆盖 `backend/src` 和 Eval Python 实现；案例内容另有独立摘要。旧版案例与基线文件保持不变。
+
+### 地点排除回归集
+
+`revisions-exclusions-v1/cases.json` 单独覆盖明确整日排除已有地点、候选名称/描述仍含该地点时拒绝、缺少范围时澄清。仍使用 `partial-revisions-v1` 评分契约，原13例和人工复核报告保持原样。
+
+```bash
+uv run python -m evals.planning.run run --mode contract \
+  --cases evals/planning/revisions-exclusions-v1/cases.json \
+  --output evals/planning/runs/2026-10-19-exclusion-fix/exclusions.json
+```
+
+该集合不模拟任意地点别名匹配，通用后缀和真实对话承接另由领域/应用单测及浏览器验证。新的报告不自动继承旧报告的人工结论。

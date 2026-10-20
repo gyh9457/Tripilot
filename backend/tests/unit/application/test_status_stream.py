@@ -73,6 +73,32 @@ async def test_status_stream_terminal_closes_immediately():
         await anext(stream)  # 首查即为终态，补发后关闭
 
 
+async def test_generated_trip_with_active_partial_run_keeps_stream_open():
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from src.domain.interfaces.planning_operations import PlanningOperation
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    trip_id, run_id, operation_id = uuid4(), uuid7(), uuid4()
+    op = PlanningOperation(operation_id, "running", trip_id, run_id,
+                           revision={"mode": "partial"})
+    trips = SimpleNamespace(get_trip=AsyncMock(return_value=SimpleNamespace(
+        status=TripStatus.GENERATED, created_at=None, run_id=run_id, operation_id=operation_id)),
+        planning=SimpleNamespace(operations=SimpleNamespace(get=AsyncMock(return_value=op))))
+    progress = RedisGenerationProgress(redis)
+    await progress.claim_run(trip_id, run_id)
+    await progress.publish(trip_id, run_id, GenerationStage.VALIDATING, 2)
+    stream = _status_stream(trip_id, uuid4(), trips, redis)
+    first = await anext(stream)
+    assert '"operation_state": "running"' in first
+    assert '"run_id"' in first
+    assert '"stage": "validating"' in await anext(stream)
+    await redis.publish(f"trip:{trip_id}:status", json.dumps({"trip_id": str(trip_id),
+        "status": "GENERATED", "run_id": str(run_id), "operation_state": "succeeded"}))
+    assert '"operation_state": "succeeded"' in await anext(stream)
+    with pytest.raises(StopAsyncIteration):
+        await anext(stream)
+
+
 async def test_status_stream_recovers_latest_progress_on_subscription():
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
     trip_id, run_id = uuid4(), uuid7()
