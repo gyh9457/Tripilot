@@ -2,7 +2,7 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import suppress
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import redis.asyncio as aioredis
 from anyio import CancelScope
@@ -13,7 +13,7 @@ from opentelemetry.trace import Link, SpanKind
 
 from src.application.use_cases.requirement_use_cases import ParseRequirementUseCase
 from src.application.use_cases.trip_use_cases import TripUseCases
-from src.domain.entities.trip import Day, TripItem, TripStatus
+from src.domain.entities.trip import Day, Trip, TripItem, TripStatus
 from src.domain.entities.user import User
 from src.domain.exceptions import InvalidCredentialsError, InvalidTokenError
 from src.domain.value_objects.date_range import DateRange
@@ -51,9 +51,12 @@ def _set_trip_id(trip_id: UUID) -> None:
     trace.get_current_span().set_attribute(TRIP_ID, str(trip_id))
 
 
-def _day_from_out(d: DayIn) -> Day:
+def _day_from_out(d: DayIn, trip: Trip) -> Day:
+    existing_day = next((day for day in trip.days if str(day.id) == d.id), None)
+    existing_items = {str(item.id): item.id for item in existing_day.items} if existing_day else {}
     items = [
         TripItem(
+            id=existing_items.get(it.id, uuid4()),
             type=it.type,
             name=it.name,
             description=it.description,
@@ -65,7 +68,8 @@ def _day_from_out(d: DayIn) -> Day:
         )
         for it in d.items
     ]
-    return Day(day_number=d.day_number, date=d.date, items=items)
+    return Day(id=existing_day.id if existing_day else uuid4(),
+               day_number=d.day_number, date=d.date, items=items, cover_image=d.cover_image)
 
 
 @router.post("", response_model=TripOut, status_code=201)
@@ -140,12 +144,35 @@ async def update_trip(
 ) -> TripOut:
     _set_trip_id(trip_id)
     trip = await trips.get_trip(trip_id, current_user.id)
+    if body.status is not None and body.status != TripStatus.GENERATED.value:
+        from src.domain.exceptions import RequirementLimitError
+        raise RequirementLimitError("已发布方案的状态不能通过直接编辑回退。")
     if body.status is not None:
         trip.status = TripStatus(body.status)
     if body.days is not None:
-        trip.days = [_day_from_out(d) for d in body.days]
-    updated = await trips.update_trip(trip)
+        trip.days = [_day_from_out(d, trip) for d in body.days]
+    updated = await trips.update_trip(trip, baseline_version_id=body.baseline_version_id)
     return TripOut.from_domain(updated)
+
+
+@router.get("/{trip_id}/versions/{version_id}")
+async def get_trip_version(
+    trip_id: UUID,
+    version_id: UUID,
+    current_user: User = Depends(get_current_user),
+    trips: TripUseCases = Depends(get_trip_use_cases),
+):
+    return await trips.get_version(trip_id, current_user.id, version_id)
+
+
+@router.get("/{trip_id}/versions/{version_id}/diff")
+async def get_trip_version_diff(
+    trip_id: UUID,
+    version_id: UUID,
+    current_user: User = Depends(get_current_user),
+    trips: TripUseCases = Depends(get_trip_use_cases),
+):
+    return await trips.get_version_diff(trip_id, current_user.id, version_id)
 
 
 @router.delete("/{trip_id}", status_code=204)
@@ -182,11 +209,14 @@ async def _status_stream(
     try:
         trip = await trips.get_trip(trip_id, user_id)
         planning = getattr(trips, "planning", None)
+        operation = None
         if planning is not None and trip.operation_id is not None:
             operation = await planning.operations.get(trip.operation_id, user_id)
             if operation.state in {"failed", "timed_out", "interrupted", "succeeded", "cancelled", "cancel_requested"}:
                 yield _sse_event({"trip_id": str(trip_id), "status": trip.status.value,
-                    "failed": operation.state in {"failed", "timed_out", "interrupted"}, "run_id": str(operation.run_id), "operation_state": operation.state})
+                    "failed": operation.state in {"failed", "timed_out", "interrupted"}, "run_id": str(operation.run_id), "operation_state": operation.state,
+                    "result_version_id": str(operation.result_version_id) if operation.result_version_id else None,
+                    "no_change": operation.no_change})
                 return
         await pubsub.subscribe(channel, progress.channel(trip_id), activity_channel(trip_id))
         # generation-hardening D4：补 created_at，前端据此算「已等待 Xs」，
@@ -196,9 +226,11 @@ async def _status_stream(
                 "trip_id": str(trip_id),
                 "status": trip.status.value,
                 "created_at": trip.created_at.isoformat() if trip.created_at else None,
+                **({"run_id": str(operation.run_id), "operation_state": operation.state} if operation else {}),
             }
         )
-        if trip.status != TripStatus.PLANNING:
+        partial_active = operation is not None and operation.revision and operation.revision.get('mode') == 'partial'
+        if trip.status != TripStatus.PLANNING and not partial_active:
             return
         expected_run = getattr(trip, "run_id", None)
         latest = await progress.snapshot(trip_id)
@@ -211,8 +243,10 @@ async def _status_stream(
             if latest.stage.value in {"completed", "failed"}:
                 yield _sse_event({
                     "trip_id": str(trip_id),
-                    "status": "GENERATED" if latest.stage.value == "completed" else "PLANNING",
+                    "status": trip.status.value if partial_active else "GENERATED" if latest.stage.value == "completed" else "PLANNING",
                     "failed": latest.stage.value == "failed",
+                    "run_id": str(latest.run_id),
+                    "operation_state": "succeeded" if latest.stage.value == "completed" else "failed",
                 })
                 return
         async for message in pubsub.listen():

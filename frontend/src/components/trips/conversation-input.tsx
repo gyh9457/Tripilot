@@ -1,5 +1,7 @@
 'use client';
 
+import { PublishedItinerary } from '@/components/trips/published-itinerary';
+import { ItineraryRevisionDiff, revisionScopeLabel } from '@/components/trips/itinerary-revision-diff';
 import { PlanningComposer } from '@/components/trips/planning-composer';
 import { cancelOperation, cancellationPending, operationWasStopped, releaseExecution, waitForCancellation } from '@/lib/operation-cancellation';
 import { accessErrorMessage } from '@/lib/access-errors';
@@ -96,6 +98,7 @@ function ConversationWelcome() {
 /** 当前订阅中的生成任务（D5）：id + 递增 token，token 变化用于重跑时重建订阅。 */
 interface ActiveGeneration {
   tripId: string;
+  runId?: string | null;
   token: number;
 }
 
@@ -162,7 +165,7 @@ function ConversationSession({ conversationId }: { conversationId?: string }) {
           setInitialFailureContent(null);
           void waitForCancellation(conversationId).catch(() => {});
         }
-        setInitialOperationActive(!stopped && !['succeeded', 'failed', 'timed_out', 'interrupted', 'cancelled'].includes(restoredOperationState ?? 'succeeded'));
+        setInitialOperationActive(Boolean(operationId) && !stopped && !['succeeded', 'failed', 'timed_out', 'interrupted', 'cancelled'].includes(restoredOperationState ?? 'unknown'));
         setInitialStopped(stopped);
         setInitialFailure(failed);
         setInitialTrip(trip);
@@ -238,8 +241,8 @@ function ConversationThread({
   const [failedText, setFailedText] = useState<string | null>(null);
   // 生成任务：创建或重试后置位，驱动状态流订阅（G1/D5）
   const [activeGeneration, setActiveGeneration] = useState<ActiveGeneration | null>(() =>
-    initialTrip?.status === 'PLANNING' && !initialFailure && !initialStopped
-      ? { tripId: initialTrip.id, token: 0 }
+    (initialTrip?.status === 'PLANNING' || (initialTrip?.revision?.mode === 'partial' && initialOperationActive)) && !initialFailure && !initialStopped
+      ? { tripId: initialTrip.id, runId: initialTrip.run_id, token: 0 }
       : null,
   );
   const [generationProgress, setGenerationProgress] = useState<TripProgressEvent | null>(null);
@@ -269,7 +272,7 @@ function ConversationThread({
 
   const [stopped, setStopped] = useState(initialStopped);
   const [restoring, setRestoring] = useState(initialOperationActive && !initialTrip);
-  const previousPlanRef = useRef<Trip | null>(null);
+  const previousPlanRef = useRef<Trip | null>(initialTrip?.status === 'GENERATED' ? initialTrip : null);
   const activity = usePlanningActivities(resolvedConversationId, trip?.operation_id ?? initialOperationId, activeGeneration !== null);
   const { onActivity, onOpen: onActivityOpen, refresh: refreshActivities, freeze: freezeActivities } = activity;
   const flowState = stopped ? (generatedPlan ? 'generated' : 'clarifying') : deriveFlowState({
@@ -281,7 +284,7 @@ function ConversationThread({
   });
 
   const highlightedIds = useMemo(
-    () => diffHighlightedItemIds(previousDays, generatedPlan?.days ?? []),
+    () => generatedPlan?.revision?.mode === 'partial' ? new Set<string>() : diffHighlightedItemIds(previousDays, generatedPlan?.days ?? []),
     [previousDays, generatedPlan],
   );
   // 微调回显：存在上一版快照说明本轮是在已有方案上的修改
@@ -345,11 +348,11 @@ function ConversationThread({
 
   const finishFailedGeneration = useCallback(() => {
     if (conversationIdRef.current) releaseExecution(conversationIdRef.current, currentOperationRef.current);
-    setLiveFailure({ id: 'generation-failed', content: '行程生成失败，请重试。' });
+    setLiveFailure({ id: 'generation-failed', content: trip?.revision?.mode === 'partial' ? '本次修改未保存，原方案仍可查看。' : '行程生成失败，请重试。' });
     setHasFailure(true);
     setActiveGeneration(null);
     void refreshFailureState();
-  }, [refreshFailureState]);
+  }, [refreshFailureState, trip?.revision?.mode]);
 
   /**
    * 生成中订阅该 trip 的状态流（D5）：终态 GENERATED 时停订并拉取全量方案内联呈现，
@@ -363,7 +366,8 @@ function ConversationThread({
     streamTripStatus(
       tripId,
       (event) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || event.trip_id !== tripId) return;
+        if (event.run_id && activeGeneration.runId && event.run_id !== activeGeneration.runId) return;
         if (event.operation_state === 'cancel_requested' || event.operation_state === 'cancelled') {
           freezeActivities(currentOperationRef.current);
           controller.abort();
@@ -384,7 +388,7 @@ function ConversationThread({
           finishFailedGeneration();
           return;
         }
-        if (event.status !== 'GENERATED') return;
+        if (event.status !== 'GENERATED' || (event.operation_state && event.operation_state !== 'succeeded')) return;
         if (conversationIdRef.current) releaseExecution(conversationIdRef.current, currentOperationRef.current);
         // 终态：停止订阅并取回方案（SSE 仅推状态，不携带 days）
         controller.abort();
@@ -433,11 +437,12 @@ function ConversationThread({
     if (!conversationId && mountedRef.current && conversationIdRef.current) {
       router.replace(`/conversations/${conversationIdRef.current}`);
     }
-    if (turn.trip?.status === 'PLANNING') {
+    const partial = turn.revision?.mode === 'partial' && turn.revision.state === 'accepted';
+    if (turn.trip?.status === 'PLANNING' || (partial && turn.trip)) {
       currentOperationRef.current = turn.trip.operation_id ?? null;
       previousPlanRef.current = generatedPlan;
       setPreviousDays(generatedPlan?.days ?? null);
-      setGeneratedPlan(null);
+      if (!partial) setGeneratedPlan(null);
       setHasFailure(false);
       setHideHistoricalFailure(true);
       setLiveFailure(null);
@@ -445,7 +450,7 @@ function ConversationThread({
       setGenerationProgress(null);
       generationProgressRef.current = null;
       runTokenRef.current += 1;
-      setActiveGeneration({ tripId: turn.trip.id, token: runTokenRef.current });
+      setActiveGeneration({ tripId: turn.trip.id, runId: turn.trip.run_id, token: runTokenRef.current });
     }
   }, [conversationId, generatedPlan, router]);
 
@@ -499,7 +504,8 @@ function ConversationThread({
       retryOperationId.current = operationId;
       currentOperationRef.current = operationId;
       localStorage.setItem(`tripilot:active-operation:${id}`, operationId);
-      const submit = () => api.conversations.retryGeneration(id, operationId);
+      const sourceRun = trip?.revision?.mode === 'partial' ? trip.run_id ?? undefined : undefined;
+      const submit = () => sourceRun ? api.conversations.retryGeneration(id, operationId, sourceRun) : api.conversations.retryGeneration(id, operationId);
       const retried = recovering
         ? await recoverOperation(operationId, submit, api.operations.get, api.trips.get)
         : await submit();
@@ -522,7 +528,7 @@ function ConversationThread({
       setGenerationProgress(null);
       generationProgressRef.current = null;
       runTokenRef.current += 1;
-      setActiveGeneration({ tripId: retried.id, token: runTokenRef.current });
+      setActiveGeneration({ tripId: retried.id, runId: retried.run_id, token: runTokenRef.current });
     } catch (err) {
       if (token !== runTokenRef.current) { retryOperationId.current = null; return; }
       if (!preserveOperationId(err)) {
@@ -534,7 +540,7 @@ function ConversationThread({
       retryingRef.current = false;
       setRetrying(false);
     }
-  }, []);
+  }, [trip]);
 
   const AssistantMessageComponent = useCallback(
     ({ children }: { children?: React.ReactNode }) => <FailureAwareAssistantMessage onRetry={retry} hideHistoricalFailure={hideHistoricalFailure}>{children}</FailureAwareAssistantMessage>,
@@ -563,7 +569,7 @@ function ConversationThread({
           runtime.thread.reset(toThreadMessages(detail.messages));
           setTrip(restoredTrip);
           if (restoredTrip?.status === 'GENERATED') setGeneratedPlan(restoredTrip);
-          if (restoredTrip?.status === 'PLANNING') setActiveGeneration({ tripId: restoredTrip.id, token: runTokenRef.current });
+          if (restoredTrip?.status === 'PLANNING' || (restoredTrip?.revision?.mode === 'partial' && ['dispatch_pending', 'queued', 'running', 'suspect'].includes(operation.state))) setActiveGeneration({ tripId: restoredTrip.id, runId: restoredTrip.run_id, token: runTokenRef.current });
           setRestoring(false);
           return;
         }
@@ -663,7 +669,7 @@ function ConversationThread({
       operation_id: trip.operation_id ?? '', run_id: trip.run_id ?? generationProgress?.run_id ?? 'pending',
       trigger_message_id: runtime.thread.getState().messages.findLast(message => message.role === 'user')?.id ?? null,
       created_at: trip.created_at ?? '', started_at: null, finished_at: null,
-      state: 'running', history_availability: 'available',
+      state: 'running', history_availability: 'available', revision: trip.revision,
     } as PlanningRun);
   }
   const fallbackPlanRun = useMemo<PlanningRun | null>(() => {
@@ -683,8 +689,9 @@ function ConversationThread({
       state: 'reserved', history_availability: 'legacy',
     };
   }, [generatedPlan, resolvedConversationId, runtime, initialMessages]);
+  const publishedRunId = generatedPlan?.current_version_id ? generatedPlan.published_run_id : generatedPlan?.published_run_id ?? generatedPlan?.run_id;
   const resultRun = generatedPlan ? processRuns.find(run => run.trip_id === generatedPlan.id &&
-    (generatedPlan.run_id ? run.run_id === generatedPlan.run_id : Boolean(generatedPlan.operation_id) && run.operation_id === generatedPlan.operation_id)) : undefined;
+    (publishedRunId ? run.run_id === publishedRunId : !generatedPlan.current_version_id && Boolean(generatedPlan.operation_id) && run.operation_id === generatedPlan.operation_id)) : undefined;
   const successfulRun = generatedPlan ? processRuns
     .filter(run => run.trip_id === generatedPlan.id && run.state === 'succeeded')
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] : undefined;
@@ -693,15 +700,21 @@ function ConversationThread({
     (generatedPlan.run_id || generatedPlan.operation_id ? undefined : successfulRun) : undefined;
   const { nextCursor, loadingMore, listError, loadMore } = activity;
   useEffect(() => {
-    if (restoredPlan && !successfulRun && nextCursor && !loadingMore && !listError) loadMore();
-  }, [restoredPlan, successfulRun, nextCursor, loadingMore, listError, loadMore]);
+    if (((publishedRunId && !resultRun) || (restoredPlan && !successfulRun)) && nextCursor && !loadingMore && !listError) loadMore();
+  }, [publishedRunId, resultRun, restoredPlan, successfulRun, nextCursor, loadingMore, listError, loadMore]);
   const planningActivities = processRuns.map(run => ({ run, content: <><PlanningActivityBlock key={run.run_id}
     run={run} entries={activity.entries[run.run_id] ?? []}
     stopped={['cancel_requested', 'cancelled'].includes(run.state) || Boolean(resolvedConversationId && operationWasStopped(resolvedConversationId, run.operation_id)) || (stopped && run.operation_id === (trip?.operation_id ?? ''))}
     error={activity.errors[run.run_id]} onExpand={() => { void activity.backfill(run.run_id); }}
-    progress={run.trip_id === activeGeneration?.tripId && run.operation_id === (trip?.operation_id ?? '') ? generationProgress : null} />{run === planRun && planSection}</> }));
+    progress={run.trip_id === activeGeneration?.tripId && run.operation_id === (trip?.operation_id ?? '') ? generationProgress : null} />
+    {run.state === 'succeeded' && run.result_version_id && !run.no_change
+      ? <PublishedItinerary tripId={run.trip_id} versionId={run.result_version_id}
+          initialTrip={generatedPlan?.current_version_id === run.result_version_id ? generatedPlan : undefined}
+          current={trip?.current_version_id === run.result_version_id} />
+      : !run.no_change && run === planRun && planSection}
+    {run.revision?.mode === 'partial' && run.state === 'succeeded' && run.result_version_id && <ItineraryRevisionDiff tripId={run.trip_id} versionId={run.result_version_id} scope={run.revision.scope} noChange={run.no_change} />}</> }));
   if (generatedPlan && !planRun && fallbackPlanRun) planningActivities.push({
-    run: restoredPlan ? { ...fallbackPlanRun, trigger_message_id: null } : fallbackPlanRun,
+    run: restoredPlan || generatedPlan.current_version_id ? { ...fallbackPlanRun, trigger_message_id: null } : fallbackPlanRun,
     content: <>{planSection}</>,
   });
   const beforeMessages = useMemo(() => <>
@@ -714,12 +727,12 @@ function ConversationThread({
     composerPlaceholder: COMPOSER_PLACEHOLDER[flowState],
     composer: <PlanningComposer runtime={runtime.thread} conversationId={resolvedConversationId}
       busy={activeGeneration !== null || restoring || retrying} placeholder={COMPOSER_PLACEHOLDER[flowState]} onStop={stop} />,
-    afterMessages: flowState === 'failed' && liveFailure ? (
+    afterMessages: hasFailure && liveFailure ? (
       <div className="pb-6"><GenerationFailureBubble message={liveFailure} onRetry={retry} /></div>
     ) : null,
     planningActivities,
     beforeMessages,
-  }), [AssistantMessageComponent, flowState, liveFailure, retry, runtime, resolvedConversationId, activeGeneration, restoring, retrying, stop, planningActivities, beforeMessages]);
+  }), [AssistantMessageComponent, flowState, hasFailure, liveFailure, retry, runtime, resolvedConversationId, activeGeneration, restoring, retrying, stop, planningActivities, beforeMessages]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -728,6 +741,8 @@ function ConversationThread({
           <ConversationHeader
             title={title}
             state={flowState}
+            hasPublishedPlan={generatedPlan !== null}
+            revisionLabel={activeGeneration && trip?.revision?.mode === 'partial' ? revisionScopeLabel(trip.revision.scope) : undefined}
             conversationId={conversationId ?? resolvedConversationId}
           />
         )}
@@ -769,7 +784,7 @@ function ConversationThread({
               onClick={() => {
                 setStreamDisconnected(false);
                 runTokenRef.current += 1;
-                setActiveGeneration({ tripId: activeGeneration.tripId, token: runTokenRef.current });
+                setActiveGeneration({ ...activeGeneration, token: runTokenRef.current });
               }}
             >
               重新连接

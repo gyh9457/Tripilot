@@ -25,6 +25,9 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
 }
 
 describe('deriveFlowState', () => {
+  it('shows ongoing partial work even when the published plan remains available', () => {
+    expect(deriveFlowState({ hasMessages: true, trip: makeTrip(), hasFailure: false, generating: true, hasPlan: true })).toBe('generating');
+  });
   it('empty: 无消息', () => {
     expect(
       deriveFlowState({

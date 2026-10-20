@@ -50,6 +50,9 @@ class PlanningRunOut(BaseModel):
     finished_at: datetime | None
     state: str
     history_availability: HistoryAvailability
+    revision: dict | None = None
+    result_version_id: UUID | None = None
+    no_change: bool = False
 
 
 class PlanningRunsPage(BaseModel):

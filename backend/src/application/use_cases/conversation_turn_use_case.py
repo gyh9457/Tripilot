@@ -21,6 +21,7 @@ class TurnResult:
     user_message: Message
     assistant_message: Message
     trip: Trip | None
+    revision: dict | None = None
 
 
 class TurnConversations(Protocol):
@@ -59,6 +60,7 @@ def _reply(parsed: ParsedRequirement, trip: Trip | None, previous_off_topic: boo
         return "好的，已收到需求，正在为你生成行程…"
     if parsed.missing_required:
         prompts = {
+            "revision.scope": "请明确要修改哪一天全天或哪个时段（上午、下午、晚上），范围外安排和酒店默认保留。",
             "destination.city": "想去哪个城市？",
             "date_range.start": "打算什么时候出发、玩几天？",
             "date_range.end": "打算什么时候出发、玩几天？",
@@ -215,11 +217,11 @@ class SubmitConversationTurnUseCase:
             raise ConversationNotFoundError("conversation not found or not owned")
         return TurnResult(parsed, user_message, saved_assistant, trip)
 
-    async def retry_generation(self, conversation_id: UUID, user_id: UUID, operation_id: UUID | None = None) -> Trip:
+    async def retry_generation(self, conversation_id: UUID, user_id: UUID, operation_id: UUID | None = None, source_run_id: UUID | None = None) -> Trip:
         if self.planning is not None:
             if operation_id is None:
                 raise ValueError("operation_id is required")
-            return await self.planning.retry_generation(conversation_id, user_id, operation_id)
+            return await self.planning.retry_generation(conversation_id, user_id, operation_id, source_run_id=source_run_id)
         owned = await self.conversations.get_with_messages(conversation_id, user_id)
         if owned is None:
             raise ConversationNotFoundError("conversation not found or not owned")

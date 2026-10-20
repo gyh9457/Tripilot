@@ -1,5 +1,7 @@
 """Paid entrypoints share reservation, durable replay and atomic generation staging."""
 import asyncio
+import re
+from copy import deepcopy
 from uuid import uuid5, uuid7
 
 from src.application.cleanup import finish_cleanup
@@ -25,6 +27,7 @@ from src.domain.exceptions import (
     DomainError,
     PlanningAdmissionError,
 )
+from src.domain.value_objects.requirement import ParsedRequirement
 
 
 def replay_error(operation):
@@ -123,42 +126,112 @@ class PlanningOperationUseCases:
         replay_error(op)
         if op.response is not None:
             data = op.response
-            return TurnResult(parsed_from(data["parsed"]), message_from(data["user_message"]), message_from(data["assistant_message"]), trip_from(data["trip"]))
+            return TurnResult(parsed_from(data["parsed"]), message_from(data["user_message"]), message_from(data["assistant_message"]), trip_from(data["trip"]), data.get("revision"))
         try:
             with operation_context(op):
                 async with managed_operation(self.operations, op), asyncio.timeout(self.parse_timeout_seconds):
                     owned, trip = await self.reads.context(conversation_id, user_id)
                     if owned is None:
                         raise ConversationNotFoundError("conversation not found or not owned")
+                    if trip is not None and (trip.user_id != user_id or trip.conversation_id != conversation_id):
+                        raise ConversationNotFoundError("trip not found or not owned")
                     messages = [message for message in owned[1] if message.id != message_id]
                     context = build_planning_context(messages, conversation_id, message_id, text, trip=trip)
-                    parsed = await self.extractor.parse(text, context=context)
-                    validate_parsed_requirement(parsed)
-                    context = with_requirement(context, parsed)
-                    has_failure = any(message.type == MessageType.GENERATION_FAILED for message in messages)
-                    generate = parsed.intent == "planning" and parsed.is_complete and (parsed.action == "confirm" or (
-                        trip is not None and (trip.status == TripStatus.GENERATED or has_failure) and parsed.action in ("supplement", "revise")))
-                    if generate:
-                        destination, date_range, preferences = parsed.to_create_params()
-                        trip = self._trip(trip, user_id, conversation_id, destination, date_range, preferences, message_id)
-                    last_assistant = next((message for message in reversed(messages) if message.role == MessageRole.ASSISTANT and message.type is None), None)
-                    previous = last_assistant is not None and last_assistant.content in (_OFF_TOPIC_FIRST, _OFF_TOPIC_LATER)
-                    assistant = Message(id=uuid5(message_id, "assistant"), conversation_id=conversation_id,
-                        role=MessageRole.ASSISTANT, content=_reply(parsed, trip, previous))
-                    result = TurnResult(parsed, user_message, assistant, trip)
-                    staged = await self.operations.complete_response(message_id, encode(result), 200,
-                        trip=trip if generate else None, assistant=assistant)
+                    revision_result = await self._revision_turn(trip, text, messages, conversation_id, user_id, message_id, user_message)
+                    if revision_result is not None:
+                        result, staged = revision_result
+                        assert result.revision is not None
+                        generate = result.revision["state"] == "accepted"
+                        trip = result.trip
+                    else:
+                        result, staged, generate, trip, context = await self._ordinary_turn(
+                            trip, text, messages, conversation_id, user_id, message_id, user_message, context)
             if generate:
                 await self._dispatch(staged, trip, user_id, context)
             return result
         except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001 - Persist every admitted failure before surfacing it.
             await self._failed(op, exc)
 
+    async def _ordinary_turn(self, trip, text, messages, conversation_id, user_id, message_id, user_message, context):
+        parsed = await self.extractor.parse(text, context=context)
+        validate_parsed_requirement(parsed)
+        context = with_requirement(context, parsed)
+        has_failure = any(message.type == MessageType.GENERATION_FAILED for message in messages)
+        generate = parsed.intent == "planning" and parsed.is_complete and (parsed.action == "confirm" or (
+            trip is not None and (trip.status == TripStatus.GENERATED or has_failure) and parsed.action in ("supplement", "revise")))
+        if generate and trip is not None and trip.status == TripStatus.GENERATED:
+            from src.domain.services.itinerary_revision import resolve_revision
+            if resolve_revision(trip, text).mode != "full":
+                parsed = ParsedRequirement(trip.destination, trip.date_range, trip.preferences,
+                                           missing_required=["revision.scope"], action="revise")
+                generate = False
+        if generate:
+            destination, date_range, preferences = parsed.to_create_params()
+            trip = self._trip(trip, user_id, conversation_id, destination, date_range, preferences, message_id)
+        last_assistant = next((message for message in reversed(messages) if message.role == MessageRole.ASSISTANT and message.type is None), None)
+        previous = last_assistant is not None and last_assistant.content in (_OFF_TOPIC_FIRST, _OFF_TOPIC_LATER)
+        assistant = Message(id=uuid5(message_id, "assistant"), conversation_id=conversation_id,
+            role=MessageRole.ASSISTANT, content=_reply(parsed, trip, previous))
+        result = TurnResult(parsed, user_message, assistant, trip)
+        staged = await self.operations.complete_response(message_id, encode(result), 200,
+            trip=trip if generate else None, assistant=assistant)
+        return result, staged, generate, trip, context
+
+
+    async def _revision_turn(self, trip, text, messages, conversation_id, user_id, message_id, user_message):
+        if trip is None or trip.status != TripStatus.GENERATED:
+            return None
+        from src.domain.services.itinerary_revision import resolve_revision
+
+        resolution = resolve_revision(trip, text)
+        instruction = text
+        # Only a short answer to the immediately preceding saved clarification
+        # may complete its scope; unrelated new messages do not revive an edit.
+        scope_answer = re.fullmatch(
+            r"\s*(?:第?[一二三四五六七八九十\d]+天)?\s*(?:上午|下午|晚上|全天)?[。！!\s]*", text
+        )
+        clarification_question = re.fullmatch(
+            r"\s*(?:需要补充什么信息|需要什么信息|补充什么|要补充什么信息|什么意思)[。？?！!\s]*", text
+        )
+        if resolution.mode in {"none", "clarification"} and (scope_answer or clarification_question):
+            pending = await self.reads.pending_revision(conversation_id, user_id)
+            if isinstance(pending, dict) and pending.get("instruction"):
+                instruction = pending['instruction'] if clarification_question else f"{pending['instruction']}，{text}"
+                resolution = resolve_revision(trip, instruction)
+        if resolution.mode in {"none", "full"}:
+            return None
+        parsed = ParsedRequirement(trip.destination, trip.date_range, trip.preferences, action="revise")
+        revision = {"mode": "partial", "state": "clarification", "instruction": instruction}
+        reply = resolution.clarification or "请明确要修改哪一天、哪个时段，以及需要保留的安排。"
+        staged_trip = None
+        if resolution.mode == "partial" and trip.current_version_id is not None:
+            assert resolution.scope is not None
+            revision.update(state="accepted", baseline_version_id=str(trip.current_version_id),
+                            scope=resolution.scope.to_dict())
+            trip = deepcopy(trip)
+            trip.operation_id, trip.run_id = message_id, uuid7()
+            trip.revision = revision
+            staged_trip = trip
+            periods = {"day": "全天", "morning": "上午", "afternoon": "下午", "evening": "晚上"}
+            exclusions = "，排除" + "、".join(resolution.scope.excluded_item_names) if resolution.scope.excluded_item_names else ""
+            reply = f"正在修改第{resolution.scope.day_number}天{periods[resolution.scope.period]}{exclusions}，该范围内活动将重新安排，其余安排保留。原方案仍可查看。"
+        elif resolution.mode == "partial":
+            reply = "当前方案尚无可用的完整版本基线，暂不能安全局部修改。原方案仍可查看。"
+        assistant = Message(id=uuid5(message_id, "assistant"), conversation_id=conversation_id,
+                            role=MessageRole.ASSISTANT, content=reply)
+        result = TurnResult(parsed, user_message, assistant, trip, revision)
+        kwargs = {"trip": staged_trip, "assistant": assistant}
+        if staged_trip is not None:
+            kwargs["revision"] = revision
+        staged = await self.operations.complete_response(message_id, encode(result), 200, **kwargs)
+        return result, staged
+
     @staticmethod
     def _trip(trip, user_id, conversation_id, destination, date_range, preferences, operation_id):
-        trip = trip or Trip(user_id, destination, date_range, preferences, conversation_id=conversation_id)
+        trip = deepcopy(trip) if trip is not None else Trip(user_id, destination, date_range, preferences, conversation_id=conversation_id)
         trip.destination, trip.date_range, trip.preferences = destination, date_range, preferences
         trip.status, trip.operation_id, trip.run_id = TripStatus.PLANNING, operation_id, uuid7()
+        trip.revision = {"mode": "full", "state": "accepted", "baseline_version_id": str(trip.current_version_id) if trip.current_version_id else None}
         return trip
 
     async def create_trip(self, user_id, destination, date_range, preferences, conversation_id, *, operation_id, context=None):
@@ -180,8 +253,8 @@ class PlanningOperationUseCases:
         except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001 - Persist every admitted failure before surfacing it.
             await self._failed(op, exc)
 
-    async def retry_generation(self, conversation_id, user_id, operation_id):
-        op = await self.operations.reserve(operation_id, user_id, "retry", conversation_id, {})
+    async def retry_generation(self, conversation_id, user_id, operation_id, *, source_run_id=None):
+        op = await self.operations.reserve(operation_id, user_id, "retry", conversation_id, {"source_run_id": str(source_run_id)} if source_run_id else {})
         replay_error(op)
         if op.response is not None:
             return trip_from(op.response["trip"])
@@ -191,21 +264,34 @@ class PlanningOperationUseCases:
                     owned, trip = await self.reads.context(conversation_id, user_id)
                     if owned is None or trip is None:
                         raise ConversationNotFoundError("trip not found or not owned")
-                    messages = owned[1]
-                    if trip.status != TripStatus.PLANNING or not any(m.type == MessageType.GENERATION_FAILED for m in messages):
-                        raise ConversationMessageConflictError("generation has not failed")
-                    latest = next((m for m in reversed(messages) if m.role == MessageRole.USER and m.type is None), None)
-                    if latest is None:
-                        raise ConversationMessageConflictError("no planning turn to retry")
-                    context = build_planning_context(messages, conversation_id, latest.id, latest.content, trip=trip)
-                    parsed = await self.extractor.parse(latest.content, context=context)
-                    validate_parsed_requirement(parsed)
-                    if not parsed.is_complete:
-                        raise ConversationMessageConflictError("requirements are incomplete")
-                    context = with_requirement(context, parsed)
-                    destination, dates, preferences = parsed.to_create_params()
-                    trip = self._trip(trip, user_id, conversation_id, destination, dates, preferences, operation_id)
-                    staged = await self.operations.complete_response(operation_id, {"trip": encode(trip)}, 200, trip=trip)
+                    if trip.status == TripStatus.GENERATED:
+                        revision = await self.reads.failed_revision(conversation_id, user_id, source_run_id=source_run_id)
+                        if not isinstance(revision, dict) or revision.get("mode") != "partial":
+                            raise ConversationMessageConflictError("没有可重试的局部修改。")
+                        if revision.get("baseline_version_id") != str(trip.current_version_id):
+                            raise PlanningAdmissionError("stale_itinerary_version", http_status=409)
+                        trip = deepcopy(trip)
+                        trip.operation_id, trip.run_id = operation_id, uuid7()
+                        trip.revision = revision
+                        context = None
+                        staged = await self.operations.complete_response(operation_id, {"trip": encode(trip)}, 200,
+                                                                         trip=trip, revision=revision)
+                    else:
+                        messages = owned[1]
+                        if trip.status != TripStatus.PLANNING or not any(m.type == MessageType.GENERATION_FAILED for m in messages):
+                            raise ConversationMessageConflictError("generation has not failed")
+                        latest = next((m for m in reversed(messages) if m.role == MessageRole.USER and m.type is None), None)
+                        if latest is None:
+                            raise ConversationMessageConflictError("no planning turn to retry")
+                        context = build_planning_context(messages, conversation_id, latest.id, latest.content, trip=trip)
+                        parsed = await self.extractor.parse(latest.content, context=context)
+                        validate_parsed_requirement(parsed)
+                        if not parsed.is_complete:
+                            raise ConversationMessageConflictError("requirements are incomplete")
+                        context = with_requirement(context, parsed)
+                        destination, dates, preferences = parsed.to_create_params()
+                        trip = self._trip(trip, user_id, conversation_id, destination, dates, preferences, operation_id)
+                        staged = await self.operations.complete_response(operation_id, {"trip": encode(trip)}, 200, trip=trip)
             await self._dispatch(staged, trip, user_id, context)
             return trip
         except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001 - Persist every admitted failure before surfacing it.

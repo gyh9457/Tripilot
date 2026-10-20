@@ -115,6 +115,7 @@ class TurnResponse(BaseModel):
     user_message: MessageOut
     assistant_message: MessageOut
     trip: TripOut | None = None
+    revision: dict | None = None
 
 
 class ConversationDetail(BaseModel):

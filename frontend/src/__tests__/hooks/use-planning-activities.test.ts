@@ -146,4 +146,22 @@ describe('usePlanningActivities', () => {
     expect(result.current.entries.r).toHaveLength(1);
     expect(result.current.errors.r).toBe(false);
   });
+  it.each([false, true])('keeps published version identity when older activity backfill finishes later (no_change=%s)', async (noChange) => {
+    const page = { items: [], next_seq: 0, has_more: false, run_state: 'running', history_availability: 'available' };
+    let resolveBackfill!: (value: unknown) => void;
+    mocks.activities.mockResolvedValueOnce(page).mockReturnValueOnce(new Promise(resolve => { resolveBackfill = resolve; }));
+    const { result } = renderHook(() => usePlanningActivities('c', 'o', false));
+    await waitFor(() => expect(result.current.loadingMore).toBe(false));
+    await waitFor(() => expect(mocks.activities).toHaveBeenCalledOnce());
+    act(() => { void result.current.backfill('r'); });
+    await waitFor(() => expect(mocks.activities).toHaveBeenCalledTimes(2));
+    mocks.runs.mockResolvedValue({ items: [{ ...run, state: 'succeeded', result_version_id: 'v1', no_change: noChange, revision: { mode: 'partial' } }], next_cursor: null });
+    act(() => { void result.current.refresh(); });
+    await waitFor(() => expect(result.current.runs[0].result_version_id).toBe('v1'));
+    await act(async () => resolveBackfill({ ...page, run_state: 'succeeded' }));
+    expect(result.current.runs[0].result_version_id).toBe('v1');
+    expect(result.current.runs[0].revision?.mode).toBe('partial');
+    expect(result.current.runs[0].no_change).toBe(noChange);
+  });
+
 });

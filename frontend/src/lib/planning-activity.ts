@@ -1,4 +1,4 @@
-import type { OperationState } from '@/types';
+import type { OperationState, ItineraryRevision } from '@/types';
 
 export const ACTIVITY_CODES = {
   phase: ['queued', 'preparing', 'generating', 'validating', 'enriching', 'saving'],
@@ -26,6 +26,9 @@ export interface ActivityEntry extends PlanningActivity {
 }
 export type HistoryAvailability = 'available' | 'partial' | 'legacy';
 export interface PlanningRun {
+  revision?: ItineraryRevision | null;
+  result_version_id?: string | null;
+  no_change?: boolean;
   conversation_id: string;
   trip_id: string;
   operation_id: string;

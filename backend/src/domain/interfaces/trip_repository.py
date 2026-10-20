@@ -25,3 +25,6 @@ class TripRepository(ABC):
 
     @abstractmethod
     async def update(self, trip: Trip) -> Trip: ...
+
+    async def publish_manual(self, trip: Trip, baseline_version_id: UUID) -> Trip:
+        raise NotImplementedError

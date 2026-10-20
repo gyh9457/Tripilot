@@ -293,4 +293,35 @@ describe('streamTripStatus', () => {
       vi.useRealTimers();
   });
 
+  it('keeps GENERATED active partial revisions open until their operation succeeds', async () => {
+    const onEvent = vi.fn();
+    const controller = new AbortController();
+    const p = streamTripStatus('1', onEvent, controller.signal);
+    const es = MockEventSource.instances[0];
+    const close = vi.spyOn(es, 'close');
+    es.emit('status', JSON.stringify({ trip_id: '1', status: 'GENERATED', operation_state: 'running', operation_id: 'op', run_id: 'run' }));
+    expect(close).not.toHaveBeenCalled();
+    es.emit('status', JSON.stringify({ trip_id: '1', status: 'GENERATED', operation_state: 'succeeded', operation_id: 'op', run_id: 'run' }));
+    await p;
+    expect(onEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it('queries the operation before treating a published trip as a recovered success', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: '1', status: 'GENERATED', operation_id: 'op', run_id: 'run' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ operation_id: 'op', state: 'running', run_id: 'run' }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const controller = new AbortController();
+    const onEvent = vi.fn();
+    const p = streamTripStatus('1', onEvent, controller.signal);
+    const es = MockEventSource.instances[0];
+    const close = vi.spyOn(es, 'close');
+    es.onerror!();
+    await tick(); await tick();
+    expect(fetchMock.mock.calls[1][0]).toContain('/operations/op');
+    expect(close).not.toHaveBeenCalled();
+    expect(onEvent).not.toHaveBeenCalled();
+    controller.abort(); await p;
+  });
+
 });

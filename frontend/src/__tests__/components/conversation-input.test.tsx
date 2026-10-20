@@ -29,6 +29,8 @@ const mockApi = vi.hoisted(() => ({
   list: vi.fn(),
   getConv: vi.fn(),
   getTrip: vi.fn(),
+  version: vi.fn(),
+  versionDiff: vi.fn(),
   streamTripStatus: vi.fn(),
   getOperation: vi.fn(),
   cancelOperation: vi.fn(),
@@ -56,6 +58,8 @@ vi.mock('@/lib/api', () => ({
       parse: mockApi.parse,
       create: mockApi.createTrip,
       get: mockApi.getTrip,
+      version: mockApi.version,
+      versionDiff: mockApi.versionDiff,
       activities: mockApi.activities,
     },
     conversations: {
@@ -149,6 +153,78 @@ describe('ConversationInput', () => {
     localStorage.clear();
     mockApi.cancelOperation.mockReset();
     mockApi.cancelOperation.mockResolvedValue({ operation_id: 'op', state: 'cancelled' });
+  });
+
+
+  it('keeps the published plan during a partial run and displays saved diff in its successful reply', async () => {
+    const scope = { day_number: 2, period: 'afternoon' as const };
+    const original = { id: 't', status: 'GENERATED', operation_id: 'op1', run_id: 'r1', published_run_id: 'r1', current_version_id: 'v1',
+      conversation_id: 'c-existing', destination: complete.destination, date_range: complete.date_range, preferences: complete.preferences,
+      created_at: '2026-10-16T00:00:02Z', days: [{ id: 'd2', day_number: 2, date: '2026-09-06', items: [{ id: 'old', name: '旧公园', type: 'activity', description: '原安排', order: 1 }] }] };
+    const messages = [{ id: 'u1', role: 'user', content: '规划', created_at: '2026-10-16T00:00:00Z' }, { id: 'a1', role: 'assistant', content: '原方案', created_at: '2026-10-16T00:00:01Z' }];
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', messages, trip_id: 't' });
+    mockApi.getTrip.mockResolvedValue(original);
+    mockApi.version.mockResolvedValue({ id: "v1", sequence: 1, snapshot: original });
+    mockApi.getOperation.mockResolvedValue({ operation_id: 'op1', state: 'succeeded' });
+    const oldRun = { conversation_id: 'c-existing', trip_id: 't', operation_id: 'op1', run_id: 'r1', trigger_message_id: 'u1', created_at: '2026-10-16T00:00:01Z', state: 'succeeded', history_availability: 'available', result_version_id: 'v1' };
+    let runs: unknown[] = [oldRun];
+    mockApi.planningRuns.mockImplementation(async () => ({ items: runs, next_cursor: null }));
+    mockApi.activities.mockImplementation(async (_trip, runId) => ({ items: [], has_more: false, next_seq: 0, run_state: (runs as { run_id: string; state: string }[]).find(run => run.run_id === runId)?.state ?? 'succeeded', history_availability: 'available' }));
+    let onStatus!: (value: unknown) => void;
+    mockApi.streamTripStatus.mockImplementation((_id, callback) => { onStatus = callback; return new Promise(() => {}); });
+    const revision = { mode: 'partial', state: 'accepted', baseline_version_id: 'v1', scope };
+    mockApi.turn.mockImplementation(async (_conversation, messageId, text) => {
+      runs = [{ ...oldRun, operation_id: messageId, run_id: 'r2', trigger_message_id: messageId, state: 'running', revision, result_version_id: null, created_at: new Date().toISOString() }, oldRun];
+      return { parsed: complete, user_message: { id: messageId, role: 'user', content: text }, assistant_message: { id: 'a2', role: 'assistant', content: '正在局部修改' }, revision,
+        trip: { ...original, operation_id: messageId, run_id: 'r2', revision } };
+    });
+    render(<ConversationInput conversationId="c-existing" />);
+    await screen.findByText('旧公园', { exact: false });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Message input'), '只把第二天下午改成室内活动');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(mockApi.streamTripStatus).toHaveBeenCalledOnce());
+    expect(screen.getByRole('link', { name: '查看行程 →' })).toBeInTheDocument();
+    expect(screen.getByText('旧公园', { exact: false })).toBeInTheDocument();
+    await act(async () => onStatus({ trip_id: 't', run_id: 'r1', status: 'GENERATED', operation_state: 'failed', failed: true }));
+    expect(screen.queryByTestId('generation-failure-bubble')).not.toBeInTheDocument();
+    await act(async () => onStatus({ trip_id: 't', run_id: 'r2', status: 'GENERATED', operation_state: 'running' }));
+    expect(screen.queryByText('新博物馆', { exact: false })).not.toBeInTheDocument();
+    const next = { ...original, operation_id: mockApi.turn.mock.calls[0][1], run_id: 'r2', published_run_id: 'r2', current_version_id: 'v2', revision,
+      days: [{ ...original.days[0], items: [{ ...original.days[0].items[0], id: 'new', name: '新博物馆' }] }] };
+    mockApi.getTrip.mockResolvedValue(next);
+    runs = [{ ...(runs[0] as object), state: 'succeeded', result_version_id: 'v2' }, oldRun];
+    mockApi.version.mockImplementation(async (_trip, version) => ({ id: version, scope, snapshot: version === 'v1' ? original : next, change_summary: '第二天下午已更新' }));
+    mockApi.versionDiff.mockResolvedValue({ from_version_id: 'v1', to_version_id: 'v2', changes: [{ kind: 'replaced', before: { name: '旧公园' }, after: { name: '新博物馆' }, changed_fields: ['name'] }], derived_changes: [] });
+    await act(async () => onStatus({ trip_id: 't', run_id: 'r2', status: 'GENERATED', operation_state: 'succeeded' }));
+    await screen.findByText('新博物馆', { exact: false });
+    await waitFor(() => expect(screen.getByText('旧公园', { exact: false }).closest('[data-role="assistant"]')).toHaveTextContent('原方案'));
+    expect(screen.getAllByTestId('plan-day-section')).toHaveLength(2);
+    await user.click(await screen.findByRole('button', { name: '查看本次差异' }));
+    expect(await screen.findByText('修改前：旧公园')).toBeInTheDocument();
+    expect(screen.getByText('修改后：新博物馆')).toBeInTheDocument();
+    const comparison = screen.getByRole('region', { name: '本次差异' });
+    await waitFor(() => expect(screen.getByRole('region', { name: '本次差异' }).closest('[data-role="assistant"]')).toHaveTextContent('正在局部修改'));
+    expect(comparison).toBeInTheDocument();
+  });
+
+  it('does not duplicate the old plan in a successful no-change reply', async () => {
+    const plan = { id: 't', status: 'GENERATED', current_version_id: 'v1', published_run_id: 'r1', run_id: 'r2',
+      destination: complete.destination, date_range: complete.date_range, preferences: complete.preferences,
+      days: [{ id: 'd1', day_number: 1, items: [{ id: 'i1', name: '原活动', type: 'activity', order: 0 }] }] };
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', trip_id: 't', messages: [
+      { id: 'u1', role: 'user', content: '生成' }, { id: 'a1', role: 'assistant', content: '第一轮' },
+      { id: 'u2', role: 'user', content: '修改' }, { id: 'a2', role: 'assistant', content: '第二轮' },
+    ] });
+    mockApi.getTrip.mockResolvedValue(plan);
+    mockApi.planningRuns.mockResolvedValue({ items: [
+      { trip_id: 't', run_id: 'r1', operation_id: 'op1', trigger_message_id: 'u1', state: 'succeeded', result_version_id: 'v1', created_at: '2026-10-19T00:00:00Z' },
+      { trip_id: 't', run_id: 'r2', operation_id: 'op2', trigger_message_id: 'u2', state: 'succeeded', result_version_id: 'v1', no_change: true, revision: { mode: 'partial' }, created_at: '2026-10-19T00:01:00Z' },
+    ], next_cursor: null });
+    render(<ConversationInput conversationId="c-existing" />);
+    await screen.findByText('无实际变化，继续使用原方案。');
+    expect(screen.getAllByTestId('published-itinerary')).toHaveLength(1);
+    expect(screen.getByText('原活动', { exact: false }).closest('[data-role="assistant"]')).toHaveTextContent('第一轮');
   });
 
   it('stops parsing and queued messages without replacing the draft or showing a notice', async () => {
@@ -295,14 +371,14 @@ describe('ConversationInput', () => {
     expect(reply.textContent!.indexOf('规划已完成')).toBeLessThan(reply.textContent!.indexOf('行程已经生成好了'));
   });
 
-  it('resolves a restored plan owner on older run pages without duplicating the cancelled run', async () => {
+  it.each([false, true])('resolves a restored plan owner on older run pages without duplicating the cancelled run (versioned=%s)', async (versioned) => {
     const messages = Array.from({ length: 21 }, (_, index) => [
       { id: `u${index + 1}`, role: 'user', content: `需求${index + 1}`, created_at: `2026-10-16T00:${String(index).padStart(2, '0')}:00Z` },
       { id: `a${index + 1}`, role: 'assistant', content: `接纳${index + 1}`, created_at: `2026-10-16T00:${String(index).padStart(2, '0')}:01Z` },
     ]).flat();
     const run = (index: number) => ({ conversation_id: 'c-existing', trip_id: 't', operation_id: `op${index}`, run_id: `r${index}`, trigger_message_id: `u${index}`, created_at: `2026-10-16T00:${String(index - 1).padStart(2, '0')}:02Z`, state: index === 1 ? 'succeeded' : 'cancelled', history_availability: 'available' });
     mockApi.getConv.mockResolvedValue({ id: 'c-existing', trip_id: 't', messages });
-    mockApi.getTrip.mockResolvedValue({ id: 't', status: 'GENERATED', run_id: 'r21', operation_id: 'op21', created_at: '2026-10-16T00:00:02Z', destination: complete.destination, date_range: complete.date_range, days: [] });
+    mockApi.getTrip.mockResolvedValue({ ...(versioned ? { current_version_id: 'v1', published_run_id: 'r1', revision: { mode: 'partial' } } : {}), id: 't', status: 'GENERATED', run_id: 'r21', operation_id: 'op21', created_at: '2026-10-16T00:00:02Z', destination: complete.destination, date_range: complete.date_range, days: [] });
     mockApi.activities.mockResolvedValue({ items: [], next_seq: 0, has_more: false, run_state: 'cancelled', history_availability: 'available' });
     let resolveOlder!: (page: unknown) => void;
     mockApi.planningRuns.mockResolvedValueOnce({ items: Array.from({ length: 20 }, (_, index) => run(21 - index)), next_cursor: 'older' });
@@ -743,6 +819,19 @@ describe('ConversationInput', () => {
     await waitFor(() => expect(mockApi.streamTripStatus).toHaveBeenCalledTimes(2));
     expect(mockApi.turn).toHaveBeenCalledOnce();
     expect(mockApi.retryGeneration).not.toHaveBeenCalled();
+  });
+
+  it('reconnects a published partial edit when the operation lookup fails during refresh', async () => {
+    mockApi.getConv.mockResolvedValue({ id: 'c-existing', messages: [], trip_id: 'trip-xyz', active_operation_id: 'op' });
+    mockApi.getTrip.mockResolvedValue({
+      id: 'trip-xyz', status: 'GENERATED', operation_id: 'op', run_id: 'run',
+      revision: { mode: 'partial' }, days: [],
+      destination: complete.destination, date_range: complete.date_range, preferences: complete.preferences,
+    });
+    mockApi.getOperation.mockRejectedValue(new ApiError('unavailable', 503, 'unavailable'));
+    render(<ConversationInput conversationId="c-existing" />);
+    await waitFor(() => expect(mockApi.streamTripStatus).toHaveBeenCalled());
+    expect(mockApi.turn).not.toHaveBeenCalled();
   });
 
   it('restores interrupted state from persistence even without failure messages', async () => {

@@ -244,8 +244,20 @@ class TripUseCases:
             raise TripNotFoundError("trip not found")
         return trip
 
-    async def update_trip(self, trip: Trip) -> Trip:
+    async def update_trip(self, trip: Trip, *, baseline_version_id: UUID | None = None) -> Trip:
+        if baseline_version_id is not None:
+            return await self.trips.publish_manual(trip, baseline_version_id)
         return await self.trips.update(trip)
+
+    async def get_version(self, trip_id: UUID, user_id: UUID, version_id: UUID) -> dict:
+        if self.planning is None:
+            raise TripNotFoundError("version not found")
+        return await self.planning.reads.version(trip_id, user_id, version_id)
+
+    async def get_version_diff(self, trip_id: UUID, user_id: UUID, version_id: UUID) -> dict:
+        if self.planning is None:
+            raise TripNotFoundError("version not found")
+        return await self.planning.reads.version_diff(trip_id, user_id, version_id)
 
     async def delete_trip(self, trip_id: UUID, user_id: UUID) -> None:
         await self.trips.delete(trip_id, user_id)

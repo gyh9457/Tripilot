@@ -40,7 +40,12 @@ export function usePlanningActivities(
       const previous = map.get(run.run_id);
       map.set(
         run.run_id,
-        previous && !runIsActive(previous.state) && runIsActive(run.state) ? previous : run,
+        previous && !runIsActive(previous.state) && runIsActive(run.state) ? previous : {
+          ...run,
+          result_version_id: previous?.result_version_id ?? run.result_version_id,
+          revision: previous?.revision ?? run.revision,
+          no_change: previous?.result_version_id ? previous.no_change ?? run.no_change : run.no_change,
+        },
       );
     }
     runsRef.current = [...map.values()].sort(

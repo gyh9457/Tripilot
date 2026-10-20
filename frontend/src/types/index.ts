@@ -51,7 +51,59 @@ export type OperationState =
   | 'reserved' | 'dispatch_pending' | 'queued' | 'running' | 'suspect'
   | 'succeeded' | 'failed' | 'timed_out' | 'interrupted' | 'cancel_requested' | 'cancelled';
 
+export interface RevisionScope {
+  day_id?: string;
+  day_number?: number;
+  date?: string | null;
+  period?: 'day' | 'morning' | 'afternoon' | 'evening';
+  hotel_replacement?: boolean;
+}
+
+export interface ItineraryRevision {
+  mode: 'partial' | 'full';
+  state: 'accepted' | 'clarification';
+  baseline_version_id?: string | null;
+  scope?: RevisionScope | null;
+}
+
+export interface ItineraryVersion {
+  id: string;
+  trip_id: string;
+  parent_version_id: string | null;
+  sequence: number;
+  snapshot: Pick<Trip, 'id' | 'destination' | 'date_range' | 'preferences' | 'days' | 'conversation_id' | 'created_at'>;
+  change_kind: string;
+  scope?: RevisionScope | null;
+  change_summary: string;
+  operation_id: string | null;
+  run_id: string | null;
+  created_at: string;
+}
+
+export interface ItineraryChange {
+  kind: 'added' | 'removed' | 'replaced' | 'modified';
+  day_id?: string;
+  day_number?: number;
+  date?: string | null;
+  period?: RevisionScope['period'] | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  changed_fields: string[];
+}
+
+export interface ItineraryVersionDiff {
+  from_version_id: string | null;
+  to_version_id: string;
+  baseline?: boolean;
+  scope?: RevisionScope | null;
+  changes: ItineraryChange[];
+  derived_changes: { field: string; day_id?: string; item_id?: string; before: unknown; after: unknown }[];
+}
+
 export interface OperationStatus {
+  revision?: ItineraryRevision | null;
+  result_version_id?: string | null;
+  no_change?: boolean;
   operation_id: string;
   state: OperationState;
   trip_id?: string | null;
@@ -60,6 +112,9 @@ export interface OperationStatus {
 }
 
 export interface Trip {
+  current_version_id?: string | null;
+  published_run_id?: string | null;
+  revision?: ItineraryRevision | null;
   operation_id?: string | null;
   run_id?: string | null;
   id: string;
@@ -102,6 +157,7 @@ export interface ParseRequirementRequest {
 }
 
 export interface ConversationTurn {
+  revision?: ItineraryRevision | null;
   parsed: ParsedRequirement;
   user_message: ConversationMessage;
   assistant_message: ConversationMessage;
