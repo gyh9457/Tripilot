@@ -267,7 +267,8 @@ def overlay(run: Run, helper: str, browser: str, subnet: int, ports: tuple[int, 
             "    extra_hosts:", f"      mcp.amap.com: {fixture_ip}", f"      llm.tripilot.test: {fixture_ip}",
             f"      fonts.googleapis.com: {fixture_ip}", f"      fonts.gstatic.com: {fixture_ip}",
             f"      tripilot.test: {proxy_ip}",
-            f"    dns: [{fixture_ip}]", "    environment:", f"      ALLOW_TCP: {allowed}", f"      DNS_IP: {fixture_ip}",
+            f"    dns: [{fixture_ip}]", "    dns_opt: ['ndots:0']", "    environment:",
+            f"      ALLOW_TCP: {allowed}", f"      DNS_IP: {fixture_ip}",
             "    healthcheck:", "      test: [CMD, test, -f, /tmp/firewall-ready]",
             "      interval: 1s", "      timeout: 1s", "      retries: 20", "    networks:"]
         for network in networks:

@@ -49,8 +49,10 @@ async def on_shutdown(ctx) -> None:
 
 
 class WorkerSettings:
-    job_timeout = settings.planning_job_timeout_seconds
-    job_completion_wait = settings.planning_job_timeout_seconds
+    # Let generate_itinerary's own timeout classify the run and persist its
+    # terminal state before ARQ cancels the job.
+    job_timeout = settings.planning_job_timeout_seconds + settings.database_pool_timeout_seconds + 20
+    job_completion_wait = job_timeout
     max_jobs = settings.planning_execution_limit
     retry_jobs = True
     max_tries = ceil(settings.planning_queue_timeout_seconds / 2) + 2
