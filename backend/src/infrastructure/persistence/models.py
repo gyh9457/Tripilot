@@ -1,7 +1,7 @@
 import uuid
 from datetime import date as date_type, datetime, time, timezone
 
-from sqlalchemy import JSON, Boolean, Column, Integer, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, Integer, Text, UniqueConstraint, ForeignKey, ForeignKeyConstraint, Uuid
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -48,6 +48,7 @@ class TripModel(SQLModel, table=True):
     # 软删时间戳。读取层 WHERE deleted_at IS NULL 过滤；
     # 删除不再用 TripStatus.DELETED 枚举，枚举已砍（设计决策 6）。
     current_run_id: uuid.UUID | None = Field(default=None, index=True)
+    current_version_id: uuid.UUID | None = Field(default=None, sa_column=Column(Uuid, ForeignKey("itinerary_versions.id", name="fk_trip_current_version", use_alter=True), nullable=True))
     deleted_at: datetime | None = Field(default=None, index=True)
     user: UserModel | None = Relationship(back_populates="trips")
     days: list["DayModel"] = Relationship(
@@ -142,6 +143,30 @@ class PlanningOperationModel(SQLModel, table=True):
     response: dict | None = Field(default=None, sa_column=Column(JSON))
     response_status: int | None = None
     error: dict | None = Field(default=None, sa_column=Column(JSON))
+    revision: dict | None = Field(default=None, sa_column=Column(JSON))
+    result_version_id: uuid.UUID | None = Field(default=None)
+    no_change: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default="false"))
+
+
+class ItineraryVersionModel(SQLModel, table=True):
+    __tablename__ = "itinerary_versions"
+    __table_args__ = (
+        UniqueConstraint("trip_id", "sequence"),
+        UniqueConstraint("trip_id", "id"),
+        ForeignKeyConstraint(["trip_id", "parent_version_id"], ["itinerary_versions.trip_id", "itinerary_versions.id"], name="fk_version_parent_same_trip"),
+    )
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    trip_id: uuid.UUID = Field(foreign_key="trips.id", index=True)
+    parent_version_id: uuid.UUID | None = None
+    sequence: int
+    snapshot_schema_version: int = 1
+    snapshot: dict = Field(sa_column=Column(JSON, nullable=False))
+    change_kind: str = Field(max_length=16)
+    scope: dict | None = Field(default=None, sa_column=Column(JSON))
+    change_summary: str = ""
+    operation_id: uuid.UUID | None = Field(default=None, foreign_key="planning_operations.operation_id")
+    run_id: uuid.UUID | None = Field(default=None, foreign_key="planning_runs.run_id", unique=True)
+    created_at: datetime = Field(default_factory=_utc_now)
 
 
 class PlanningRunModel(SQLModel, table=True):

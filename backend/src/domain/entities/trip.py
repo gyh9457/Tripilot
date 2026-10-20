@@ -67,3 +67,6 @@ class Trip:
     # Response projection of the durable current operation; Trip.status stays two-state.
     operation_id: UUID | None = None
     run_id: UUID | None = None
+    current_version_id: UUID | None = None
+    published_run_id: UUID | None = None
+    revision: dict | None = None

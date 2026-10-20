@@ -129,7 +129,8 @@ def write_report(report: dict, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(safe, ensure_ascii=False, indent=2) + "\n")
     lines = [
-        "# Planning Eval v1",
+        "# Planning Eval v1" if safe["metadata"].get("case_version", "planning-v1") == "planning-v1"
+        else f"# Planning Eval — {safe['metadata']['case_version']}",
         "",
         f"Mode: {safe['metadata']['mode']}",
         "",
@@ -163,10 +164,15 @@ def write_report(report: dict, path: Path) -> None:
                 "```json",
                 json.dumps(
                     {
-                        "turns": case["output"].get("turns"),
-                        "plan": case["output"].get("plan"),
-                        "error": case["output"].get("error"),
-                        "quality_error": case["output"].get("quality_error"),
+                        **({key: case["output"].get(key) for key in (
+                            "outcome", "scope", "after", "diff", "replacements", "indoor_evidence",
+                            "generation_requests", "mcp_calls", "error",
+                        )} if case["input"].get("case_type") == "partial" else {
+                            "turns": case["output"].get("turns"),
+                            "plan": case["output"].get("plan"),
+                            "error": case["output"].get("error"),
+                            "quality_error": case["output"].get("quality_error"),
+                        }),
                     },
                     ensure_ascii=False,
                     indent=2,

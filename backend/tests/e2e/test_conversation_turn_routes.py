@@ -54,10 +54,11 @@ async def test_turn_recovers_requirements_after_new_request_and_generates_with_c
 
     revised = await turn("保留第一天，第二天不要爬山，换成室内活动")
     assert revised.status_code == 200
-    assert revised.json()["trip"]["status"] == "PLANNING"
-    context = client.turn_extractor.contexts[-1]
-    assert context.trip_summary["days"][0]["items"][0]["name"] == "浅草寺"
-    assert client.queue.jobs[-1][2].trip_summary is not None
+    # This legacy fixture has only one generated day for a five-day range;
+    # a request for its absent second day must clarify, never broaden to full.
+    assert revised.json()["trip"]["status"] == "GENERATED"
+    assert revised.json()["revision"]["state"] == "clarification"
+    assert client.queue.jobs == []
 
 
 async def test_turn_rejects_foreign_history_and_client_supplied_context(client):

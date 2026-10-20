@@ -18,6 +18,9 @@ def _status(op):
     return {"operation_id": str(op.operation_id), "state": op.state,
         **({"trip_id": str(op.trip_id)} if op.trip_id else {}),
         **({"run_id": str(op.run_id)} if op.run_id else {}),
+        **({"revision": op.revision} if op.revision else {}),
+        **({"result_version_id": str(op.result_version_id)} if op.result_version_id else {}),
+        **({"no_change": op.no_change} if op.revision or op.no_change else {}),
         **({"error": {"code": op.error["error"], "message": op.error["message"]}} if op.error else {})}
 
 

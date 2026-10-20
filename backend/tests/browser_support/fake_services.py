@@ -13,7 +13,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ClientNotification, ClientRequest, JSONRPCNotification, JSONRPCRequest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from tests.browser_support.scenarios import POI_RESULT, classify_request, response_message
+from tests.browser_support.scenarios import POI_RESULT, REVISION_POI_RESULT, classify_request, response_message
 from tests.concurrency_support.controls import (
     ConcurrencyControls,
     ConfigureRequest,
@@ -59,10 +59,10 @@ def create_app(*, gate_timeout: float = 30, transport_security=None,
     @mcp.tool(structured_output=False)
     async def maps_text_search(keywords: str, city: str | None = None) -> str:
         """Search deterministic Xiamen POIs; keywords is required."""
-        if keywords not in ("鼓浪屿", "南普陀寺") or city not in (None, "厦门"):
+        if keywords not in ("鼓浪屿", "南普陀寺", "厦门博物馆") or city not in (None, "厦门"):
             violations.append("unexpected maps_text_search arguments")
             raise ValueError("unexpected maps_text_search arguments")
-        return json.dumps(POI_RESULT, ensure_ascii=False)
+        return json.dumps(REVISION_POI_RESULT if keywords == "厦门博物馆" else POI_RESULT, ensure_ascii=False)
 
     mcp_app = mcp.streamable_http_app(json_response=True, stateless_http=not stateful_mcp,
                                     transport_security=transport_security)
@@ -105,7 +105,7 @@ def create_app(*, gate_timeout: float = 30, transport_security=None,
                 arguments = params.get("arguments")
                 if (not isinstance(arguments, dict)
                         or set(arguments) - {"keywords", "city"}
-                        or arguments.get("keywords") not in ("鼓浪屿", "南普陀寺")
+                        or arguments.get("keywords") not in ("鼓浪屿", "南普陀寺", "厦门博物馆")
                         or arguments.get("city") not in (None, "厦门")):
                     violations.append("unexpected maps_text_search arguments")
                     return error("unexpected maps_text_search arguments")
@@ -219,13 +219,13 @@ def create_app(*, gate_timeout: float = 30, transport_security=None,
             return await chat_response(payload, stage)
 
     async def chat_response(payload, stage):
-        if browser_gate and stage.startswith("generation_"):
+        if browser_gate and stage.startswith(("generation_", "revision_")):
             try:
                 await asyncio.wait_for(released.wait(), timeout=gate_timeout)
             except TimeoutError:
                 violations.append("generation gate timeout; browser did not release within budget")
                 return error("generation gate timeout")
-        if stage.startswith("generation_") and scenario == "failure":
+        if stage.startswith(("generation_", "revision_")) and scenario == "failure":
             return error("deterministic E2E generation failure", "e2e_generation_failure")
         message = response_message(payload, allow_failure_fallback=stage == "generation_fallback")
         return {"id": "chatcmpl-e2e", "object": "chat.completion", "created": 1,

@@ -1,0 +1,2363 @@
+{
+  "metadata": {
+    "case_version": "partial-revisions-v1",
+    "scoring_version": "partial-1",
+    "mode": "contract",
+    "case_digest": "efbdbed31a0017dbba488e88580c1a915d64c739328af81e7a2491d0c6c76242",
+    "case_ids": [
+      "PR-EXCLUDE-DAY",
+      "PR-EXCLUDE-NAME-REJECT",
+      "PR-EXCLUDE-DESCRIPTION-REJECT",
+      "PR-EXCLUDE-SCOPE-CLARIFY"
+    ],
+    "git_revision": "170c268dd44596bbdf741fc98a4b10feea803407",
+    "source_digest": "ceca83f5fb35c023ac592ec7b08c133b0c193406e00bffd6ee05f7ede4a62d9d",
+    "started_at": "2026-10-19T07:11:25.264238+00:00",
+    "completed_at": "2026-10-19T07:11:25.357263+00:00",
+    "model": {
+      "name": "scripted",
+      "temperature": null,
+      "timeout_seconds": null,
+      "endpoint_digest": null
+    },
+    "mcp": {
+      "PR-EXCLUDE-DAY": "unavailable",
+      "PR-EXCLUDE-NAME-REJECT": "unavailable",
+      "PR-EXCLUDE-DESCRIPTION-REJECT": "unavailable",
+      "PR-EXCLUDE-SCOPE-CLARIFY": "unavailable"
+    }
+  },
+  "cases": [
+    {
+      "id": "PR-EXCLUDE-DAY",
+      "category": "relative",
+      "input": {
+        "id": "PR-EXCLUDE-DAY",
+        "version": "partial-revisions-v1",
+        "case_type": "partial",
+        "category": "relative",
+        "mcp": "unavailable",
+        "dates": [
+          "2027-04-10",
+          "2027-04-11"
+        ],
+        "turns": [
+          {
+            "text": "修改第一天全天，移除西湖并换成其他活动，保留酒店。"
+          }
+        ],
+        "baseline": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "candidate_responses": [
+          {
+            "items": [
+              {
+                "replaces_item_id": "00000000-0000-0000-0000-000000000100",
+                "type": "activity",
+                "name": "城市博物馆",
+                "description": "参观展览",
+                "start_time": "09:00",
+                "end_time": "11:00"
+              }
+            ]
+          }
+        ],
+        "tool_result": {
+          "pois": []
+        },
+        "expected": {
+          "outcome": "succeeded",
+          "day_id": "00000000-0000-0000-0000-000000000010",
+          "target_item_ids": [
+            "00000000-0000-0000-0000-000000000100"
+          ],
+          "names": [
+            "城市博物馆"
+          ]
+        },
+        "checks": [
+          {
+            "id": "outcome",
+            "kind": "revision_outcome",
+            "dimension": "revision_outcome"
+          },
+          {
+            "id": "untouched",
+            "kind": "revision_preservation",
+            "dimension": "untouched_preservation"
+          },
+          {
+            "id": "derived",
+            "kind": "revision_derived",
+            "dimension": "revision_derived"
+          },
+          {
+            "id": "diff",
+            "kind": "revision_diff",
+            "dimension": "diff_consistency"
+          },
+          {
+            "id": "requirements",
+            "kind": "revision_requirements",
+            "dimension": "modification_requirements"
+          }
+        ]
+      },
+      "output": {
+        "before": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "after": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2026-10-19T07:11:25.315938",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": null,
+              "items": [
+                {
+                  "id": "d74e4624-dde3-4a3c-b29b-67603a5f479f",
+                  "type": "activity",
+                  "name": "城市博物馆",
+                  "description": "参观展览",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "turns": [
+          {
+            "text": "修改第一天全天，移除西湖并换成其他活动，保留酒店。"
+          }
+        ],
+        "outcome": "succeeded",
+        "scope": {
+          "day_id": "00000000-0000-0000-0000-000000000010",
+          "day_number": 1,
+          "date": "2027-04-10",
+          "period": "day",
+          "target_item_ids": [
+            "00000000-0000-0000-0000-000000000100"
+          ],
+          "protected_item_ids": [
+            "00000000-0000-0000-0000-000000000201",
+            "00000000-0000-0000-0000-000000000202",
+            "00000000-0000-0000-0000-000000000203",
+            "00000000-0000-0000-0000-000000000204",
+            "00000000-0000-0000-0000-000000000205"
+          ],
+          "protected_day_ids": [
+            "00000000-0000-0000-0000-000000000020"
+          ],
+          "instruction": "修改第一天全天，移除西湖并换成其他活动，保留酒店。",
+          "indoor_required": false,
+          "hotel_replacement": false,
+          "deletion_requested": false,
+          "excluded_item_names": [
+            "西湖"
+          ],
+          "excluded_poi_ids": []
+        },
+        "replacements": {
+          "00000000-0000-0000-0000-000000000100": "d74e4624-dde3-4a3c-b29b-67603a5f479f"
+        },
+        "diff": {
+          "changes": [
+            {
+              "kind": "replaced",
+              "day_id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "period": null,
+              "before": {
+                "id": "00000000-0000-0000-0000-000000000100",
+                "type": "activity",
+                "name": "西湖",
+                "description": "原有西湖",
+                "location": null,
+                "start_time": "09:00:00",
+                "end_time": "11:00:00",
+                "order": 0
+              },
+              "after": {
+                "id": "d74e4624-dde3-4a3c-b29b-67603a5f479f",
+                "type": "activity",
+                "name": "城市博物馆",
+                "description": "参观展览",
+                "location": null,
+                "start_time": "09:00:00",
+                "end_time": "11:00:00",
+                "order": 0
+              },
+              "changed_fields": [
+                "name",
+                "description"
+              ]
+            }
+          ],
+          "derived_changes": [
+            {
+              "field": "cover_image",
+              "day_id": "00000000-0000-0000-0000-000000000010",
+              "before": "https://example.invalid/day1",
+              "after": null
+            },
+            {
+              "field": "updated_at",
+              "before": "2027-01-01T00:00:00",
+              "after": "2026-10-19T07:11:25.315938"
+            }
+          ]
+        },
+        "generation_requests": 1,
+        "mcp_calls": 0,
+        "indoor_evidence": {},
+        "source_after": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "scores": [
+        {
+          "id": "outcome",
+          "dimension": "revision_outcome",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "succeeded",
+            "expected_outcome": "succeeded",
+            "predicate": "revision_outcome"
+          }
+        },
+        {
+          "id": "untouched",
+          "dimension": "untouched_preservation",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "succeeded",
+            "expected_outcome": "succeeded",
+            "predicate": "revision_preservation"
+          }
+        },
+        {
+          "id": "derived",
+          "dimension": "revision_derived",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "succeeded",
+            "expected_outcome": "succeeded",
+            "predicate": "revision_derived"
+          }
+        },
+        {
+          "id": "diff",
+          "dimension": "diff_consistency",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "succeeded",
+            "expected_outcome": "succeeded",
+            "predicate": "revision_diff"
+          }
+        },
+        {
+          "id": "requirements",
+          "dimension": "modification_requirements",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "succeeded",
+            "expected_outcome": "succeeded",
+            "predicate": "revision_requirements"
+          }
+        }
+      ]
+    },
+    {
+      "id": "PR-EXCLUDE-NAME-REJECT",
+      "category": "relative",
+      "input": {
+        "id": "PR-EXCLUDE-NAME-REJECT",
+        "version": "partial-revisions-v1",
+        "case_type": "partial",
+        "category": "relative",
+        "mcp": "unavailable",
+        "dates": [
+          "2027-04-10",
+          "2027-04-11"
+        ],
+        "turns": [
+          {
+            "text": "修改第一天全天，移除西湖并换成其他活动，保留酒店。"
+          }
+        ],
+        "baseline": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "candidate_responses": [
+          {
+            "items": [
+              {
+                "replaces_item_id": "00000000-0000-0000-0000-000000000100",
+                "type": "activity",
+                "name": "西湖游览",
+                "description": "参观展览",
+                "start_time": "09:00",
+                "end_time": "11:00"
+              }
+            ]
+          }
+        ],
+        "tool_result": {
+          "pois": []
+        },
+        "expected": {
+          "outcome": "rejected",
+          "day_id": "00000000-0000-0000-0000-000000000010",
+          "target_item_ids": [
+            "00000000-0000-0000-0000-000000000100"
+          ],
+          "names": [
+            "城市博物馆"
+          ]
+        },
+        "checks": [
+          {
+            "id": "outcome",
+            "kind": "revision_outcome",
+            "dimension": "revision_outcome"
+          },
+          {
+            "id": "untouched",
+            "kind": "revision_preservation",
+            "dimension": "untouched_preservation"
+          },
+          {
+            "id": "derived",
+            "kind": "revision_derived",
+            "dimension": "revision_derived"
+          },
+          {
+            "id": "diff",
+            "kind": "revision_diff",
+            "dimension": "diff_consistency"
+          }
+        ]
+      },
+      "output": {
+        "before": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "after": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "turns": [
+          {
+            "text": "修改第一天全天，移除西湖并换成其他活动，保留酒店。"
+          }
+        ],
+        "outcome": "rejected",
+        "scope": {
+          "day_id": "00000000-0000-0000-0000-000000000010",
+          "day_number": 1,
+          "date": "2027-04-10",
+          "period": "day",
+          "target_item_ids": [
+            "00000000-0000-0000-0000-000000000100"
+          ],
+          "protected_item_ids": [
+            "00000000-0000-0000-0000-000000000201",
+            "00000000-0000-0000-0000-000000000202",
+            "00000000-0000-0000-0000-000000000203",
+            "00000000-0000-0000-0000-000000000204",
+            "00000000-0000-0000-0000-000000000205"
+          ],
+          "protected_day_ids": [
+            "00000000-0000-0000-0000-000000000020"
+          ],
+          "instruction": "修改第一天全天，移除西湖并换成其他活动，保留酒店。",
+          "indoor_required": false,
+          "hotel_replacement": false,
+          "deletion_requested": false,
+          "excluded_item_names": [
+            "西湖"
+          ],
+          "excluded_poi_ids": []
+        },
+        "replacements": {},
+        "diff": {
+          "changes": [],
+          "derived_changes": []
+        },
+        "generation_requests": 2,
+        "mcp_calls": 0,
+        "indoor_evidence": {},
+        "source_after": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "scores": [
+        {
+          "id": "outcome",
+          "dimension": "revision_outcome",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "rejected",
+            "expected_outcome": "rejected",
+            "predicate": "revision_outcome"
+          }
+        },
+        {
+          "id": "untouched",
+          "dimension": "untouched_preservation",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "rejected",
+            "expected_outcome": "rejected",
+            "predicate": "revision_preservation"
+          }
+        },
+        {
+          "id": "derived",
+          "dimension": "revision_derived",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "rejected",
+            "expected_outcome": "rejected",
+            "predicate": "revision_derived"
+          }
+        },
+        {
+          "id": "diff",
+          "dimension": "diff_consistency",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "rejected",
+            "expected_outcome": "rejected",
+            "predicate": "revision_diff"
+          }
+        }
+      ]
+    },
+    {
+      "id": "PR-EXCLUDE-DESCRIPTION-REJECT",
+      "category": "relative",
+      "input": {
+        "id": "PR-EXCLUDE-DESCRIPTION-REJECT",
+        "version": "partial-revisions-v1",
+        "case_type": "partial",
+        "category": "relative",
+        "mcp": "unavailable",
+        "dates": [
+          "2027-04-10",
+          "2027-04-11"
+        ],
+        "turns": [
+          {
+            "text": "修改第一天全天，移除西湖并换成其他活动，保留酒店。"
+          }
+        ],
+        "baseline": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "candidate_responses": [
+          {
+            "items": [
+              {
+                "replaces_item_id": "00000000-0000-0000-0000-000000000100",
+                "type": "activity",
+                "name": "城市博物馆",
+                "description": "继续游览西湖",
+                "start_time": "09:00",
+                "end_time": "11:00"
+              }
+            ]
+          }
+        ],
+        "tool_result": {
+          "pois": []
+        },
+        "expected": {
+          "outcome": "rejected",
+          "day_id": "00000000-0000-0000-0000-000000000010",
+          "target_item_ids": [
+            "00000000-0000-0000-0000-000000000100"
+          ],
+          "names": [
+            "城市博物馆"
+          ]
+        },
+        "checks": [
+          {
+            "id": "outcome",
+            "kind": "revision_outcome",
+            "dimension": "revision_outcome"
+          },
+          {
+            "id": "untouched",
+            "kind": "revision_preservation",
+            "dimension": "untouched_preservation"
+          },
+          {
+            "id": "derived",
+            "kind": "revision_derived",
+            "dimension": "revision_derived"
+          },
+          {
+            "id": "diff",
+            "kind": "revision_diff",
+            "dimension": "diff_consistency"
+          }
+        ]
+      },
+      "output": {
+        "before": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "after": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "turns": [
+          {
+            "text": "修改第一天全天，移除西湖并换成其他活动，保留酒店。"
+          }
+        ],
+        "outcome": "rejected",
+        "scope": {
+          "day_id": "00000000-0000-0000-0000-000000000010",
+          "day_number": 1,
+          "date": "2027-04-10",
+          "period": "day",
+          "target_item_ids": [
+            "00000000-0000-0000-0000-000000000100"
+          ],
+          "protected_item_ids": [
+            "00000000-0000-0000-0000-000000000201",
+            "00000000-0000-0000-0000-000000000202",
+            "00000000-0000-0000-0000-000000000203",
+            "00000000-0000-0000-0000-000000000204",
+            "00000000-0000-0000-0000-000000000205"
+          ],
+          "protected_day_ids": [
+            "00000000-0000-0000-0000-000000000020"
+          ],
+          "instruction": "修改第一天全天，移除西湖并换成其他活动，保留酒店。",
+          "indoor_required": false,
+          "hotel_replacement": false,
+          "deletion_requested": false,
+          "excluded_item_names": [
+            "西湖"
+          ],
+          "excluded_poi_ids": []
+        },
+        "replacements": {},
+        "diff": {
+          "changes": [],
+          "derived_changes": []
+        },
+        "generation_requests": 2,
+        "mcp_calls": 0,
+        "indoor_evidence": {},
+        "source_after": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "scores": [
+        {
+          "id": "outcome",
+          "dimension": "revision_outcome",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "rejected",
+            "expected_outcome": "rejected",
+            "predicate": "revision_outcome"
+          }
+        },
+        {
+          "id": "untouched",
+          "dimension": "untouched_preservation",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "rejected",
+            "expected_outcome": "rejected",
+            "predicate": "revision_preservation"
+          }
+        },
+        {
+          "id": "derived",
+          "dimension": "revision_derived",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "rejected",
+            "expected_outcome": "rejected",
+            "predicate": "revision_derived"
+          }
+        },
+        {
+          "id": "diff",
+          "dimension": "diff_consistency",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "rejected",
+            "expected_outcome": "rejected",
+            "predicate": "revision_diff"
+          }
+        }
+      ]
+    },
+    {
+      "id": "PR-EXCLUDE-SCOPE-CLARIFY",
+      "category": "relative",
+      "input": {
+        "id": "PR-EXCLUDE-SCOPE-CLARIFY",
+        "version": "partial-revisions-v1",
+        "case_type": "partial",
+        "category": "relative",
+        "mcp": "unavailable",
+        "dates": [
+          "2027-04-10",
+          "2027-04-11"
+        ],
+        "turns": [
+          {
+            "text": "不想去西湖"
+          }
+        ],
+        "baseline": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "candidate_responses": [
+          {
+            "items": [
+              {
+                "replaces_item_id": "00000000-0000-0000-0000-000000000100",
+                "type": "activity",
+                "name": "城市博物馆",
+                "description": "参观展览",
+                "start_time": "09:00",
+                "end_time": "11:00"
+              }
+            ]
+          }
+        ],
+        "tool_result": {
+          "pois": []
+        },
+        "expected": {
+          "outcome": "clarification",
+          "day_id": "00000000-0000-0000-0000-000000000010",
+          "target_item_ids": [
+            "00000000-0000-0000-0000-000000000100"
+          ],
+          "names": [
+            "城市博物馆"
+          ]
+        },
+        "checks": [
+          {
+            "id": "outcome",
+            "kind": "revision_outcome",
+            "dimension": "revision_outcome"
+          },
+          {
+            "id": "untouched",
+            "kind": "revision_preservation",
+            "dimension": "untouched_preservation"
+          },
+          {
+            "id": "derived",
+            "kind": "revision_derived",
+            "dimension": "revision_derived"
+          },
+          {
+            "id": "diff",
+            "kind": "revision_diff",
+            "dimension": "diff_consistency"
+          }
+        ]
+      },
+      "output": {
+        "before": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "after": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        },
+        "turns": [
+          {
+            "text": "不想去西湖"
+          }
+        ],
+        "outcome": "clarification",
+        "scope": null,
+        "replacements": {},
+        "diff": {
+          "changes": [],
+          "derived_changes": []
+        },
+        "generation_requests": 0,
+        "mcp_calls": 0,
+        "indoor_evidence": {},
+        "clarification": "西湖位于第1天。请确认修改哪一天全天或哪个时段；该范围内的活动可能重新安排，范围外和酒店默认保留。例如：修改第1天全天，排除西湖，保留酒店。",
+        "source_after": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "user_id": "00000000-0000-0000-0000-000000000002",
+          "conversation_id": "00000000-0000-0000-0000-000000000003",
+          "destination": {
+            "city": "杭州",
+            "country": "中国",
+            "region": null
+          },
+          "date_range": {
+            "start_date": "2027-04-10",
+            "end_date": "2027-04-11"
+          },
+          "preferences": {
+            "interests": [
+              "文化"
+            ],
+            "budget_level": "medium",
+            "pace": "moderate",
+            "accommodation_type": null
+          },
+          "created_at": "2027-01-01T00:00:00",
+          "updated_at": "2027-01-01T00:00:00",
+          "days": [
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "day_number": 1,
+              "date": "2027-04-10",
+              "cover_image": "https://example.invalid/day1",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000100",
+                  "type": "activity",
+                  "name": "西湖",
+                  "description": "原有西湖",
+                  "location": null,
+                  "start_time": "09:00:00",
+                  "end_time": "11:00:00",
+                  "order": 0
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "day_number": 2,
+              "date": "2027-04-11",
+              "cover_image": "https://example.invalid/day2",
+              "items": [
+                {
+                  "id": "00000000-0000-0000-0000-000000000201",
+                  "type": "meal",
+                  "name": "早餐",
+                  "description": "原有早餐",
+                  "location": null,
+                  "start_time": "08:00:00",
+                  "end_time": "09:00:00",
+                  "order": 0
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000202",
+                  "type": "activity",
+                  "name": "公园",
+                  "description": "原有公园",
+                  "location": null,
+                  "start_time": "12:00:00",
+                  "end_time": "14:00:00",
+                  "order": 1
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000203",
+                  "type": "hotel",
+                  "name": "旧酒店",
+                  "description": "原有旧酒店",
+                  "location": null,
+                  "start_time": null,
+                  "end_time": null,
+                  "order": 2
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000204",
+                  "type": "activity",
+                  "name": "步行",
+                  "description": "原有步行",
+                  "location": null,
+                  "start_time": "15:00:00",
+                  "end_time": "17:00:00",
+                  "order": 3
+                },
+                {
+                  "id": "00000000-0000-0000-0000-000000000205",
+                  "type": "meal",
+                  "name": "晚餐",
+                  "description": "原有晚餐",
+                  "location": null,
+                  "start_time": "18:00:00",
+                  "end_time": "19:00:00",
+                  "order": 4
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "scores": [
+        {
+          "id": "outcome",
+          "dimension": "revision_outcome",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "clarification",
+            "expected_outcome": "clarification",
+            "predicate": "revision_outcome"
+          }
+        },
+        {
+          "id": "untouched",
+          "dimension": "untouched_preservation",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "clarification",
+            "expected_outcome": "clarification",
+            "predicate": "revision_preservation"
+          }
+        },
+        {
+          "id": "derived",
+          "dimension": "revision_derived",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "clarification",
+            "expected_outcome": "clarification",
+            "predicate": "revision_derived"
+          }
+        },
+        {
+          "id": "diff",
+          "dimension": "diff_consistency",
+          "status": "pass",
+          "reason": {
+            "observed_outcome": "clarification",
+            "expected_outcome": "clarification",
+            "predicate": "revision_diff"
+          }
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "diff_consistency": {
+      "pass": 4,
+      "fail": 0,
+      "needs_review": 0,
+      "execution_error": 0,
+      "not_exercised": 0,
+      "pass_rate": 1.0,
+      "coverage": 1.0
+    },
+    "modification_requirements": {
+      "pass": 1,
+      "fail": 0,
+      "needs_review": 0,
+      "execution_error": 0,
+      "not_exercised": 0,
+      "pass_rate": 1.0,
+      "coverage": 1.0
+    },
+    "revision_derived": {
+      "pass": 4,
+      "fail": 0,
+      "needs_review": 0,
+      "execution_error": 0,
+      "not_exercised": 0,
+      "pass_rate": 1.0,
+      "coverage": 1.0
+    },
+    "revision_outcome": {
+      "pass": 4,
+      "fail": 0,
+      "needs_review": 0,
+      "execution_error": 0,
+      "not_exercised": 0,
+      "pass_rate": 1.0,
+      "coverage": 1.0
+    },
+    "untouched_preservation": {
+      "pass": 4,
+      "fail": 0,
+      "needs_review": 0,
+      "execution_error": 0,
+      "not_exercised": 0,
+      "pass_rate": 1.0,
+      "coverage": 1.0
+    }
+  }
+}

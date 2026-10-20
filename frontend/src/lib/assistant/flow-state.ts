@@ -37,8 +37,8 @@ export function deriveFlowState({
 }: FlowStateInput): FlowState {
   if (!hasMessages) return 'empty';
   if (!trip) return 'clarifying';
-  if (hasPlan) return 'generated';
   if (generating) return 'generating';
+  if (hasPlan) return 'generated';
   if (hasFailure) return 'failed';
   return trip.status === 'GENERATED' ? 'generated' : 'generating';
 }

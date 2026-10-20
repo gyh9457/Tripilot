@@ -96,7 +96,7 @@ export function createRequirementAdapter(handlers: RequirementAdapterHandlers) {
         }).catch(() => {});
         const turn = await Promise.race([response, stopResult]);
         if (!turn || stopped || abortSignal?.aborted) return;
-        if (!turn.trip) releaseExecution(conversationId, messageId);
+        if (!turn.trip || turn.revision?.state === 'clarification') releaseExecution(conversationId, messageId);
         handlers.onTurn(turn);
         pending = null;
         if (handlers.pendingTurn) handlers.pendingTurn.current = null;

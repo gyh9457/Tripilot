@@ -70,7 +70,7 @@ async def test_cross_user_resource_permission_matrix(client):
         ('POST', '/api/v1/conversations', {'trip_id':trip}),
         ('POST', '/api/v1/trips', _create_payload(conv)),
         ('GET', f'/api/v1/trips/{trip}', None),
-        ('PATCH', f'/api/v1/trips/{trip}', {'status':'GENERATED'}),
+        ('PATCH', f'/api/v1/trips/{trip}', {'baseline_version_id': str(uuid4()), 'status':'GENERATED'}),
         ('DELETE', f'/api/v1/trips/{trip}', None),
         ('GET', f'/api/v1/trips/{trip}/stream', None),
     ]

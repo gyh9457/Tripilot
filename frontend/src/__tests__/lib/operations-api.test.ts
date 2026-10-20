@@ -17,6 +17,18 @@ beforeEach(() => {
 });
 
 describe('operation identity at the HTTP boundary', () => {
+  it('reads immutable versions and diffs and identifies a partial retry source', async () => {
+    fetchMock.mockResolvedValue(response(200, trip));
+    await api.trips.version('trip', 'version');
+    await api.trips.versionDiff('trip', 'version');
+    await api.conversations.retryGeneration('conversation', key, 'source-run');
+    expect(fetchMock.mock.calls.map(([url]) => url.split('/api/v1')[1])).toEqual([
+      '/trips/trip/versions/version', '/trips/trip/versions/version/diff',
+      '/conversations/conversation/generation/retry?source_run_id=source-run',
+    ]);
+    expect(fetchMock.mock.calls[2][1].headers['Idempotency-Key']).toBe(key);
+  });
+
   it('carries caller-owned UUIDs on all direct paid mutation entrances', async () => {
     fetchMock.mockResolvedValue(response(200, trip));
     await api.trips.parse({ text: '去东京' }, key);

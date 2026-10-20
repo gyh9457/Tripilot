@@ -92,7 +92,7 @@ async def test_list_trips(client):
     assert len(resp.json()) == 2
 
 
-async def test_update_trip_status_to_generated(client):
+async def test_manual_update_without_baseline_is_rejected(client):
     cookies = await _register_and_cookies(client)
     created = await _create_trip(client, cookies)
     trip_id = created.json()["id"]
@@ -102,8 +102,7 @@ async def test_update_trip_status_to_generated(client):
         json={"status": "GENERATED"},
         cookies=cookies,
     )
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "GENERATED"
+    assert resp.status_code == 422
 
 
 async def test_update_trip_status_to_invalid_returns_422(client):

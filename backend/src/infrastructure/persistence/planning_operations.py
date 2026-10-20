@@ -3,7 +3,8 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4, uuid5, uuid7
+from uuid import UUID, uuid4, uuid5, uuid7
+from copy import deepcopy
 import asyncio
 
 from sqlalchemy import delete, func, select, text
@@ -25,6 +26,7 @@ from src.infrastructure.persistence.models import (
     PlanningOperationModel,
     PlanningRunModel,
     TripModel,
+    ItineraryVersionModel,
 )
 from src.infrastructure.persistence.trip_repository import _trip_to_model
 
@@ -39,7 +41,8 @@ def now_utc():
 
 def _operation(model):
     return PlanningOperation(model.operation_id, model.state, model.trip_id, model.run_id,
-                             model.response, model.response_status, model.error, model.deadline)
+                             model.response, model.response_status, model.error, model.deadline,
+                             deepcopy(model.revision), model.result_version_id, model.no_change)
 
 
 def safe_error(code, *, operation_id=None, run_id=None):
@@ -178,27 +181,45 @@ class SQLPlanningOperations:
             raise PlanningAdmissionError("operation_timeout", operation_id=operation_id)
         if op.conversation_id:
             conv = await session.get(ConversationModel, op.conversation_id)
-            if conv is None or conv.deleted_at is not None:
+            if conv is None or conv.deleted_at is not None or conv.user_id != op.user_id:
                 raise ConversationNotFoundError("conversation not found")
         return op
 
-    async def complete_response(self, operation_id, response, status, *, trip=None, assistant=None):
+    async def complete_response(self, operation_id, response, status, *, trip=None, assistant=None, revision=None):
         async with self.transaction() as session:
             op = await self._owned_reserved(session, operation_id)
             op.response, op.response_status = response, status
+            op.revision = deepcopy(revision)
             if assistant is not None:
                 session.add(_message_to_model(assistant))
             if trip is None:
                 op.state, op.finished_at, op.owner_instance = "succeeded", now_utc(), None
             else:
                 run_id = trip.run_id if hasattr(trip, "run_id") and trip.run_id else uuid7()
-                previous = await session.get(TripModel, trip.id)
-                if previous is not None and previous.status == "GENERATED":
-                    from src.application.operation_codec import encode
-                    op.previous_trip = encode(previous.model_dump(mode="json"))
-                model = _trip_to_model(trip)
-                model.current_run_id = run_id
-                await session.merge(model)
+                previous = await session.get(TripModel, trip.id, with_for_update=True)
+                if previous is not None and run_id == previous.current_run_id:
+                    run_id = uuid7()
+                if (trip.user_id != op.user_id or trip.conversation_id != op.conversation_id
+                        or previous is not None and (previous.user_id != op.user_id or previous.deleted_at is not None or previous.conversation_id != op.conversation_id)):
+                    raise PlanningAdmissionError('operation_not_found')
+                if revision and revision.get('mode') == 'partial':
+                    baseline_id = UUID(revision['baseline_version_id'])
+                    baseline = await session.get(ItineraryVersionModel, baseline_id)
+                    if (previous is None or previous.status != 'GENERATED' or previous.current_version_id != baseline_id
+                            or baseline is None or baseline.trip_id != previous.id):
+                        raise PlanningAdmissionError('stale_itinerary_version', http_status=409)
+                    # The planner's mutable Trip cannot alter accepted content.
+                    previous.current_run_id = run_id
+                else:
+                    if previous is not None and trip.current_version_id != previous.current_version_id:
+                        raise PlanningAdmissionError('stale_itinerary_version', http_status=409)
+                    op.revision = {'mode': 'full', 'state': 'accepted', 'baseline_version_id': str(previous.current_version_id) if previous and previous.current_version_id else None}
+                    if previous is not None and previous.status == "GENERATED":
+                        from src.application.operation_codec import encode
+                        op.previous_trip = encode(previous.model_dump(mode="json"))
+                    model = _trip_to_model(trip)
+                    model.current_run_id = run_id
+                    await session.merge(model)
                 await session.flush()
                 op.trip_id, op.run_id = trip.id, run_id
                 await session.execute(delete(MessageModel).where(MessageModel.conversation_id == op.conversation_id,
@@ -243,7 +264,7 @@ class SQLPlanningOperations:
                 return
             state, error = "cancelled", safe_error("operation_cancelled")
             op.response, op.response_status = None, None
-            if op.previous_trip:
+            if op.previous_trip and (op.revision or {}).get("mode") != "partial":
                 current_trip = await session.get(TripModel, op.trip_id, with_for_update=True)
                 conversation = await session.get(ConversationModel, op.conversation_id, with_for_update=True) if op.conversation_id else None
                 if (current_trip is not None and current_trip.deleted_at is None
@@ -285,6 +306,8 @@ class SQLPlanningOperations:
             (op.finished_at - op.cancel_requested_at).total_seconds() if op.cancel_requested_at else None))
         if error and state != "cancelled" and op.trip_id and op.conversation_id:
             content = error.get("message", "行程生成失败，请重试。")
+            if (op.revision or {}).get("mode") == "partial":
+                content = f"本次修改未保存，原方案仍可查看。{content}"
             if error.get("error", "").startswith("model_"):
                 content = f"{error['error']}: {content}"
             message = Message(id=uuid5(op.operation_id, "generation-failed"), conversation_id=op.conversation_id,
@@ -299,7 +322,7 @@ class SQLPlanningOperations:
             op = await session.get(PlanningOperationModel, run.operation_id)
             trip = await session.get(TripModel, run.trip_id)
             conv = await session.get(ConversationModel, op.conversation_id)
-            if trip is None or trip.current_run_id != run_id or trip.deleted_at or conv is None or conv.deleted_at:
+            if trip is None or trip.current_run_id != run_id or trip.deleted_at or conv is None or conv.deleted_at or trip.user_id != op.user_id or conv.user_id != op.user_id:
                 await self._finish(session, op, run, "interrupted", safe_error("operation_interrupted"))
                 return "skip"
             if run.deadline <= now_utc():
@@ -321,7 +344,10 @@ class SQLPlanningOperations:
             op = await session.get(PlanningOperationModel, run.operation_id) if run else None
             return _operation(op) if op else None
 
-    async def finish_run(self, run_id, *, trip=None, error=None, state="failed"):
+    async def finish_run(self, run_id, *, trip=None, revision_result=None, error=None, state="failed"):
+        from src.domain.services.itinerary_revision import merge_revision, trip_from_snapshot, RevisionValidationError
+        from src.domain.value_objects.itinerary_revision import RevisionScope
+        from src.infrastructure.persistence.itinerary_versions import append_version
         async with self.transaction() as session:
             run = await session.get(PlanningRunModel, run_id, with_for_update=True)
             if run is None or run.state not in ("running", "suspect", "cancel_requested") or run.owner_instance != self.owner:
@@ -330,14 +356,51 @@ class SQLPlanningOperations:
             current_trip = await session.get(TripModel, run.trip_id, with_for_update=True)
             conversation = await session.get(ConversationModel, op.conversation_id, with_for_update=True) if op.conversation_id else None
             current = (current_trip is not None and current_trip.current_run_id == run_id
-                and current_trip.deleted_at is None and conversation is not None and conversation.deleted_at is None)
-            if trip is not None and current and op.state == "running" and op.deadline > now_utc():
-                model = _trip_to_model(trip)
-                model.current_run_id = run_id
-                await session.merge(model)
-                await self._finish(session, op, run, "succeeded", None)
+                and current_trip.deleted_at is None and current_trip.user_id == op.user_id
+                and current_trip.conversation_id == op.conversation_id
+                and conversation is not None and conversation.deleted_at is None and conversation.user_id == op.user_id)
+            publishing = trip is not None or revision_result is not None
+            valid = (publishing and current and op.state == "running" and op.owner_instance == self.owner
+                     and op.cancel_requested_at is None and op.deadline > now_utc() and run.deadline > now_utc())
+            revision = op.revision or {}
+            if valid:
+                base = UUID(revision['baseline_version_id']) if revision.get('baseline_version_id') else None
+                if current_trip.current_version_id != base:
+                    await self._finish(session, op, run, 'failed', safe_error('stale_itinerary_version'))
+                    return True
+                scope = None
+                if revision.get('mode') == 'partial':
+                    baseline = await session.get(ItineraryVersionModel, base) if base else None
+                    if baseline is None or baseline.trip_id != current_trip.id:
+                        await self._finish(session, op, run, 'failed', safe_error('stale_itinerary_version'))
+                        return True
+                    try:
+                        if revision_result is None:
+                            raise RevisionValidationError('缺少局部修改候选。')
+                        resolved_scope = RevisionScope.from_dict(revision['scope'])
+                        merged = merge_revision(trip_from_snapshot(baseline.snapshot), resolved_scope,
+                            revision_result['candidates'], indoor_evidence=revision_result.get('indoor_evidence', {}))
+                    except (RevisionValidationError, KeyError, ValueError, TypeError) as exc:
+                        await self._finish(session, op, run, 'failed', {'error': 'invalid_revision', 'message': str(exc)})
+                        return True
+                    if merged.no_change:
+                        op.no_change, op.result_version_id = True, base
+                        await self._finish(session, op, run, 'succeeded', None)
+                        return True
+                    trip = merged.trip
+                    scope = {**revision['scope'], 'replacements': merged.replacements}
+                elif trip is None or trip.id != current_trip.id or trip.user_id != op.user_id or trip.conversation_id != op.conversation_id:
+                    await self._finish(session, op, run, 'failed', safe_error('operation_interrupted'))
+                    return True
+                trip.current_version_id = current_trip.current_version_id
+                trip.run_id = run_id
+                model = await session.merge(_trip_to_model(trip))
+                version = await append_version(session, trip, model, kind='partial' if revision.get('mode') == 'partial' else 'generation',
+                    scope=scope, operation_id=op.operation_id, run_id=run_id)
+                op.result_version_id = version.id
+                await self._finish(session, op, run, 'succeeded', None)
             else:
-                if trip is not None and op.deadline <= now_utc():
+                if publishing and (op.deadline <= now_utc() or run.deadline <= now_utc()):
                     state, error = "timed_out", safe_error("operation_timeout")
                 await self._finish(session, op, run, state, error or safe_error("operation_interrupted"))
             return bool(current) and op.state != "cancel_requested"

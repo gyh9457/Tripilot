@@ -86,3 +86,40 @@ async def test_slow_activity_cleanup_does_not_consume_business_terminal_budget(m
     monkeypatch.setattr(tasks,'RedisStatusPublisher',lambda:AsyncMock())
     await tasks._durable_generate({},trip.id,trip.user_id,None,run)
     assert operations.finish_run.await_count==1
+
+
+@pytest.mark.asyncio
+async def test_worker_routes_partial_run_to_restricted_planner_and_preserves_candidate_metadata(monkeypatch):
+    from types import SimpleNamespace
+    from src.infrastructure.jobs import tasks
+    from src.infrastructure.persistence import planning_operations, planning_reads
+    from src.infrastructure.persistence.planning_activity import SQLPlanningActivity
+    from src.domain.entities.trip import TripStatus
+    trip = Trip(uuid4(), Destination('Tokyo', 'Japan'),
+                DateRange(date(2026, 10, 1), date(2026, 10, 2)),
+                status=TripStatus.GENERATED, conversation_id=uuid4())
+    run_id = uuid4()
+    op = PlanningOperation(uuid4(), 'running', trip.id, run_id,
+                           deadline=datetime.now() + timedelta(seconds=300),
+                           revision={'mode': 'partial', 'scope': {'instruction': '只改第二天'}})
+    operations = AsyncMock()
+    operations.claim_run.return_value = 'claimed'
+    operations.run_operation.return_value = op
+    operations.cancellation_requested.return_value = False
+    operations.finish_run.return_value = True
+    monkeypatch.setattr(planning_operations, 'get_planning_operations', lambda: operations)
+    monkeypatch.setattr(planning_reads.SQLPlanningReads, 'trip', AsyncMock(return_value=trip))
+    monkeypatch.setattr(SQLPlanningActivity, 'append', AsyncMock())
+    monkeypatch.setattr(SQLPlanningActivity, 'complete', AsyncMock())
+    monkeypatch.setattr(tasks, 'RedisGenerationProgress', lambda: AsyncMock())
+    monkeypatch.setattr(tasks, 'RedisStatusPublisher', lambda: AsyncMock())
+    full = AsyncMock(side_effect=AssertionError('full generation must not run'))
+    monkeypatch.setattr(tasks.LiteLLMItineraryPlanner, 'generate', full)
+    planned = SimpleNamespace(trip=trip, candidates=[{'name': 'Indoor'}], indoor_evidence={'Indoor': {'source': 'amap'}})
+    partial = AsyncMock(return_value=planned)
+    monkeypatch.setattr(tasks, 'generate_revision', partial, raising=False)
+    await tasks._durable_generate({}, trip.id, trip.user_id, None, run_id)
+    assert partial.await_count == 1
+    assert operations.finish_run.call_args.kwargs['revision_result'] == {
+        'candidates': planned.candidates, 'indoor_evidence': planned.indoor_evidence}
+    full.assert_not_awaited()

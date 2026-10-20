@@ -12,6 +12,8 @@ import {
   ParseRequirementRequest,
   Trip,
   TripStatus,
+  ItineraryVersion,
+  ItineraryVersionDiff,
   User,
 } from '@/types';
 
@@ -123,6 +125,8 @@ export interface TripStatusEvent {
   status: TripStatus;
   /** 生成失败（含任务被取消/超时）：前端据此切到 failed 态，而非永远等待 GENERATED。 */
   failed?: boolean;
+  operation_id?: string | null;
+  run_id?: string | null;
   operation_state?: import('@/types').OperationState;
   // generation-hardening D4：行程创建时间，前端据其算「已等待 Xs」（与 trip.created_at 同源）。
   created_at?: string | null;
@@ -212,7 +216,7 @@ export function streamTripStatus(
         if (event.trip_id !== id || !['PLANNING', 'GENERATED'].includes(event.status)) return;
         resumeConnection();
         onEvent(event);
-        if (event.failed || event.status === 'GENERATED' || ['cancel_requested', 'cancelled'].includes(event.operation_state ?? '')) finish(true);
+        if (event.failed || (event.status === 'GENERATED' && (!event.operation_state || event.operation_state === 'succeeded')) || ['cancel_requested', 'cancelled'].includes(event.operation_state ?? '')) finish(true);
       } catch {
         // 忽略格式异常的帧，不中断整条流
       }
@@ -238,21 +242,23 @@ export function streamTripStatus(
       try {
         const trip = await api.trips.get(id, probeController.signal);
         if (settled) return;
-        if (trip.status === 'GENERATED') {
-          onEvent({ trip_id: id, status: 'GENERATED' });
-          finish(true);
-          return;
-        }
         if (trip.operation_id) {
           const operation = await api.operations.get(trip.operation_id, probeController.signal);
           if (settled) return;
+          const event = { trip_id: id, status: trip.status, operation_id: operation.operation_id, run_id: operation.run_id, operation_state: operation.state };
           if (['cancel_requested', 'cancelled'].includes(operation.state)) {
-            onEvent({ trip_id: id, status: trip.status, operation_state: operation.state });
+            onEvent(event);
             finish(true);
           } else if (operationFailed(operation)) {
-            onEvent({ trip_id: id, status: 'PLANNING', failed: true });
+            onEvent({ ...event, failed: true });
+            finish(true);
+          } else if (operation.state === 'succeeded' && trip.status === 'GENERATED') {
+            onEvent(event);
             finish(true);
           }
+        } else if (trip.status === 'GENERATED') {
+          onEvent({ trip_id: id, status: 'GENERATED' });
+          finish(true);
         }
       } catch (err) {
         if (!settled && err instanceof ApiError && err.status >= 400 && err.status < 500) finish(false, err);
@@ -314,6 +320,10 @@ export const api = {
       }),
   },
   trips: {
+    version: (id: string, versionId: string, signal?: AbortSignal) =>
+      request<ItineraryVersion>(`/trips/${id}/versions/${versionId}`, { signal }),
+    versionDiff: (id: string, versionId: string, signal?: AbortSignal) =>
+      request<ItineraryVersionDiff>(`/trips/${id}/versions/${versionId}/diff`, { signal }),
     activities: (id: string, runId: string, afterSeq = 0, signal?: AbortSignal) =>
       request<PlanningActivitiesPage>(`/trips/${id}/runs/${runId}/activities?after_seq=${afterSeq}&limit=100`, { signal }),
     get: (id: string, signal?: AbortSignal) => request<Trip>(`/trips/${id}`, { signal }),
@@ -351,8 +361,8 @@ export const api = {
         body: JSON.stringify({ message_id: messageId, text }),
         signal,
       }),
-    retryGeneration: (id: string, operationId: string) =>
-      submitOperation(operationId, () => request<Trip>(`/conversations/${id}/generation/retry`, {
+    retryGeneration: (id: string, operationId: string, sourceRunId?: string) =>
+      submitOperation(operationId, () => request<Trip>(`/conversations/${id}/generation/retry${sourceRunId ? `?source_run_id=${encodeURIComponent(sourceRunId)}` : ''}`, {
         method: 'POST', headers: { 'Idempotency-Key': operationId },
       }), api.operations.get, api.trips.get),
     create: (data: { client_conversation_id?: string } = {}) =>

@@ -61,6 +61,8 @@ def main():
                 if unknown:
                     raise ValueError("unknown case ID")
                 cases = [c for c in cases if c["id"] in args.ids]
+            if args.mode != "contract" and any(c.get("case_type") == "partial" for c in cases):
+                parser.error("partial revision cases currently support --mode contract only")
             settings = (
                 Settings(_env_file=args.env_file)  # pyright: ignore[reportCallIssue]
                 if args.env_file

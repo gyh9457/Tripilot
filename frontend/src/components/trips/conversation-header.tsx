@@ -20,10 +20,14 @@ export function ConversationHeader({
   title,
   state,
   conversationId,
+  hasPublishedPlan = false,
+  revisionLabel,
 }: {
   title: string;
   state: FlowState;
   conversationId: string | null;
+  hasPublishedPlan?: boolean;
+  revisionLabel?: string;
 }) {
   const chipState = CHIP_BY_STATE[state];
 
@@ -34,7 +38,8 @@ export function ConversationHeader({
     >
       <h1 className="text-xl font-bold text-foreground">{title}</h1>
       {chipState && <GenerationStatusChip state={chipState} />}
-      {state === 'generated' && conversationId && (
+      {revisionLabel && <span className="text-sm text-muted-foreground">正在修改{revisionLabel}</span>}
+      {(state === 'generated' || hasPublishedPlan) && conversationId && (
         <Link
           href={`/conversations/${conversationId}?readonly=1`}
           className="ml-auto inline-flex h-10 items-center rounded-btn bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary-600"

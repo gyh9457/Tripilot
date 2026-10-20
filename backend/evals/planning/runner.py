@@ -132,6 +132,9 @@ async def run_case(
 ) -> dict:
     if mode not in {"contract", "model"}:
         raise ValueError("unknown evaluation mode")
+    if case.get("case_type") == "partial":
+        from evals.planning.revisions import run_revision_case
+        return await run_revision_case(case, mode=mode)
     state = MemoryState()
     mcp = FixedMcp(case["mcp"])
     if case.get("baseline"):
@@ -260,9 +263,10 @@ def _revision():
 def _source_digest():
     source = Path(__file__).resolve().parents[2] / "src"
     digest = hashlib.sha256()
-    for path in sorted(source.rglob("*.py")):
-        digest.update(str(path.relative_to(source)).encode())
-        digest.update(path.read_bytes())
+    for root in (source, Path(__file__).resolve().parent):
+        for path in sorted(root.rglob("*.py")):
+            digest.update(str(path.relative_to(source.parent)).encode())
+            digest.update(path.read_bytes())
     return digest.hexdigest()
 
 
@@ -279,6 +283,9 @@ async def run_suite(
         raise ValueError("unknown evaluation mode")
     if type(request_timeout_seconds) is not int or request_timeout_seconds <= 0:
         raise ValueError("request timeout must be a positive integer")
+    partial_cases = any(c.get("case_type") == "partial" for c in cases)
+    if partial_cases and mode != "contract":
+        raise ValueError("partial revision cases currently support contract mode only")
     if mode == "model":
         if request_timeout_seconds > 120:
             raise ValueError("model request timeout must be at most 120 seconds")
@@ -286,8 +293,8 @@ async def run_suite(
     started = datetime.now(UTC).isoformat()
     settings = client.settings
     metadata = {
-        "case_version": "planning-v1",
-        "scoring_version": "1",
+        "case_version": "partial-revisions-v1" if partial_cases else "planning-v1",
+        "scoring_version": "partial-1" if partial_cases else "1",
         "mode": mode,
         "case_digest": hashlib.sha256(json.dumps(cases, sort_keys=True).encode()).hexdigest(),
         "case_ids": [c["id"] for c in cases],

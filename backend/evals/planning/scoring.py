@@ -16,6 +16,9 @@ def field(value, path):
 
 
 def score_case(case: dict, output: dict) -> list[dict]:
+    if case.get("case_type") == "partial":
+        from evals.planning.revisions import score_revision_case
+        return score_revision_case(case, output)
     scores = []
     for check in case["checks"]:
         kind = check["kind"]

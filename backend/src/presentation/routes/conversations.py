@@ -43,6 +43,7 @@ async def submit_turn(
         user_message=MessageOut.from_domain(result.user_message),
         assistant_message=MessageOut.from_domain(result.assistant_message),
         trip=TripOut.from_domain(result.trip) if result.trip else None,
+        revision=result.revision,
     )
 
 
@@ -50,10 +51,15 @@ async def submit_turn(
 async def retry_generation(
     conversation_id: UUID,
     idempotency_key: UUID = Header(alias="Idempotency-Key"),
+    source_run_id: UUID | None = Query(default=None),
     current_user: User = Depends(get_paid_user),
     turns: SubmitConversationTurnUseCase = Depends(get_conversation_turn_use_case),
 ) -> TripOut:
-    return TripOut.from_domain(await turns.retry_generation(conversation_id, current_user.id, idempotency_key))
+    if source_run_id is not None:
+        trip = await turns.retry_generation(conversation_id, current_user.id, idempotency_key, source_run_id=source_run_id)
+    else:
+        trip = await turns.retry_generation(conversation_id, current_user.id, idempotency_key)
+    return TripOut.from_domain(trip)
 
 
 @router.post("", response_model=ConversationSummary, status_code=201)

@@ -15,6 +15,7 @@ from src.domain.value_objects.planning_activity import PlanningActivityEvent, ac
 from src.infrastructure.persistence.database import bounded_session, get_session_factory
 from src.infrastructure.persistence.models import (
     ConversationModel,
+    ItineraryVersionModel,
     MessageModel,
     PlanningActivityEventModel,
     PlanningOperationModel,
@@ -190,7 +191,7 @@ class SQLPlanningActivity:
                 if conv is None or conv.user_id != user_id or conv.deleted_at is not None:
                     raise PlanningAdmissionError("operation_not_found")
                 query = (
-                    select(PlanningRunModel, PlanningOperationModel, MessageModel.id)
+                    select(PlanningRunModel, PlanningOperationModel, MessageModel.id, ItineraryVersionModel.id)
                     .join(
                         PlanningOperationModel,
                         PlanningOperationModel.operation_id == PlanningRunModel.operation_id,
@@ -200,6 +201,11 @@ class SQLPlanningActivity:
                         MessageModel,
                         (MessageModel.id == PlanningOperationModel.operation_id)
                         & (MessageModel.conversation_id == conversation_id),
+                    )
+                    .outerjoin(
+                        ItineraryVersionModel,
+                        (ItineraryVersionModel.run_id == PlanningRunModel.run_id)
+                        & (ItineraryVersionModel.trip_id == TripModel.id),
                     )
                     .where(
                         PlanningOperationModel.conversation_id == conversation_id,
@@ -221,7 +227,10 @@ class SQLPlanningActivity:
                     )
                 ).all()
                 items = []
-                for run, op, message_id in rows[:limit]:
+                for run, op, message_id, version_id in rows[:limit]:
+                    result_version_id = op.result_version_id
+                    if result_version_id is None and op.state == "succeeded":
+                        result_version_id = version_id
                     items.append(
                         {
                             "conversation_id": str(conversation_id),
@@ -238,6 +247,9 @@ class SQLPlanningActivity:
                             else None,
                             "state": op.state,
                             "history_availability": availability(run),
+                            "revision": op.revision,
+                            "result_version_id": str(result_version_id) if result_version_id else None,
+                            "no_change": op.no_change,
                         }
                     )
                 next_cursor = (

@@ -54,7 +54,7 @@ def trip_from(data):
     if data is None:
         return None
     data = dict(data)
-    for field in ("id", "user_id", "conversation_id", "operation_id", "run_id"):
+    for field in ("id", "user_id", "conversation_id", "operation_id", "run_id", "current_version_id", "published_run_id"):
         if data.get(field):
             data[field] = UUID(data[field])
     data["destination"], data["date_range"] = Destination(**data["destination"]), _dates(data["date_range"])

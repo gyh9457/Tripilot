@@ -116,6 +116,7 @@ test('停止丢失响应时静默恢复；停止前队列保留文本但不自�
   await submit(page, initial);
   await waitCall(request, 'llm.requirement_incomplete');
   await submit(page, '停止前排队的第二条');
+  await expect(page.getByRole('textbox', { name: '待发送消息', exact: true })).toHaveCount(1);
   await submit(page, '停止前排队的第三条');
   await expect(page.getByRole('textbox', { name: '待发送消息', exact: true })).toHaveCount(2);
   await input(page).fill('正在编辑的草稿');

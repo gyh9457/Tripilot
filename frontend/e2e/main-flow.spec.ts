@@ -168,15 +168,15 @@ test('登录、澄清、生成、刷新和重新进入均使用真实持久化�
   fs.writeFileSync(path.join(results, 'planning-activity-evidence.json'), JSON.stringify(evidence, null, 2));
   await testInfo.attach('calls-and-persistence', { body: JSON.stringify({ records: after, ...evidence }), contentType: 'application/json' });
 
-  // The strict fixture recognizes this exact confirmation; exercise a real second round.
+  // Explicit full-reorder intent exercises a real second round.
   await page.goto(`/conversations/${id}`);
-  await send(page, '没问题，开始安排吧');
+  await send(page, '重新规划整个行程');
   await expect(page.getByTestId('planning-activity-block')).toHaveCount(2);
   await expect(page.getByTestId('planning-activity-block').nth(1)).toHaveAttribute('data-state', 'terminal');
   await expect.poll(() => page.getByTestId('planning-activity-block').evaluateAll(blocks => {
     const replies = blocks.map(block => block.closest('[data-role="assistant"]'));
     return replies.every(Boolean) && replies[0] !== replies[1] &&
-      replies[0]?.querySelectorAll('[data-testid="plan-day-section"]').length === 0 &&
+      replies[0]?.querySelectorAll('[data-testid="plan-day-section"]').length === 2 &&
       replies[1]?.querySelectorAll('[data-testid="plan-day-section"]').length === 2;
   })).toBe(true);
   const secondRunsResponse = await page.context().request.get(apiURL + `/api/v1/conversations/${id}/planning-runs`);
@@ -189,10 +189,13 @@ test('登录、澄清、生成、刷新和重新进入均使用真实持久化�
   await page.reload();
   const historyBlocks = page.getByTestId('planning-activity-block');
   await expect(historyBlocks).toHaveCount(2);
+  await expect(page.getByTestId('published-itinerary')).toHaveCount(2);
+  await expect(page.getByTestId('plan-day-section')).toHaveCount(4);
   for (const historicalRun of secondRuns.items) {
     // Locate by the durable run identity rather than list ordering.
     const byId = page.locator(`[data-testid="planning-activity-block"][data-run-id="${historicalRun.run_id}"]`);
     await expect(byId).toHaveAttribute('data-state', 'terminal');
+    await expect(page.locator(`[data-testid="published-itinerary"][data-version-id="${historicalRun.result_version_id}"]`)).toHaveCount(1);
     await byId.locator('button[aria-expanded]').click();
     await expect(byId.locator('ol li:not(:has(li))').first()).toBeVisible();
   }
@@ -425,3 +428,121 @@ for (const oldStatus of [200, 401]) {
     await other.close();
   });
 }
+
+
+test('局部修改保留原方案并展示与持久化一致的版本差异，失败不破坏新版本', async ({ page, request }, testInfo) => {
+  expect((await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } })).ok()).toBeTruthy();
+  const id = await confirmPlanning(page, 'success@tripilot.example');
+  await request.post(fakeURL + '/control/release');
+  await expect(page.getByTestId('plan-day-section')).toHaveCount(2);
+  const api = page.context().request;
+  const conversation = await (await api.get(apiURL + `/api/v1/conversations/${id}`)).json();
+  const tripURL = apiURL + `/api/v1/trips/${conversation.trip_id}`;
+  const original = await (await api.get(tripURL)).json();
+  expect(original.current_version_id).toBeTruthy();
+  await expect(page.getByText('海边散步', { exact: false })).toBeVisible();
+  await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } });
+  await send(page, '保留第一天和酒店，只把第二天下午改成室内活动');
+  await expect(page.getByTestId('planning-activity-block')).toHaveCount(2);
+  await expect(page.getByTestId('planning-activity-block').last()).toHaveAttribute('data-state', 'running');
+  await expect(page.getByText('海边散步', { exact: false })).toBeVisible();
+  await expect(page.getByRole('link', { name: '查看行程 →' })).toBeVisible();
+  const whileRunning = await (await api.get(tripURL)).json();
+  expect(whileRunning.status).toBe('GENERATED');
+  expect(whileRunning.current_version_id).toBe(original.current_version_id);
+  expect(whileRunning.days).toEqual(original.days);
+  const originalTab = await page.context().newPage();
+  await originalTab.goto(`/conversations/${id}?readonly=1`);
+  await expect(originalTab.getByRole('heading', { name: '海边散步', exact: true })).toBeVisible();
+  await originalTab.close();
+  await request.post(fakeURL + '/control/release');
+  await expect(page.getByTestId('planning-activity-block').last()).toHaveAttribute('data-state', 'terminal');
+  await expect(page.getByTestId('plan-day-section').last()).toContainText('厦门博物馆');
+  const updated = await (await api.get(tripURL)).json();
+  expect(updated.current_version_id).not.toBe(original.current_version_id);
+  expect(updated.days[0]).toEqual(original.days[0]);
+  const withoutOrder = (item: Record<string, unknown>) => Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'order'));
+  const untouched = original.days[1].items.filter((item: { name: string }) => item.name !== '海边散步');
+  expect(updated.days[1].items.filter((item: { id: string }) => untouched.some((old: { id: string }) => old.id === item.id)).map(withoutOrder)).toEqual(untouched.map(withoutOrder));
+  await page.getByRole('button', { name: '查看本次差异' }).click();
+  await expect(page.getByText('修改前：海边散步')).toBeVisible();
+  await expect(page.getByText('修改后：厦门博物馆')).toBeVisible();
+  await expect(page.getByRole('region', { name: '本次差异' })).toContainText('替换');
+  const difference = await (await api.get(tripURL + `/versions/${updated.current_version_id}/diff`)).json();
+  expect(difference.from_version_id).toBe(original.current_version_id);
+  expect(difference.changes).toHaveLength(1);
+  expect(difference.changes[0]).toMatchObject({ kind: 'replaced', day_number: 2, period: 'afternoon', before: { name: '海边散步' }, after: { name: '厦门博物馆' } });
+  const originalSnapshot = await (await api.get(tripURL + `/versions/${original.current_version_id}`)).json();
+  expect(originalSnapshot.snapshot.days).toEqual(original.days);
+  await page.screenshot({ path: path.join(results, 'partial-revision-diff.png'), fullPage: true });
+  await page.reload();
+  await page.getByRole('button', { name: '查看本次差异' }).click();
+  await expect(page.getByText('修改前：海边散步')).toBeVisible();
+  await expect(page.getByTestId('plan-day-section')).toHaveCount(4);
+  await expect(page.locator(`[data-version-id="${original.current_version_id}"]`)).toContainText('海边散步');
+  await expect(page.locator(`[data-version-id="${updated.current_version_id}"]`)).toContainText('厦门博物馆');
+  await request.post(fakeURL + '/control/reset', { data: { scenario: 'failure' } });
+  await send(page, '保留第一天和酒店，只把第二天下午改成室内活动');
+  await request.post(fakeURL + '/control/release');
+  await expect(page.getByRole('button', { name: '重试生成', exact: true })).toBeVisible();
+  const afterFailure = await (await api.get(tripURL)).json();
+  expect(afterFailure.current_version_id).toBe(updated.current_version_id);
+  expect(afterFailure.days).toEqual(updated.days);
+  await expect(page.getByRole('link', { name: '查看行程 →' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('plan-day-section').last()).toContainText('厦门博物馆');
+  await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } });
+  await send(page, '保留第一天和酒店，只把第二天下午改成室内活动');
+  await expect(page.getByTestId('planning-activity-block').last()).toHaveAttribute('data-state', 'running');
+  await page.getByRole('button', { name: 'Stop generating', exact: true }).click();
+  await request.post(fakeURL + '/control/release');
+  await expect(page.getByRole('button', { name: '发送', exact: true })).toBeVisible();
+  await expect(page.getByTestId('plan-day-section').last()).toContainText('厦门博物馆');
+  await expect.poll(async () => (await (await api.get(tripURL)).json()).current_version_id).toBe(updated.current_version_id);
+  await page.reload();
+  await expect(page.getByTestId('plan-day-section').last()).toContainText('厦门博物馆');
+  expect((await (await api.get(tripURL)).json()).days).toEqual(updated.days);
+  const records = await (await request.get(fakeURL + '/control/records')).json();
+  expect(records.violations).toEqual([]);
+  await testInfo.attach('partial-revision-persistence', { body: JSON.stringify({ original, updated, difference, afterFailure }), contentType: 'application/json' });
+});
+
+
+test('排除景点的修改先澄清范围，追问可承接，明确整日后发布受约束的新版本', async ({ page, request }) => {
+  await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } });
+  const id = await confirmPlanning(page, 'exclusion@tripilot.example');
+  await request.post(fakeURL + '/control/release');
+  await expect(page.getByTestId('plan-day-section')).toHaveCount(2);
+  const api = page.context().request;
+  const detail = await (await api.get(apiURL + `/api/v1/conversations/${id}`)).json();
+  const tripURL = apiURL + `/api/v1/trips/${detail.trip_id}`;
+  const before = await (await api.get(tripURL)).json();
+  await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } });
+  await send(page, '不想去鼓浪屿');
+  await expect(page.getByText(/鼓浪屿位于第1天/)).toHaveCount(1);
+  await send(page, '需要补充什么信息');
+  await expect(page.getByText(/鼓浪屿位于第1天/)).toHaveCount(2);
+  const clarificationRecords: Records = await (await request.get(fakeURL + '/control/records')).json();
+  expect(clarificationRecords.calls).toHaveLength(0);
+  expect((await (await api.get(tripURL)).json()).current_version_id).toBe(before.current_version_id);
+  await page.reload();
+  await expect(page.getByTestId('plan-day-section')).toHaveCount(2);
+  await send(page, '修改第一天全天，移除鼓浪屿并换成其他活动，保留酒店。');
+  await expect(page.getByTestId('planning-activity-block').last()).toHaveAttribute('data-state', 'running');
+  expect((await (await api.get(tripURL)).json()).days).toEqual(before.days);
+  await request.post(fakeURL + '/control/release');
+  await expect(page.getByRole('region', { name: '当前行程方案', exact: true }).getByTestId('plan-day-section').first()).toContainText('厦门博物馆');
+  const after = await (await api.get(tripURL)).json();
+  expect(after.current_version_id).not.toBe(before.current_version_id);
+  expect(after.days[1]).toEqual(before.days[1]);
+  expect(JSON.stringify(after.days[0].items)).not.toContain('鼓浪屿');
+  const businessFields = (item: Record<string, unknown>) => Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'order'));
+  expect(businessFields(after.days[0].items.find((item: { type: string }) => item.type === 'hotel'))).toEqual(businessFields(before.days[0].items.find((item: { type: string }) => item.type === 'hotel')));
+  await page.getByRole('button', { name: '查看本次差异' }).click();
+  await expect(page.getByText('修改前：鼓浪屿')).toBeVisible();
+  await expect(page.getByText('修改后：厦门博物馆')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('region', { name: '当前行程方案', exact: true }).getByTestId('plan-day-section').first()).toContainText('厦门博物馆');
+  const records: Records = await (await request.get(fakeURL + '/control/records')).json();
+  expect(records.violations).toEqual([]);
+});

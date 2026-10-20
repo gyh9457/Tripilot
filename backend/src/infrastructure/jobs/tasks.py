@@ -9,6 +9,7 @@ from src.domain.value_objects.planning_context import PlanningContext
 from src.infrastructure.jobs.progress import RedisGenerationProgress
 from src.infrastructure.jobs.publisher import RedisStatusPublisher
 from src.infrastructure.llm.planner import LiteLLMItineraryPlanner
+from src.infrastructure.llm.revision_planner import generate_revision
 from src.infrastructure.observability.tracing import TRIP_ID, extract_trace_context
 
 tracer = trace.get_tracer(__name__)
@@ -49,24 +50,23 @@ async def generate_itinerary(
 
 async def _durable_generate(ctx, trip_id, user_id, context, run_id):
     import asyncio
+    from uuid import uuid5
 
     from arq import Retry
 
     from src.application.cleanup import finish_cleanup
     from src.application.operation_cancellation import managed_operation
     from src.application.operation_context import operation_context
+    from src.application.planning_activity import ActivityRecorder, activity_context
     from src.application.use_cases.planning_operation_use_cases import failure
     from src.domain.entities.trip import TripStatus
     from src.domain.value_objects.generation_progress import GenerationStage
     from src.infrastructure.config import settings
     from src.infrastructure.observability.generation import generation_telemetry
     from src.infrastructure.observability.metrics import planning_metrics
+    from src.infrastructure.persistence.planning_activity import SQLPlanningActivity
     from src.infrastructure.persistence.planning_operations import get_planning_operations, now_utc
     from src.infrastructure.persistence.planning_reads import SQLPlanningReads
-
-    from src.application.planning_activity import ActivityRecorder, activity_context
-    from src.infrastructure.persistence.planning_activity import SQLPlanningActivity
-    from uuid import uuid5
     recorder = ActivityRecorder(SQLPlanningActivity(), run_id)
     operations = get_planning_operations()
     claim = await operations.claim_run(run_id)
@@ -80,6 +80,7 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
     progress = None
     seq = 0
     trip = None
+    revision_result = None
     error = None
     state = "failed"
 
@@ -108,11 +109,26 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
                     await recorder.emit(uuid5(run_id, 'queued'), 'phase', 'queued', 'succeeded')
                     await recorder.phase('preparing')
                     await report(GenerationStage.STARTED)
-                    trip = await LiteLLMItineraryPlanner().generate(trip, context, progress=report)
+                    if op.revision and op.revision.get('mode') == 'partial':
+                        from src.domain.exceptions import PlanningAdmissionError
+                        from src.domain.services.itinerary_revision import trip_from_snapshot
+                        baseline_id = op.revision.get('baseline_version_id')
+                        if baseline_id:
+                            if str(trip.current_version_id) != baseline_id:
+                                raise PlanningAdmissionError('stale_itinerary_version', http_status=409)
+                            version = await SQLPlanningReads().version(trip_id, user_id, UUID(baseline_id))
+                            if version is None:
+                                raise PlanningAdmissionError('stale_itinerary_version', http_status=409)
+                            trip = trip_from_snapshot(version['snapshot'])
+                        planned = await generate_revision(trip, op.revision, context, progress=report)
+                        trip = planned.trip
+                        revision_result = {'candidates': planned.candidates, 'indoor_evidence': planned.indoor_evidence}
+                    else:
+                        trip = await LiteLLMItineraryPlanner().generate(trip, context, progress=report)
                     trip.status = TripStatus.GENERATED
         except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001 - Every claimed run receives a durable safe terminal.
             error = failure(exc)
-            expired = op is not None and op.deadline <= now_utc()
+            expired = op is not None and op.deadline is not None and op.deadline <= now_utc()
             state = "timed_out" if isinstance(exc, TimeoutError) or isinstance(exc, asyncio.CancelledError) and expired else "interrupted" if isinstance(exc, asyncio.CancelledError) else "failed"
             if state == "timed_out":
                 error = failure(TimeoutError())
@@ -129,7 +145,13 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
                 except Exception:  # noqa: BLE001 - Recording cannot prevent terminal persistence.
                     recorder.lost = True
                 async with asyncio.timeout(settings.database_pool_timeout_seconds + 3):
-                    committed = await operations.finish_run(run_id, trip=trip, error=error, state=state)
+                    kwargs = {'trip': trip, 'error': error, 'state': state}
+                    if revision_result is not None and trip is not None:
+                        kwargs['revision_result'] = revision_result
+                    try:
+                        committed = await operations.finish_run(run_id, **kwargs)
+                    except Exception as save_error:  # noqa: BLE001 - Rollback precedes a separate safe failure terminal.
+                        committed = await operations.finish_run(run_id, error=failure(save_error), state='failed')
                     terminal = await operations.run_operation(run_id) if committed else None
                 return committed, terminal
 
@@ -144,7 +166,7 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
                 if state != "cancelled":
                     await report(GenerationStage.COMPLETED if trip else GenerationStage.FAILED)
                 try:
-                    final_trip = await SQLPlanningReads().trip(trip_id, user_id) if state == "cancelled" else trip
+                    final_trip = await SQLPlanningReads().trip(trip_id, user_id) if state == "cancelled" or op and op.revision and op.revision.get('mode') == 'partial' else trip
                     await RedisStatusPublisher().publish(trip_id, final_trip.status if final_trip else TripStatus.PLANNING, failed=trip is None and state != "cancelled", run_id=run_id, operation_state=terminal.state if terminal else None)
                 except Exception:  # noqa: BLE001, S110 - Publication cannot reverse the committed terminal.
                     pass

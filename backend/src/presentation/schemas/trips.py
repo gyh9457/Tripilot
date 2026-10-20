@@ -180,6 +180,9 @@ class TripOut(BaseModel):
     id: str
     operation_id: UUID | None = None
     run_id: UUID | None = None
+    current_version_id: UUID | None = None
+    published_run_id: UUID | None = None
+    revision: dict | None = None
     destination: DestinationOut
     date_range: DateRangeOut
     preferences: PreferencesOut = Field(default_factory=PreferencesOut)
@@ -224,6 +227,9 @@ class TripOut(BaseModel):
             id=str(trip.id),
             operation_id=trip.operation_id,
             run_id=trip.run_id,
+            current_version_id=trip.current_version_id,
+            published_run_id=trip.published_run_id,
+            revision=trip.revision,
             destination=DestinationOut(
                 city=trip.destination.city,
                 country=trip.destination.country,
@@ -275,13 +281,14 @@ class DayIn(BaseModel):
     id: str = Field(max_length=4000)
     day_number: int
     date: datetime.date | None = None
-    items: list[TripItemIn] = Field(default_factory=list, max_length=50)
+    items: list[TripItemIn] = Field(min_length=1, max_length=50)
     cover_image: str | None = Field(default=None, max_length=4000)
 
 
 class UpdateTripRequest(BaseModel):
+    baseline_version_id: UUID
     status: str | None = None
-    days: list[DayIn] | None = Field(default=None, max_length=50)
+    days: list[DayIn] | None = Field(default=None, min_length=1, max_length=50)
 
     @field_validator("status")
     @classmethod

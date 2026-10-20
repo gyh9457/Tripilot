@@ -126,6 +126,7 @@ class PlanningAdmissionError(ModelAdmissionError):
             "idempotency_conflict": 409,
             "generation_in_progress": 409,
             "operation_not_found": 404,
+            "stale_itinerary_version": 409,
         }.get(code, 503)
         self.retry_after = retry_after if retry_after is not None else (
             5 if code in {"system_capacity_exceeded", "external_capacity_unavailable"} else None
@@ -144,4 +145,5 @@ class PlanningAdmissionError(ModelAdmissionError):
             "queue_unavailable": "任务派发失败，请手动重试。",
             "operation_timeout": "操作超时，请手动重试。",
             "operation_interrupted": "操作已中断，请手动重试。",
+            "stale_itinerary_version": "行程已更新，请基于当前方案重新提出修改。",
         }.get(code, "暂时无法确认操作结果，请查看原操作状态。"))
