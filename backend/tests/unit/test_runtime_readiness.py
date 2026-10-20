@@ -130,6 +130,6 @@ def test_worker_shutdown_waits_for_running_jobs_with_bounded_timeout(monkeypatch
     handlers = {}
     monkeypatch.setattr(Worker, "_add_signal_handler", lambda self, sig, fn: handlers.update({sig: fn}))
     worker = create_worker(cast(Any, WorkerSettings))
-    assert worker.job_timeout_s == 300
-    assert worker._job_completion_wait == 300
+    assert worker.job_timeout_s == WorkerSettings.job_timeout
+    assert worker._job_completion_wait == WorkerSettings.job_completion_wait
     assert handlers[signal.SIGTERM] == worker.handle_sig_wait_for_completion

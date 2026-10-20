@@ -124,7 +124,7 @@ try {
     const confirmed = await send('没问题，开始安排吧');
     const trip = confirmed.trip.id;
     const conversation = new URL(page.url()).pathname.split('/')[2];
-    await expect(page.getByTestId('generation-progress-card')).toBeVisible();
+    await expect(page.getByTestId('planning-activity-block')).toBeVisible();
     await expect.poll(async () => (await records()).calls.filter(c => c.stage === 'generation_tools').length).toBe(1);
     await expect.poll(() => page.evaluate(() => window.__streams.some(s => s.statuses.length && s.progress.length))).toBe(true);
     // A second tab shares the authenticated user while the original Worker is
@@ -161,7 +161,7 @@ try {
       fs.writeFileSync(`${state}/disconnect-${index}.json`, JSON.stringify({ trip }));
       await expect.poll(() => fs.existsSync(`${state}/disconnect-${index}.verified`), { timeout: 20_000 }).toBe(true);
       await page.goto(origin + '/conversations/' + conversation);
-      await expect(page.getByTestId('generation-progress-card')).toBeVisible();
+      await expect(page.getByTestId('planning-activity-block')).toBeVisible();
       await expect.poll(() => page.evaluate(() => window.__streams.some(s => s.statuses.length && s.progress.length))).toBe(true);
       assert.deepEqual((await records()).calls, beforeReconnect);
     }

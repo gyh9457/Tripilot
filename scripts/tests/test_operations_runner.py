@@ -22,6 +22,24 @@ def module(name, path):
 
 
 class RunnerSafetyTests(unittest.TestCase):
+    def test_deployment_audit_preserves_supplier_owned_report(self):
+        runner = module('supplier_report_deployment_verifier', 'scripts/verify-deployment.py')
+        run = object.__new__(runner.Run)
+        records = {'calls': [{'kind': 'llm'}], 'violations': []}
+        run.counter = lambda _service: 0
+        run.supplier_records = lambda: records
+        with tempfile.TemporaryDirectory() as directory:
+            run.results = Path(directory)
+            supplier = run.results / 'fake-records.json'
+            supplier.write_text('{"owner":"supplier"}')
+            supplier.chmod(0o444)
+            try:
+                run.audit()
+                self.assertEqual(supplier.read_text(), '{"owner":"supplier"}')
+                self.assertEqual(json.loads((run.results / 'supplier-audit.json').read_text()), records)
+            finally:
+                supplier.chmod(0o644)
+
     def test_adapter_selected_migration_image_includes_operations_profile_without_echoing_environment(self):
         adapter = module('migration_profile_adapter', 'backend/tests/operations_support/deploy_adapter.py')
         project = 'tripilot-verify-ops-source-aabbccddeeff'

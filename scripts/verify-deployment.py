@@ -150,7 +150,7 @@ class Run:
                     ("api-guard", "worker-guard", "frontend-guard", "proxy-guard", "browser-guard")}
         records = self.supplier_records()
         (self.results / "firewall-counters.json").write_text(json.dumps(counters, indent=2))
-        (self.results / "fake-records.json").write_text(json.dumps(records, ensure_ascii=False, indent=2))
+        (self.results / "supplier-audit.json").write_text(json.dumps(records, ensure_ascii=False, indent=2))
         check_evidence(self.results, counters, records)
 
     def dependency_faults(self):
@@ -232,11 +232,11 @@ def certificates(run: Run, helper: str):
          "-out", "/certs/server.csr", "-subj", "/CN=tripilot.test"],
         ["openssl", "x509", "-req", "-in", "/certs/server.csr", "-CA", "/certs/ca.pem", "-CAkey", "/certs/ca.key",
          "-CAcreateserial", "-out", "/certs/server.pem", "-days", "1", "-extfile", "/certs/san.cnf"],
+        ["chmod", "0644", "/certs/server.key"],
     ]
     (directory / "san.cnf").write_text("subjectAltName=DNS:tripilot.test,DNS:mcp.amap.com,DNS:llm.tripilot.test,DNS:fixture,DNS:fonts.googleapis.com,DNS:fonts.gstatic.com,IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n")
     for command in commands:
         run.execute(["docker", "run", "--rm", "--network", "none", "-v", f"{directory}:/certs", helper, *command])
-    (directory / "server.key").chmod(0o644)  # Disposable synthetic key; Caddy's non-root image reads it.
 
 
 def overlay(run: Run, helper: str, browser: str, subnet: int, ports: tuple[int, int]):
@@ -267,7 +267,8 @@ def overlay(run: Run, helper: str, browser: str, subnet: int, ports: tuple[int, 
             "    extra_hosts:", f"      mcp.amap.com: {fixture_ip}", f"      llm.tripilot.test: {fixture_ip}",
             f"      fonts.googleapis.com: {fixture_ip}", f"      fonts.gstatic.com: {fixture_ip}",
             f"      tripilot.test: {proxy_ip}",
-            f"    dns: [{fixture_ip}]", "    environment:", f"      ALLOW_TCP: {allowed}", f"      DNS_IP: {fixture_ip}",
+            f"    dns: [{fixture_ip}]", "    dns_search: ['.']", "    dns_opt: ['ndots:0']", "    environment:",
+            f"      ALLOW_TCP: {allowed}", f"      DNS_IP: {fixture_ip}",
             "    healthcheck:", "      test: [CMD, test, -f, /tmp/firewall-ready]",
             "      interval: 1s", "      timeout: 1s", "      retries: 20", "    networks:"]
         for network in networks:
