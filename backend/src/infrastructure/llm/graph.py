@@ -30,11 +30,17 @@ from src.domain.services.text_redaction import redact_sensitive
 from src.domain.value_objects.generation_progress import GenerationStage, ProgressCallback
 from src.domain.value_objects.planning_context import PlanningContext
 from src.infrastructure.llm import client
-from src.infrastructure.llm.knowledge import KnowledgeBundle, gather_knowledge, validate_knowledge
+from src.infrastructure.llm.knowledge import (
+    KNOWLEDGE_RULES,
+    KnowledgeBundle,
+    gather_knowledge,
+    validate_knowledge,
+)
 from src.infrastructure.llm.mcp_bridge import McpSession, amap_bridge
 from src.infrastructure.llm.prompts import (
     SYSTEM_PROMPT,
     build_context_messages,
+    build_data_message,
     build_date_requirements,
     build_user_prompt,
 )
@@ -272,27 +278,24 @@ async def _generate(state: PlanState) -> dict[str, Any]:
             feedback += '\n' + knowledge.citation_guidance
         messages = list(prior)  # 复制，避免就地改 state
         if feedback:
-            messages.append({"role": "user", "content": feedback})
+            messages.append(build_data_message("本轮校验反馈（修复参考）", feedback))
         resp = await client.llm_chat(messages)  # 不带 tools → 模型无法再调用工具
         if recorder:
             await recorder.emit(repair_id, 'repair', 'validation_repair', 'succeeded')
-        return await _pack_result(resp.choices[0].message.content or "", state["attempts"], progress)
-
-    prompt = state["user_prompt"]
-    if errors:
-        prompt += _FEEDBACK_HEADER + _format_errors(errors)
+        content = resp.choices[0].message.content or ""
+        result = await _pack_result(content, state["attempts"], progress)
+        result["messages"] = [*messages, {"role": "assistant", "content": redact_sensitive(content)[0]}]
+        return result
 
     context = state.get("context")
-    messages = (build_context_messages(SYSTEM_PROMPT, context, trip=state["trip"])
-                if context is not None else [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": prompt},
-                ])
+    knowledge = state.get("knowledge")
+    system = SYSTEM_PROMPT + ("\n" + KNOWLEDGE_RULES if knowledge and knowledge.enabled else "")
+    messages = build_context_messages(system, context, trip=state["trip"])
+    if errors:
+        messages.append(build_data_message("本轮校验反馈（修复参考）", _format_errors(errors)))
 
-    knowledge = state.get('knowledge')
     if knowledge and knowledge.enabled:
-        messages.append({'role': 'user', 'content': knowledge.prompt})
-        prompt += knowledge.prompt
+        messages.append(build_data_message("外部知识证据", knowledge.prompt))
 
     stack = AsyncExitStack()
     content: str | None = None
@@ -337,9 +340,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
             {"from": "mcp", "to": "llm", "reason": reason},
         )
         messages.append({"role": "user", "content": _TOOL_FAILURE_NOTICE})
-        content = ((await client.llm_chat(messages)).choices[0].message.content or ""
-                   if context is not None else await client.llm_complete(
-                       SYSTEM_PROMPT, prompt + "\n" + _TOOL_FAILURE_NOTICE))
+        content = (await client.llm_chat(messages)).choices[0].message.content or ""
 
     result = await _pack_result(content, state["attempts"], progress)
     # 回写累计 messages（含工具结果），供校验失败重试复用，避免重跑工具循环。
