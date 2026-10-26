@@ -137,7 +137,8 @@ class CoverImageResolver:
                 if progress is not None:
                     await progress(GenerationStage.GATHERING_INFORMATION)
                 try:
-                    result = await mcp.call_tool(self._supplement_tool, {"keywords": poi_name})
+                    execution = await mcp.execute_tool(self._supplement_tool, {"keywords": poi_name})
+                    result = execution.text if execution.requested and execution.status == "success" else ""
                 finally:
                     if progress is not None:
                         await progress(GenerationStage.ENRICHING)

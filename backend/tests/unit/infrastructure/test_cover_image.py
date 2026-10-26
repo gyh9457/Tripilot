@@ -14,6 +14,7 @@ from src.domain.value_objects.generation_progress import GenerationStage
 from src.infrastructure.llm import mcp_bridge
 from src.infrastructure.llm.cover_image import CoverImageResolver
 from src.infrastructure.llm.schemas import DayPlan, ItemPlan, TripPlan
+from tests.map_tools import execution
 
 ALLOWED = ["store.is.autonavi.com"]
 GOOD_URL = "https://store.is.autonavi.com/showpic/abc123"
@@ -28,9 +29,9 @@ class _FakeMcpSession:
     async def list_tools(self) -> list[dict]:
         return []
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> str:
+    async def execute_tool(self, name: str, arguments: dict[str, Any]):
         self.calls.append((name, arguments))
-        return self._handler(name, arguments)
+        return execution(self._handler(name, arguments))
 
 
 def patch_open_session(monkeypatch: pytest.MonkeyPatch, session: Any) -> None:

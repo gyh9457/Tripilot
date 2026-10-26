@@ -17,16 +17,15 @@
 """
 
 import asyncio
-import json
-from dataclasses import dataclass
-from uuid import uuid4
 import contextlib
+import json
 import logging
 import time
-import httpx2
 from collections.abc import AsyncIterator
 from typing import Any
+from uuid import uuid4
 
+import httpx2
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from opentelemetry import trace
@@ -34,11 +33,18 @@ from opentelemetry.trace import Status, StatusCode
 
 from src.application.operation_context import current_operation
 from src.domain.exceptions import PlanningAdmissionError
-from src.infrastructure.persistence.planning_operations import get_planning_operations
+from src.domain.interfaces.mcp import ToolExecutionResult, ToolRejectionReason
 from src.infrastructure.config import settings
 from src.infrastructure.external_capacity import external_permit
+from src.infrastructure.llm.map_tool_policy import (
+    PolicyError,
+    available_tools,
+    tool_label,
+    validate_arguments,
+)
 from src.infrastructure.observability.generation import record_mcp_call, record_retry
 from src.infrastructure.observability.metrics import record_mcp_result, record_mcp_retry
+from src.infrastructure.persistence.planning_operations import get_planning_operations
 
 logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
@@ -56,7 +62,6 @@ if not logger.handlers:
 
 _AMAP_MCP_URL = "https://mcp.amap.com/mcp?key={key}"
 _MAX_TOOL_RESULT_CHARS = 4000
-_SCHEMA_PREFIX_EXCLUDE = "maps_schema_"
 # 建立连接（含 initialize）与拉取工具列表的预算（秒）；超时视为不可用、降级纯模型。
 _CONNECT_TIMEOUT_SECONDS = 10
 # 单次工具调用的执行预算（秒）。连接复用后这笔预算不再包含建连开销，
@@ -166,7 +171,6 @@ def _to_schemas(result: Any) -> list[dict]:
             },
         }
         for tool in result.tools
-        if not tool.name.startswith(_SCHEMA_PREFIX_EXCLUDE)
     ]
 
 
@@ -183,13 +187,23 @@ async def _check_cancellation():
         raise PlanningAdmissionError("operation_cancelled", operation_id=operation.operation_id)
 
 
-@dataclass(frozen=True)
-class ToolExecutionResult:
-    text: str
-    requested: bool
-    category: str
-    subject: str | None = None
-    count: int | None = None
+def reject_tool_request(name: str, reason: ToolRejectionReason) -> ToolExecutionResult:
+    """A finite, payload-free local result, shared with the model input boundary."""
+    policy = reason in {"tool_not_allowed", "contract_unavailable"}
+    status = "policy_rejected" if policy else "invalid_arguments"
+    if reason == "tool_not_allowed":
+        text = "地图工具请求被拒绝（tool_not_allowed），请使用已提供的工具。"
+    elif reason == "contract_unavailable":
+        text = "地图工具请求被拒绝（contract_unavailable），请使用其他可用工具或依据已有信息继续。"
+    else:
+        text = f"地图工具参数无效（{reason}），请按工具参数说明修正。"
+    label = tool_label(name)
+    logger.info("地图工具请求拒绝: tool=%s reason=%s requested=false", label, reason)
+    trace.get_current_span().add_event("mcp.rejected", {
+        "tripilot.mcp.tool.name": label, "reason_code": reason, "requested": False,
+    })
+    record_mcp_result(status, reason, 0, requested=False)
+    return ToolExecutionResult(text, False, "not_executed", status=status, reason_code=reason)
 
 
 class McpSession:
@@ -205,7 +219,7 @@ class McpSession:
     async def list_tools(self) -> list[dict] | None:
         """返回 OpenAI tools 格式 schema；命中进程内缓存时不再请求服务端。"""
         if self._cache.value is not None:
-            return self._cache.value
+            return available_tools(self._cache.value)
         await _check_cancellation()
         with tracer.start_as_current_span("mcp.list_tools", record_exception=False) as span:
             try:
@@ -217,6 +231,8 @@ class McpSession:
                 span.set_status(Status(StatusCode.ERROR))
                 logger.warning("高德 MCP 获取工具列表超时(%ss)", _CONNECT_TIMEOUT_SECONDS)
                 return None
+            except PlanningAdmissionError:
+                raise
             except Exception:
                 span.set_attribute("error.type", "mcp_transport")
                 span.set_status(Status(StatusCode.ERROR))
@@ -224,129 +240,130 @@ class McpSession:
                 return None
         schemas = _to_schemas(result)
         self._cache.value = schemas
-        return schemas
+        return available_tools(schemas)
 
-    def _missing_required(self, name: str, arguments: dict[str, Any]) -> list[str]:
-        # 客户端侧提前拦掉缺必填参数的调用，避免把 INVALID_PARAMS 打到高德再 is_error 回来。
-        # schema 未缓存时（理论上不会发生）跳过校验，沿用旧行为。
-        for tool in self._cache.value or []:
-            if tool["function"]["name"] != name:
-                continue
-            required = tool["function"].get("parameters", {}).get("required", []) or []
-            return [k for k in required if not arguments.get(k)]
-        return []
-
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> str:
+    async def call_tool(self, name: str, arguments: Any) -> str:
         """在已建立的连接上执行工具；限流时退避重试，其他失败/超时返回空串（模型兜底）。"""
         return (await self.execute_tool(name, arguments)).text
 
-    async def execute_tool(self, name: str, arguments: dict[str, Any]) -> ToolExecutionResult:
-        started = time.perf_counter()
+    async def execute_tool(self, name: str, arguments: Any) -> ToolExecutionResult:
         record_mcp_call()
         with tracer.start_as_current_span(
             "mcp.call_tool",
-            attributes={"tripilot.mcp.tool.name": name},
+            attributes={"tripilot.mcp.tool.name": tool_label(name)},
             record_exception=False,
         ) as span:
-            try:
-                return await self._call_tool(span, name, arguments)
-            except asyncio.CancelledError:
-                record_mcp_result("failure", "worker_cancelled", time.perf_counter() - started)
-                raise
+            return await self._call_tool(span, name, arguments)
 
-    async def _call_tool(self, span, name: str, arguments: dict[str, Any]) -> ToolExecutionResult:
+    async def _call_tool(self, span, name: str, arguments: Any) -> ToolExecutionResult:
         from src.application.planning_activity import current_activity
         from src.domain.value_objects.planning_activity import tool_code, tool_facts
         started = time.perf_counter()
-        recorder = current_activity()
-        activity_id, code = uuid4(), tool_code(name)
         requested = False
-        category, subject, count = 'unknown', None, None
-
-        async def finish(text: str, error_type: str = "none") -> ToolExecutionResult:
-            record_mcp_result(
-                "success" if error_type == "none" else "failure",
-                error_type, time.perf_counter() - started,
-            )
-            outcome = category if error_type == 'none' else 'not_executed' if not requested else 'empty' if error_type == 'mcp_empty_result' else 'failed'
-            if recorder and requested:
-                await recorder.emit(activity_id, 'tool', code, 'succeeded' if outcome == 'valid' else 'failed',
-                                    subject=subject, count=count)
-            return ToolExecutionResult(text, requested, outcome, subject, count)
-
-        missing = self._missing_required(name, arguments)
-        if missing:
-            logger.warning(
-                "高德 MCP 跳过调用(%s)：缺必填参数 %s，模型应补齐后重试",
-                name, missing,
-            )
-            return await finish("", "validation")
-        # 出站前先取令牌，把速率压在免费限额内（3 次/秒），避免瞬时多发触发限流。
-        # 每次重试前也重新取令牌：否则重试调用不受令牌桶约束，可能在退避间隙
-        # 立即又打给高德形成补刀，反而加重限流。
-        for attempt in range(_RATE_LIMIT_MAX_RETRIES + 1):
+        try:
             await _check_cancellation()
-            await _RATE_LIMITER.acquire()
-            await _check_cancellation()
-            if attempt > 0:
-                record_mcp_retry()
-            if not requested:
-                requested = True
-                if recorder:
-                    await recorder.emit(activity_id, 'tool', code, 'running')
             try:
-                result = await asyncio.wait_for(
-                    self._session.call_tool(name, arguments),
-                    timeout=_CALL_TIMEOUT_SECONDS,
+                arguments = validate_arguments(name, arguments)
+            except PolicyError as exc:
+                return reject_tool_request(name, exc.reason)
+            tools = await self.list_tools()
+            schema = next((tool["function"]["parameters"] for tool in tools or []
+                           if tool["function"]["name"] == name), None)
+            if schema is None:
+                return reject_tool_request(name, "contract_unavailable")
+            try:
+                arguments = validate_arguments(name, arguments, schema)
+            except PolicyError as exc:
+                return reject_tool_request(name, exc.reason)
+            recorder = current_activity()
+            activity_id, code = uuid4(), tool_code(name)
+            category, subject, count = 'unknown', None, None
+
+            async def finish(text: str, error_type: str = "none") -> ToolExecutionResult:
+                outcome = category if error_type == 'none' else 'not_executed' if not requested else 'empty' if error_type == 'mcp_empty_result' else 'failed'
+                if recorder and requested:
+                    await recorder.emit(activity_id, 'tool', code, 'succeeded' if outcome == 'valid' else 'failed',
+                                        subject=subject, count=count)
+                record_mcp_result(
+                    "success" if error_type == "none" else "failure",
+                    error_type, time.perf_counter() - started, requested=requested,
                 )
-                # _extract_text 遇限流错误会抛 _AmapRateLimitError，须在同一 try 内
-                # 才能被下面的退避重试捕获，而不是冒泡成「失败」被熔断逻辑跳过。
-                text = _extract_text(result, name)
-                data = getattr(result, 'structured_content', None)
-                if not isinstance(data, dict):
-                    try:
-                        data = json.loads(text)
-                    except (ValueError, TypeError):
-                        data = None
-                category, subject, count = tool_facts(data)
-            except TimeoutError:
-                span.set_attribute("error.type", "mcp_timeout")
-                span.set_status(Status(StatusCode.ERROR))
-                logger.warning(
-                    "高德 MCP 工具调用超时(%ss)，模型兜底: %s",
-                    _CALL_TIMEOUT_SECONDS,
-                    name,
-                )
-                return await finish("", "mcp_timeout")
-            except _AmapRateLimitError:
-                record_retry()
-                span.add_event(
-                    "retry",
-                    {"component": "mcp", "reason": "rate_limited", "attempt": attempt + 1},
-                )
-                # 高德按秒窗口限流：退避后重试，而不是当作「失败」立即返空串
-                # （否则会被连续失败熔断逻辑当掉、模型直接收尾拿不到数据）。
-                delay = _RATE_LIMIT_BACKOFF_BASE * (2 ** attempt)
-                logger.warning(
-                    "高德 MCP 限流，退避 %.1fs 后重试(%d/%d): %s",
-                    delay, attempt + 1, _RATE_LIMIT_MAX_RETRIES, name,
-                )
-                await asyncio.sleep(delay)
-                continue
-            except PlanningAdmissionError:
-                raise
-            except Exception:
-                span.set_attribute("error.type", "mcp_transport")
-                span.set_status(Status(StatusCode.ERROR))
-                logger.warning("高德 MCP 工具调用失败，模型兜底: %s", name)
-                return await finish("", "mcp_transport")
-            if text.strip():
-                logger.info("高德 MCP 工具调用成功: %s", name)
-            return await finish(text, "none" if text.strip() else "mcp_empty_result")
-        span.set_attribute("error.type", "mcp_rate_limited")
-        span.set_status(Status(StatusCode.ERROR))
-        logger.warning("高德 MCP 限流重试耗尽，模型兜底: %s", name)
-        return await finish("", "mcp_rate_limited")
+                return ToolExecutionResult(text, requested, outcome, subject, count,
+                                           "success" if error_type == "none" else "provider_failure",
+                                           error_type)
+
+            # 出站前先取令牌，把速率压在免费限额内（3 次/秒），避免瞬时多发触发限流。
+            # 每次重试前也重新取令牌：否则重试调用不受令牌桶约束，可能在退避间隙
+            # 立即又打给高德形成补刀，反而加重限流。
+            for attempt in range(_RATE_LIMIT_MAX_RETRIES + 1):
+                await _check_cancellation()
+                await _RATE_LIMITER.acquire()
+                await _check_cancellation()
+                if attempt > 0:
+                    record_mcp_retry()
+                if not requested and recorder:
+                    await recorder.emit(activity_id, 'tool', code, 'running')
+                try:
+                    requested = True
+                    result = await asyncio.wait_for(
+                        self._session.call_tool(name, arguments),
+                        timeout=_CALL_TIMEOUT_SECONDS,
+                    )
+                    # _extract_text 遇限流错误会抛 _AmapRateLimitError，须在同一 try 内
+                    # 才能被下面的退避重试捕获，而不是冒泡成「失败」被熔断逻辑跳过。
+                    text = _extract_text(result, name)
+                    data = getattr(result, 'structured_content', None)
+                    if not isinstance(data, dict):
+                        try:
+                            data = json.loads(text)
+                        except (ValueError, TypeError):
+                            data = None
+                    category, subject, count = tool_facts(data)
+                except TimeoutError:
+                    span.set_attribute("error.type", "mcp_timeout")
+                    span.set_status(Status(StatusCode.ERROR))
+                    logger.warning(
+                        "高德 MCP 工具调用超时(%ss)，模型兜底: %s",
+                        _CALL_TIMEOUT_SECONDS,
+                        name,
+                    )
+                    return await finish("", "mcp_timeout")
+                except _AmapRateLimitError:
+                    record_retry()
+                    span.add_event(
+                        "retry",
+                        {"component": "mcp", "reason": "rate_limited", "attempt": attempt + 1},
+                    )
+                    # 高德按秒窗口限流：退避后重试，而不是当作「失败」立即返空串
+                    # （否则会被连续失败熔断逻辑当掉、模型直接收尾拿不到数据）。
+                    delay = _RATE_LIMIT_BACKOFF_BASE * (2 ** attempt)
+                    logger.warning(
+                        "高德 MCP 限流，退避 %.1fs 后重试(%d/%d): %s",
+                        delay, attempt + 1, _RATE_LIMIT_MAX_RETRIES, name,
+                    )
+                    await asyncio.sleep(delay)
+                    continue
+                except PlanningAdmissionError:
+                    raise
+                except Exception:
+                    span.set_attribute("error.type", "mcp_transport")
+                    span.set_status(Status(StatusCode.ERROR))
+                    logger.warning("高德 MCP 工具调用失败，模型兜底: %s", name)
+                    return await finish("", "mcp_transport")
+                if text.strip():
+                    logger.info("高德 MCP 工具调用成功: %s", name)
+                return await finish(text, "none" if text.strip() else "mcp_empty_result")
+            span.set_attribute("error.type", "mcp_rate_limited")
+            span.set_status(Status(StatusCode.ERROR))
+            logger.warning("高德 MCP 限流重试耗尽，模型兜底: %s", name)
+            return await finish("", "mcp_rate_limited")
+        except (asyncio.CancelledError, PlanningAdmissionError) as exc:
+            reason = "worker_cancelled" if isinstance(exc, asyncio.CancelledError) else exc.code
+            record_mcp_result("failure", reason, time.perf_counter() - started, requested=requested)
+            raise
+        finally:
+            span.set_attribute("tripilot.mcp.requested", requested)
+
 
 
 class AmapMcpBridge:
@@ -425,20 +442,31 @@ class AmapMcpBridge:
         if not self.enabled:
             return None
         if self._schema_cache.value is not None:
-            return self._schema_cache.value
+            return available_tools(self._schema_cache.value)
         async with self.open_session() as mcp:
             if mcp is None:
                 return None
             return await mcp.list_tools()
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> str:
-        """无复用会话时的单次调用（建连 + 调用）。仅用于降级与兼容路径。"""
+    async def call_tool(self, name: str, arguments: Any) -> str:
+        """兼容字符串接口，所有调用委托受控的结构化执行入口。"""
+        return (await self.execute_tool(name, arguments)).text
+
+    async def execute_tool(self, name: str, arguments: Any) -> ToolExecutionResult:
+        """单次受控调用；本地可判定的拒绝发生在建连和容量申请之前。"""
+        await _check_cancellation()
+        try:
+            arguments = validate_arguments(name, arguments)
+        except PolicyError as exc:
+            return reject_tool_request(name, exc.reason)
+        unavailable = ToolExecutionResult("", False, "not_executed",
+                                          status="provider_failure", reason_code="mcp_unavailable")
         if not self.enabled:
-            return ""
+            return unavailable
         async with self.open_session() as mcp:
             if mcp is None:
-                return ""
-            return await mcp.call_tool(name, arguments)
+                return unavailable
+            return await mcp.execute_tool(name, arguments)
 
 
 amap_bridge = AmapMcpBridge(settings.amap_mcp_key)

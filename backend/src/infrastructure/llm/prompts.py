@@ -18,7 +18,7 @@ _INSTRUCTIONS = """
 6. 地点名称必须是真实的景点或商户名称，不能留空
 
 地图工具使用（仅当已为你提供高德地图工具时遵守）：
-7. 调用 maps_search_detail 查询 POI 详情前，必须先通过 maps_text_search 或 maps_geo 拿到真实的 POI id；严禁凭空编造 id（编造的 id 只会返回空结果）。
+7. 调用 maps_search_detail 查询 POI 详情前，必须先通过 maps_text_search 或 maps_around_search 拿到真实的 POI id；严禁凭空编造 id（编造的 id 只会返回空结果）。
 8. maps_text_search 必须带 keywords（简短关键词，如"鼓浪屿"，不要塞整段描述或超长文本），可用 city 缩小范围；不得省略 keywords，也不得传空串。
 9. 所有工具参数必须是真实、简短的字符串，不得缺失必填项或传空串，否则高德会返回 INVALID_PARAMS 错误并导致查询失败。
 10. 若工具返回空结果或错误，不要反复用相同/编造的参数重试，改为换关键词或基于已有信息继续。

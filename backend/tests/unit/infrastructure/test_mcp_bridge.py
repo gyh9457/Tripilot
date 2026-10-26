@@ -8,6 +8,8 @@ import pytest
 
 from src.infrastructure.llm import mcp_bridge
 from src.infrastructure.llm.mcp_bridge import AmapMcpBridge
+from tests.map_tools import schema as tool_schema
+from tests.map_tools import schemas
 
 
 class _FakeContent:
@@ -20,7 +22,8 @@ class _FakeTool:
     def __init__(self, name: str, description: str = "", schema: dict | None = None) -> None:
         self.name = name
         self.description = description
-        self.input_schema = schema or {}
+        self.input_schema = schema if schema is not None else (
+            tool_schema(name) if name != "maps_schema_deeplink" else {})
 
 
 class _FakeListResult:
@@ -44,7 +47,7 @@ class _FakeSession:
         list_raises: bool = False,
         call_raises: bool = False,
     ) -> None:
-        self._tools = tools or []
+        self._tools = tools if tools is not None else [_FakeTool(t["function"]["name"], schema=t["function"]["parameters"]) for t in schemas()]
         self._call_result = call_result
         self._call_should_sleep = call_should_sleep
         self._list_raises = list_raises
@@ -148,7 +151,7 @@ async def test_call_tool_extracts_text_without_logging_result(
     session = _FakeSession(call_result=_FakeCallResult(sensitive_result))
     _patch_session(monkeypatch, session)
 
-    result = await AmapMcpBridge("key").call_tool("maps_text_search", {"q": "东京"})
+    result = await AmapMcpBridge("key").call_tool("maps_text_search", {"keywords": "东京"})
 
     assert result == sensitive_result
     assert sensitive_result not in caplog.text
@@ -158,7 +161,7 @@ async def test_call_tool_error_result_returns_empty(monkeypatch: pytest.MonkeyPa
     session = _FakeSession(call_result=_FakeCallResult("boom", is_error=True))
     _patch_session(monkeypatch, session)
 
-    result = await AmapMcpBridge("key").call_tool("maps_text_search", {})
+    result = await AmapMcpBridge("key").call_tool("maps_text_search", {"keywords": "鼓浪屿"})
 
     assert result == ""
 
@@ -169,7 +172,7 @@ async def test_call_tool_timeout_returns_empty(monkeypatch: pytest.MonkeyPatch) 
     session = _FakeSession(call_result=_FakeCallResult("late"), call_should_sleep=0.3)
     _patch_session(monkeypatch, session)
 
-    result = await AmapMcpBridge("key").call_tool("maps_text_search", {})
+    result = await AmapMcpBridge("key").call_tool("maps_text_search", {"keywords": "鼓浪屿"})
 
     assert result == ""
 
@@ -178,7 +181,7 @@ async def test_call_tool_auth_failure_returns_empty(monkeypatch: pytest.MonkeyPa
     session = _FakeSession(call_raises=True)
     _patch_session(monkeypatch, session)
 
-    result = await AmapMcpBridge("key").call_tool("maps_text_search", {})
+    result = await AmapMcpBridge("key").call_tool("maps_text_search", {"keywords": "鼓浪屿"})
 
     assert result == ""
 
@@ -192,9 +195,9 @@ async def test_open_session_reuses_single_connection(monkeypatch: pytest.MonkeyP
     bridge = AmapMcpBridge("key")
     async with bridge.open_session() as mcp:
         assert mcp is not None
-        assert await mcp.call_tool("maps_text_search", {"q": "a"}) == "鼓浪屿"
-        assert await mcp.call_tool("maps_geo", {"q": "b"}) == "鼓浪屿"
-        assert await mcp.call_tool("maps_weather", {"q": "c"}) == "鼓浪屿"
+        assert await mcp.call_tool("maps_text_search", {"keywords": "a"}) == "鼓浪屿"
+        assert await mcp.call_tool("maps_geo", {"address": "鼓浪屿"}) == "鼓浪屿"
+        assert await mcp.call_tool("maps_weather", {"city": "厦门"}) == "鼓浪屿"
 
     assert len(connects) == 1  # 3 次调用只建连 1 次
 
@@ -211,7 +214,7 @@ async def test_disabled_key_returns_none_and_empty(monkeypatch: pytest.MonkeyPat
     bridge = AmapMcpBridge(None)  # 未配置 key
 
     assert await bridge.list_tools() is None
-    assert await bridge.call_tool("maps_text_search", {}) == ""
+    assert await bridge.call_tool("maps_text_search", {"keywords": "鼓浪屿"}) == ""
     async with bridge.open_session() as mcp:
         assert mcp is None
 
@@ -230,7 +233,7 @@ async def test_call_tool_rate_limiter_throttles_excess(
         start = time.monotonic()
         # burst=3，第 4 次调用需等待一个令牌周期(≈1/3s)
         for _ in range(4):
-            await mcp.call_tool("maps_text_search", {"q": "x"})
+            await mcp.call_tool("maps_text_search", {"keywords": "x"})
         elapsed = time.monotonic() - start
     # 前 3 次瞬时，第 4 次被节流约 0.33s；留余量判 ≥0.2s
     assert elapsed >= 0.2
@@ -247,7 +250,7 @@ async def test_call_tool_retries_on_rate_limit(monkeypatch: pytest.MonkeyPatch) 
     )
     _patch_session(monkeypatch, session)
 
-    result = await AmapMcpBridge("key").call_tool("maps_text_search", {"q": "x"})
+    result = await AmapMcpBridge("key").call_tool("maps_text_search", {"keywords": "x"})
 
     assert result == ""
     assert session._call_count == mcp_bridge._RATE_LIMIT_MAX_RETRIES + 1
@@ -261,7 +264,7 @@ def _metric_points(reader, name):
 
 @pytest.mark.parametrize("outcome,error_type", [("success", "none"), ("empty", "mcp_empty_result"),
                                                  ("transport", "mcp_transport"), ("timeout", "mcp_timeout"),
-                                                 ("validation", "validation"), ("rate", "mcp_rate_limited")])
+                                                 ("validation", "missing_required"), ("rate", "mcp_rate_limited")])
 async def test_mcp_metrics_record_one_logical_result(metric_reader, monkeypatch, outcome, error_type):
     monkeypatch.setattr(mcp_bridge, "_CALL_TIMEOUT_SECONDS", 0.001)
     monkeypatch.setattr(mcp_bridge, "_RATE_LIMIT_BACKOFF_BASE", 0)
@@ -270,12 +273,12 @@ async def test_mcp_metrics_record_one_logical_result(metric_reader, monkeypatch,
         is_error=outcome == "rate"), call_raises=outcome == "transport",
         call_should_sleep=0.1 if outcome == "timeout" else 0)
     cache = mcp_bridge._SchemaCache()
-    if outcome == "validation":
-        cache.value = [{"function": {"name": "tool", "parameters": {"required": ["q"]}}}]
-    await mcp_bridge.McpSession(session, cache).call_tool("tool", {})
+    cache.value = schemas()
+    await mcp_bridge.McpSession(session, cache).call_tool(
+        "maps_text_search", {} if outcome == "validation" else {"keywords": "鼓浪屿"})
     points = _metric_points(metric_reader, "tripilot.mcp.calls")
     assert [(dict(p.attributes), p.value) for p in points] == [
-        ({"result": "success" if outcome == "success" else "failure", "error_type": error_type}, 1)]
+        ({"result": "success" if outcome == "success" else "invalid_arguments" if outcome == "validation" else "failure", "error_type": error_type, "requested": outcome != "validation"}, 1)]
     assert sum(p.count for p in _metric_points(metric_reader, "tripilot.mcp.duration")) == 1
     assert sum(p.value for p in _metric_points(metric_reader, "tripilot.mcp.retries")) == (3 if outcome == "rate" else 0)
 
@@ -287,7 +290,9 @@ async def test_mcp_metrics_rate_retry_success_is_one_call(metric_reader, monkeyp
         async def call_tool(self, name, arguments):
             self.calls += 1
             return _FakeCallResult("EXCEEDED_THE_LIMIT", is_error=True) if self.calls == 1 else _FakeCallResult("ok")
-    assert await mcp_bridge.McpSession(Session(), mcp_bridge._SchemaCache()).call_tool("tool", {}) == "ok"
+    cache = mcp_bridge._SchemaCache()
+    cache.value = schemas()
+    assert await mcp_bridge.McpSession(Session(), cache).call_tool("maps_text_search", {"keywords": "鼓浪屿"}) == "ok"
     assert sum(p.value for p in _metric_points(metric_reader, "tripilot.mcp.calls")) == 1
     assert sum(p.value for p in _metric_points(metric_reader, "tripilot.mcp.retries")) == 1
 
@@ -296,10 +301,12 @@ async def test_mcp_metrics_cancellation_records_failure_and_preserves_cancel(met
     class Session:
         async def call_tool(self, name, arguments):
             raise asyncio.CancelledError()
+    cache = mcp_bridge._SchemaCache()
+    cache.value = schemas()
     with pytest.raises(asyncio.CancelledError):
-        await mcp_bridge.McpSession(Session(), mcp_bridge._SchemaCache()).call_tool("tool", {})
+        await mcp_bridge.McpSession(Session(), cache).call_tool("maps_text_search", {"keywords": "鼓浪屿"})
     points = _metric_points(metric_reader, "tripilot.mcp.calls")
-    assert [(dict(p.attributes), p.value) for p in points] == [({"result": "failure", "error_type": "worker_cancelled"}, 1)]
+    assert [(dict(p.attributes), p.value) for p in points] == [({"result": "failure", "error_type": "worker_cancelled", "requested": True}, 1)]
     assert sum(p.count for p in _metric_points(metric_reader, "tripilot.mcp.duration")) == 1
 
 
@@ -310,7 +317,6 @@ async def test_cancel_requested_blocks_next_tool_even_before_monitor_poll(monkey
     from src.application.operation_context import operation_context
     from src.domain.exceptions import PlanningAdmissionError
     from src.domain.interfaces.planning_operations import PlanningOperation
-    from src.infrastructure.llm import mcp_bridge
 
     operations = AsyncMock()
     operations.cancellation_requested.return_value = True
@@ -319,6 +325,6 @@ async def test_cancel_requested_blocks_next_tool_even_before_monitor_poll(monkey
     wrapped = mcp_bridge.McpSession(session, mcp_bridge._SchemaCache())
     op = PlanningOperation(uuid4(), "running")
     with operation_context(op), pytest.raises(PlanningAdmissionError) as caught:
-        await wrapped.call_tool("maps_text_search", {})
+        await wrapped.call_tool("maps_text_search", {"keywords": "鼓浪屿"})
     assert caught.value.code == "operation_cancelled"
     assert session._call_count == 0

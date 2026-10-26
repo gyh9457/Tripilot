@@ -22,7 +22,7 @@ from src.domain.value_objects.itinerary_revision import RevisionScope
 from src.infrastructure.llm import client
 from src.infrastructure.llm.graph import _TOOL_FAILURE_NOTICE, _McpToolError, _run_tool_loop
 from src.infrastructure.llm.knowledge import KNOWLEDGE_RULES, gather_knowledge, validate_knowledge
-from src.infrastructure.llm.mcp_bridge import McpSession, amap_bridge
+from src.infrastructure.llm.mcp_bridge import amap_bridge
 from src.infrastructure.llm.prompts import build_context_messages, build_data_message
 from src.infrastructure.llm.schemas import TripPlan
 from src.infrastructure.observability.generation import record_retry
@@ -111,13 +111,21 @@ class EvidenceSession:
     def __init__(self, session, evidence):
         self.session, self.evidence = session, evidence
 
-    async def call_tool(self, name, arguments):
-        raw = await self.session.call_tool(name, arguments)
-        for key, value in collect_indoor_evidence(name, raw).items():
+    async def list_tools(self):
+        return await self.session.list_tools()
+
+    async def execute_tool(self, name, arguments):
+        result = await self.session.execute_tool(name, arguments)
+        if not result.requested or result.status != "success":
+            return result
+        for key, value in collect_indoor_evidence(name, result.text).items():
             if key in self.evidence and self.evidence[key] != value:
                 value = {"source": "amap", "categories": ["unknown"]}
             self.evidence[key] = value
-        return raw
+        return result
+
+    async def call_tool(self, name, arguments):
+        return (await self.execute_tool(name, arguments)).text
 
 
 async def generate_revision(trip, revision, context=None, *, progress=None) -> PlannedRevision:
@@ -173,7 +181,7 @@ async def generate_revision(trip, revision, context=None, *, progress=None) -> P
         if session is not None and tools:
             try:
                 raw = await _run_tool_loop(
-                    messages, tools, cast(McpSession, EvidenceSession(session, evidence)), progress
+                    messages, tools, EvidenceSession(session, evidence), progress
                 )
             except _McpToolError:
                 map_error = True
