@@ -91,7 +91,7 @@ async def test_graph_refusal_is_not_retried_or_fallback(monkeypatch):
     from src.infrastructure.llm import graph
     refusal = ModelQuotaUnavailableError('unavailable')
     complete = AsyncMock(side_effect=refusal)
-    monkeypatch.setattr(client, 'llm_complete', complete)
+    monkeypatch.setattr(client, 'llm_chat', complete)
     trip = Trip(user_id=uuid4(), destination=Destination(city='杭州', country='中国'), date_range=DateRange(date(2026, 10, 14), date(2026, 10, 15)), preferences=TravelPreferences())
     with pytest.raises(ModelQuotaUnavailableError):
         await graph.plan_itinerary(trip)

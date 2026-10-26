@@ -136,7 +136,7 @@ async def test_multiday_first_and_repair_prompts_list_every_required_date(monkey
         return 'not json'
 
     async def chat(messages):
-        supplied.append(messages[-1]['content'])
+        supplied.append('\n'.join(m['content'] for m in messages))
         return _response('not json')
 
     monkeypatch.setattr(graph.client, 'llm_complete', complete)
@@ -167,7 +167,8 @@ async def test_invalid_structure_stays_rejected_after_two_attempts(monkeypatch, 
     monkeypatch.setattr(graph.client, 'llm_chat', chat)
     with pytest.raises(graph.ItineraryPlanError):
         await graph.plan_itinerary(_trip())
-    assert complete.await_count == chat.await_count == 1
+    assert complete.await_count == 0
+    assert chat.await_count == 2
 
 
 @pytest.mark.parametrize('phase', ['no_map', 'no_tools', 'first_model', 'after_tool', 'fuse_model', 'model_and_exit'])
@@ -214,8 +215,9 @@ async def test_actual_map_timeout_has_one_fallback_without_tool_retry(monkeypatc
     elif phase == 'tool':
         session.call_tool.side_effect = TimeoutError('map tool')
     _map(monkeypatch, session, failure_at=phase)
-    monkeypatch.setattr(graph.client, 'llm_chat', AsyncMock(return_value=(
-        _response(tools=[_tool()]) if phase == 'tool' else _response(_candidate()))))
+    chat = AsyncMock(side_effect=[_response(tools=[_tool()]), _response(_candidate())]
+                     if phase == 'tool' else None, return_value=_response(_candidate()))
+    monkeypatch.setattr(graph.client, 'llm_chat', chat)
     complete = AsyncMock(return_value=_candidate())
     fallback = AsyncMock()
     monkeypatch.setattr(graph.client, 'llm_complete', complete)
@@ -223,7 +225,9 @@ async def test_actual_map_timeout_has_one_fallback_without_tool_retry(monkeypatc
     result = await graph._generate(_state())
     assert result['plan'] is not None
     assert result['attempts'] == 1
-    assert fallback.await_count == complete.await_count == 1
+    assert fallback.await_count == 1
+    assert complete.await_count == 0
+    assert chat.await_count == (2 if phase in {"tool", "exit"} else 1)
     assert session.call_tool.await_count == (phase == 'tool')
 
 
@@ -292,7 +296,8 @@ async def test_missing_duplicate_wrong_or_empty_required_dates_stay_rejected(mon
     monkeypatch.setattr(graph.client, 'llm_chat', chat)
     with pytest.raises(graph.ItineraryPlanError):
         await graph.plan_itinerary(_trip(27))
-    assert complete.await_count == chat.await_count == 1
+    assert complete.await_count == 0
+    assert chat.await_count == 2
 
 
 async def test_map_tool_exception_fallback_completes_pending_tool_messages(monkeypatch):

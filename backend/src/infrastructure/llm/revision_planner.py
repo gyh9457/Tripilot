@@ -1,6 +1,7 @@
 """Restricted candidates using the existing supplier/tool loop and validation budget."""
 
 import json
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import cast
 from uuid import uuid4
@@ -19,9 +20,10 @@ from src.domain.services.text_redaction import redact_sensitive
 from src.domain.value_objects.generation_progress import GenerationStage
 from src.domain.value_objects.itinerary_revision import RevisionScope
 from src.infrastructure.llm import client
-from src.infrastructure.llm.graph import _run_tool_loop
-from src.infrastructure.llm.knowledge import gather_knowledge, validate_knowledge
+from src.infrastructure.llm.graph import _TOOL_FAILURE_NOTICE, _McpToolError, _run_tool_loop
+from src.infrastructure.llm.knowledge import KNOWLEDGE_RULES, gather_knowledge, validate_knowledge
 from src.infrastructure.llm.mcp_bridge import McpSession, amap_bridge
+from src.infrastructure.llm.prompts import build_context_messages, build_data_message
 from src.infrastructure.llm.schemas import TripPlan
 from src.infrastructure.observability.generation import record_retry
 
@@ -146,27 +148,45 @@ async def generate_revision(trip, revision, context=None, *, progress=None) -> P
     if context is not None and context.requirement:
         knowledge_query += '、'.join(context.requirement.constraints + context.requirement.travelers)
     knowledge = await gather_knowledge(trip, knowledge_query, dates=[scope.date])
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
     if knowledge.enabled:
-        messages.append({'role': 'user', 'content': knowledge.prompt})
+        system += "\n" + KNOWLEDGE_RULES
+    messages = build_context_messages(system)
+    messages.append(build_data_message("本轮局部修改意图、接纳范围及目标日基线", prompt))
+    if knowledge.enabled:
+        messages.append(build_data_message("外部知识证据", knowledge.prompt))
     evidence = {}
     await phase("generating")
     if progress:
         await progress(GenerationStage.GENERATING)
+    stack = AsyncExitStack()
+    raw = None
+    map_error = False
     try:
-        async with amap_bridge.open_session() as session:
+        try:
+            session = await stack.enter_async_context(amap_bridge.open_session())
             tools = await session.list_tools() if session is not None else None
-            if tools:
+        except ModelAdmissionError:
+            raise
+        except Exception:  # noqa: BLE001 - Only map setup failures select fallback.
+            session, tools = None, None
+            map_error = True
+        if session is not None and tools:
+            try:
                 raw = await _run_tool_loop(
                     messages, tools, cast(McpSession, EvidenceSession(session, evidence)), progress
                 )
-            else:
-                await fallback()
-                raw = (await client.llm_chat(messages)).choices[0].message.content or ""
-    except ModelAdmissionError:
-        raise
-    except Exception:  # noqa: BLE001 - Reuse the established safe supplier fallback.
+            except _McpToolError:
+                map_error = True
+    finally:
+        try:
+            await stack.aclose()
+        except ModelAdmissionError:
+            raise
+        except Exception:  # noqa: BLE001 - Do not turn model errors into map errors.
+            map_error = True
+    if raw is None or map_error:
         await fallback()
+        messages.append({"role": "user", "content": _TOOL_FAILURE_NOTICE})
         raw = (await client.llm_chat(messages)).choices[0].message.content or ""
     for attempt in range(2):
         await phase("validating")
@@ -198,11 +218,11 @@ async def generate_revision(trip, revision, context=None, *, progress=None) -> P
             if recorder:
                 await recorder.emit(repair_id, "repair", "validation_repair", "running")
             # Keep the original tool evidence and never run the tool loop again.
-            messages.append({"role": "assistant", "content": raw[:20000]})
+            messages.append({"role": "assistant", "content": redact_sensitive(raw[:20000])[0]})
             messages.append(
-                {"role": "user", "content": "只修正目标items，校验错误：" + str(exc)[:2000]
+                build_data_message("本轮校验反馈（修复参考）", "只修正目标items，校验错误：" + str(exc)[:2000]
                  + f'\n目标日期保持为{scope.date.isoformat()}，保留范围外项目及其历史证据。'
-                 + ('\n' + knowledge.citation_guidance if knowledge.enabled else '')}
+                 + ('\n' + knowledge.citation_guidance if knowledge.enabled else ''))
             )
             raw = (await client.llm_chat(messages)).choices[0].message.content or ""
             if recorder:

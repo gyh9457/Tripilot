@@ -127,7 +127,7 @@ def patch_llm_chat(monkeypatch: pytest.MonkeyPatch, responses: list[_Resp]) -> l
         tools: list[dict] | None = None,
         model: str | None = None,
     ):
-        calls.append({"messages": messages, "tools": tools})
+        calls.append({"messages": [dict(m) for m in messages], "tools": tools})
         return responses[min(len(calls) - 1, len(responses) - 1)]
 
     monkeypatch.setattr(client, "llm_chat", fake)
@@ -149,9 +149,7 @@ def patch_open_session(monkeypatch: pytest.MonkeyPatch, session: Any) -> None:
 
 async def test_pure_model_reports_generation_and_validation_without_map(monkeypatch):
     patch_open_session(monkeypatch, None)
-    async def complete(*args, **kwargs):
-        return SAMPLE_JSON
-    monkeypatch.setattr(client, "llm_complete", complete)
+    patch_llm_chat(monkeypatch, [_Resp(SAMPLE_JSON)])
     stages = []
     async def report(stage):
         stages.append(stage)
@@ -177,10 +175,7 @@ async def test_real_mcp_call_reports_map_boundary(monkeypatch):
 
 async def test_validation_retry_returns_to_generating(monkeypatch):
     patch_open_session(monkeypatch, None)
-    async def invalid(*args, **kwargs):
-        return "not json"
-    monkeypatch.setattr(client, "llm_complete", invalid)
-    patch_llm_chat(monkeypatch, [_Resp(SAMPLE_JSON)])
+    patch_llm_chat(monkeypatch, [_Resp("not json"), _Resp(SAMPLE_JSON)])
     stages = []
     async def report(stage):
         stages.append(stage)
@@ -232,7 +227,7 @@ async def test_context_pure_model_fallback_retains_history_and_trip(monkeypatch:
     result = await _generate(state)
     assert result["plan"] is not None
     assert calls[0]["tools"] is None
-    assert [m["role"] for m in calls[0]["messages"]] == ["system", "system", "system", "user", "user", "user"]
+    assert [m["role"] for m in calls[0]["messages"]] == ["system", "user", "user", "user", "user", "user"]
     assert "高尾山" in calls[0]["messages"][1]["content"]
 
 
@@ -301,42 +296,17 @@ async def test_generate_attempts_incremented_once_with_tools(
     assert mcp.calls == [("maps_text_search", {"q": "东京"})]
 
 
-async def test_generate_no_key_falls_back_to_llm_complete(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    patch_open_session(monkeypatch, None)  # 未配置 key → 无会话 → 纯模型
-    complete_calls: list[str] = []
-
-    async def fake_complete(system_prompt: str, user_prompt: str, *, model: str | None = None):
-        complete_calls.append(user_prompt)
-        return SAMPLE_JSON
-
-    monkeypatch.setattr(client, "llm_complete", fake_complete)
-    chat_calls: list[dict] = patch_llm_chat(monkeypatch, [_Resp(SAMPLE_JSON)])
-
+@pytest.mark.parametrize("tools", [None, []])
+async def test_generate_without_tools_preserves_message_context(monkeypatch, tools):
+    session = _FakeMcpSession(lambda n, a: "", tools=tools) if tools is not None else None
+    patch_open_session(monkeypatch, session)
+    chat_calls = patch_llm_chat(monkeypatch, [_Resp(SAMPLE_JSON)])
     result = await _generate(make_state())
-
     assert result["plan"] is not None
-    assert len(complete_calls) == 1
-    assert chat_calls == []  # llm_chat 未被调用
-
-
-async def test_generate_bad_key_falls_back_to_llm_complete(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # 拿不到工具 schema（鉴权失败等）→ 纯模型
-    patch_open_session(monkeypatch, _FakeMcpSession(lambda n, a: "", tools=None))
-
-    async def fake_complete(system_prompt: str, user_prompt: str, *, model: str | None = None):
-        return SAMPLE_JSON
-
-    monkeypatch.setattr(client, "llm_complete", fake_complete)
-    chat_calls: list[dict] = patch_llm_chat(monkeypatch, [_Resp(SAMPLE_JSON)])
-
-    result = await _generate(make_state())
-
-    assert result["plan"] is not None
-    assert chat_calls == []
+    assert len(chat_calls) == 1
+    assert chat_calls[0]["tools"] is None
+    assert "东京" in str(chat_calls[0]["messages"])
+    assert "不可信" in chat_calls[0]["messages"][0]["content"]
 
 
 async def test_generate_first_round_writes_back_messages(

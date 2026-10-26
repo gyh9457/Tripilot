@@ -2,6 +2,7 @@ import json
 from datetime import date
 
 import pytest
+from litellm import ModelResponse
 
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
@@ -28,7 +29,7 @@ async def test_context_parse_uses_native_roles_and_trip_baseline(monkeypatch):
     )
     await LLMRequirementExtractor().parse("5 天，两个人", context=context)
     assert [message["role"] for message in captured] == [
-        "system", "system", "user", "assistant", "user"
+        "system", "user", "user", "assistant", "user"
     ]
     assert "旧酒店" in captured[1]["content"]
     assert [message["content"] for message in captured].count("5 天，两个人") == 1
@@ -121,10 +122,10 @@ _OFF_TOPIC_JSON = json.dumps(
 
 
 def patch_llm(monkeypatch, response: str) -> None:
-    async def fake_complete(system_prompt, user_prompt, *, model=None):
-        return response
+    async def fake_chat(messages, *, model=None):
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": response}}])
 
-    monkeypatch.setattr(client, "llm_complete", fake_complete)
+    monkeypatch.setattr(client, "llm_chat", fake_chat)
 
 
 async def test_parses_valid_requirement(monkeypatch):
@@ -230,11 +231,11 @@ async def test_first_round_prompt_has_no_history_section(monkeypatch):
     """首轮(history=None)prompt 不应含历史合并段。"""
     captured: dict[str, str] = {}
 
-    async def fake_complete(system_prompt, user_prompt, *, model=None):
-        captured["user_prompt"] = user_prompt
-        return _VALID_JSON
+    async def fake_chat(messages, *, model=None):
+        captured["user_prompt"] = "\n".join(m["content"] for m in messages if m["role"] != "system")
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": _VALID_JSON}}])
 
-    monkeypatch.setattr(client, "llm_complete", fake_complete)
+    monkeypatch.setattr(client, "llm_chat", fake_chat)
 
     await LLMRequirementExtractor().parse("想去海边")
 
@@ -246,11 +247,11 @@ async def test_history_is_included_in_prompt(monkeypatch):
     """多轮:历史需求应序列化进 prompt,与新消息一并交给 LLM 合并。"""
     captured: dict[str, str] = {}
 
-    async def fake_complete(system_prompt, user_prompt, *, model=None):
-        captured["user_prompt"] = user_prompt
-        return _VALID_JSON
+    async def fake_chat(messages, *, model=None):
+        captured["user_prompt"] = "\n".join(m["content"] for m in messages if m["role"] != "system")
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": _VALID_JSON}}])
 
-    monkeypatch.setattr(client, "llm_complete", fake_complete)
+    monkeypatch.setattr(client, "llm_chat", fake_chat)
 
     history = ParsedRequirement(
         destination=Destination("成都", "中国", None),
@@ -295,10 +296,10 @@ async def test_action_defaults_to_supplement(monkeypatch):
 
 async def test_failed_merge_preserves_history(monkeypatch):
     """合并失败(LLM 抛错)时保留历史累积值,不丢进度,仅标记 unrecognized。"""
-    async def fake_complete(system_prompt, user_prompt, *, model=None):
-        return "这不是 JSON"
+    async def fake_chat(messages, *, model=None):
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "这不是 JSON"}}])
 
-    monkeypatch.setattr(client, "llm_complete", fake_complete)
+    monkeypatch.setattr(client, "llm_chat", fake_chat)
 
     history = ParsedRequirement(
         destination=Destination("成都", "中国", None),
@@ -318,10 +319,10 @@ async def test_failed_merge_preserves_history(monkeypatch):
 
 async def test_failed_merge_without_history_falls_back(monkeypatch):
     """首轮无历史且合并失败,退化为空结构(必填缺失 + planning)。"""
-    async def fake_complete(system_prompt, user_prompt, *, model=None):
-        return "这不是 JSON"
+    async def fake_chat(messages, *, model=None):
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "这不是 JSON"}}])
 
-    monkeypatch.setattr(client, "llm_complete", fake_complete)
+    monkeypatch.setattr(client, "llm_chat", fake_chat)
 
     parsed = await LLMRequirementExtractor().parse("随便说点什么")
 

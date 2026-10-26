@@ -2,6 +2,8 @@ import json
 import uuid
 from datetime import date
 
+from litellm import ModelResponse
+
 from src.application.use_cases.requirement_use_cases import ParseRequirementUseCase
 from src.domain.exceptions import IncompleteRequirementError
 from src.domain.value_objects.date_range import DateRange
@@ -34,10 +36,10 @@ _VALID_JSON = json.dumps(
 
 
 def patch_llm(monkeypatch, response: str) -> None:
-    async def fake_complete(system_prompt, user_prompt, *, model=None):
-        return response
+    async def fake_chat(messages, *, model=None):
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": response}}])
 
-    monkeypatch.setattr(client, "llm_complete", fake_complete)
+    monkeypatch.setattr(client, "llm_chat", fake_chat)
 
 
 async def test_use_case_parses(monkeypatch):
@@ -94,11 +96,11 @@ async def test_use_case_forwards_history_to_extractor(monkeypatch):
     """use case 的 history 参数应透传给 extractor,进入合并 prompt。"""
     captured: dict[str, str] = {}
 
-    async def fake_complete(system_prompt, user_prompt, *, model=None):
-        captured["user_prompt"] = user_prompt
-        return _VALID_JSON
+    async def fake_chat(messages, *, model=None):
+        captured["user_prompt"] = "\n".join(m["content"] for m in messages if m["role"] != "system")
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": _VALID_JSON}}])
 
-    monkeypatch.setattr(client, "llm_complete", fake_complete)
+    monkeypatch.setattr(client, "llm_chat", fake_chat)
 
     history = ParsedRequirement(
         destination=Destination("成都", "中国", None),

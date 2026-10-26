@@ -171,7 +171,7 @@ async def _llm_chat(
 ) -> ModelResponse:
     """带工具调用的模型对话，返回完整 `ModelResponse`（含 `tool_calls`）。
 
-    仅用于需要工具调用的生成链路；纯文本场景仍用 `llm_complete`。
+    规划链路通过此接口保留数据来源、原生角色及已完成的工具消息。
     """
     resolved_model = await _admit(model)
     with tracer.start_as_current_span(

@@ -71,7 +71,7 @@ async def test_full_repair_receives_actual_rejected_assistant_and_original_conte
 
     async def chat(messages):
         supplied.append([dict(message) for message in messages])
-        if len(supplied) == 1 and with_context:
+        if len(supplied) == 1:
             return response(rejected)
         assert any(message['role'] == 'assistant' and message['content'] == rejected for message in messages)
         return response(raw_plan(item()))
