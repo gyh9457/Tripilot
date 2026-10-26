@@ -10,16 +10,23 @@ from typing import Literal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.tools.base import Tool
 from mcp.types import ClientNotification, ClientRequest, JSONRPCNotification, JSONRPCRequest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from tests.browser_support.scenarios import POI_RESULT, REVISION_POI_RESULT, classify_request, response_message
+from tests.browser_support.scenarios import (
+    POI_RESULT,
+    REVISION_POI_RESULT,
+    classify_request,
+    response_message,
+)
 from tests.concurrency_support.controls import (
     ConcurrencyControls,
     ConfigureRequest,
     ReleaseRequest,
     SessionObserver,
 )
+from tests.map_tools import schema as tool_schema
 
 _CLIENT_REQUEST_ADAPTER = TypeAdapter(ClientRequest)
 _CLIENT_NOTIFICATION_ADAPTER = TypeAdapter(ClientNotification)
@@ -54,16 +61,17 @@ def create_app(*, gate_timeout: float = 30, transport_security=None,
 
     controls = ConcurrencyControls(persist)
 
-    mcp = MCPServer("Tripilot browser E2E maps")
-
-    @mcp.tool(structured_output=False)
-    async def maps_text_search(keywords: str, city: str | None = None) -> str:
+    async def maps_text_search(keywords: str, city: str | None = None, types: str | None = None) -> str:
         """Search deterministic Xiamen POIs; keywords is required."""
         if keywords not in ("鼓浪屿", "南普陀寺", "厦门博物馆") or city not in (None, "厦门"):
             violations.append("unexpected maps_text_search arguments")
             raise ValueError("unexpected maps_text_search arguments")
         return json.dumps(REVISION_POI_RESULT if keywords == "厦门博物馆" else POI_RESULT, ensure_ascii=False)
 
+    # Mirror the official flat MCP contract instead of Python's nullable annotations.
+    tool = Tool.from_function(maps_text_search, structured_output=False)
+    tool.parameters = tool_schema("maps_text_search")
+    mcp = MCPServer("Tripilot browser E2E maps", tools=[tool])
     mcp_app = mcp.streamable_http_app(json_response=True, stateless_http=not stateful_mcp,
                                     transport_security=transport_security)
 

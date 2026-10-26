@@ -21,6 +21,7 @@ from src.infrastructure.llm.graph import (
     _run_tool_loop,
     plan_itinerary,
 )
+from tests.map_tools import execution, schemas
 
 
 def _day(number: int, name: str) -> dict:
@@ -101,7 +102,7 @@ class _FakeMcpSession:
     def __init__(self, handler, tools: Any = _NOT_GIVEN) -> None:
         self._handler = handler
         self._tools = (
-            [{"type": "function", "function": {"name": "maps_text_search"}}]
+            schemas()
             if tools is _NOT_GIVEN
             else tools
         )
@@ -112,9 +113,12 @@ class _FakeMcpSession:
             return None
         return self._tools
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> str:
+    async def call_tool(self, name, arguments):
+        return (await self.execute_tool(name, arguments)).text
+
+    async def execute_tool(self, name, arguments):
         self.calls.append((name, arguments))
-        return self._handler(name, arguments)
+        return execution(self._handler(name, arguments))
 
 
 def patch_llm_chat(monkeypatch: pytest.MonkeyPatch, responses: list[_Resp]) -> list[dict]:
@@ -158,7 +162,7 @@ async def test_pure_model_reports_generation_and_validation_without_map(monkeypa
 
 
 async def test_real_mcp_call_reports_map_boundary(monkeypatch):
-    tc = [_ToolCall("c1", "maps_text_search", {"q": "东京"})]
+    tc = [_ToolCall("c1", "maps_text_search", {"keywords": "东京"})]
     patch_llm_chat(monkeypatch, [_Resp("thinking", tc), _Resp(SAMPLE_JSON)])
     mcp = _FakeMcpSession(lambda _name, _args: "map result")
     patch_open_session(monkeypatch, mcp)
@@ -187,18 +191,18 @@ async def test_validation_retry_returns_to_generating(monkeypatch):
 
 
 async def test_tool_loop_runs_and_returns_final(monkeypatch: pytest.MonkeyPatch) -> None:
-    tool_calls = [_ToolCall("c1", "maps_text_search", {"q": "东京"})]
+    tool_calls = [_ToolCall("c1", "maps_text_search", {"keywords": "东京"})]
     responses = [_Resp("thinking", tool_calls), _Resp("最终行程")]
     patch_llm_chat(monkeypatch, responses)
     mcp = _FakeMcpSession(lambda n, a: '{"found": true}')
 
     messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}]
     content = await _run_tool_loop(
-        messages, [{"type": "function", "function": {"name": "maps_text_search"}}], mcp
+        messages, schemas(), mcp
     )
 
     assert content == "最终行程"
-    assert mcp.calls == [("maps_text_search", {"q": "东京"})]
+    assert mcp.calls == [("maps_text_search", {"keywords": "东京"})]
     # 助手 tool_calls 消息与工具结果消息均已回填
     assert any(m.get("role") == "tool" for m in messages)
     assert any(m.get("role") == "assistant" and m.get("tool_calls") for m in messages)
@@ -232,13 +236,13 @@ async def test_context_pure_model_fallback_retains_history_and_trip(monkeypatch:
 
 
 async def test_tool_loop_respects_max_steps(monkeypatch: pytest.MonkeyPatch) -> None:
-    tc = [_ToolCall("c", "maps_text_search", {})]
+    tc = [_ToolCall("c", "maps_text_search", {"keywords": "鼓浪屿"})]
     # 始终返回 tool_calls，应在 MAX_TOOL_STEPS 后停止
     responses = [_Resp("x", tc) for _ in range(MAX_TOOL_STEPS + 3)]
     patch_llm_chat(monkeypatch, responses)
     mcp = _FakeMcpSession(lambda n, a: "r")
 
-    content = await _run_tool_loop([{"role": "user", "content": "u"}], [{}], mcp)
+    content = await _run_tool_loop([{"role": "user", "content": "u"}], schemas(), mcp)
 
     assert content == "x"
     assert len(mcp.calls) == MAX_TOOL_STEPS
@@ -253,7 +257,7 @@ async def test_tool_loop_fuses_after_repeated_empty_results(
     calls = patch_llm_chat(monkeypatch, responses)
     mcp = _FakeMcpSession(lambda n, a: "")
 
-    content = await _run_tool_loop([{"role": "user", "content": "u"}], [{}], mcp)
+    content = await _run_tool_loop([{"role": "user", "content": "u"}], schemas(), mcp)
 
     assert content == "最终行程"
     assert len(mcp.calls) == MAX_CONSECUTIVE_TOOL_FAILURES
@@ -265,23 +269,23 @@ async def test_tool_loop_resets_failure_count_on_success(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """中途拿到有效结果应清零失败计数，不误熔断。"""
-    tc = [_ToolCall("c", "maps_text_search", {})]
+    tc = [_ToolCall("c", "maps_text_search", {"keywords": "鼓浪屿"})]
     responses = [_Resp("x", tc), _Resp("y", tc), _Resp("final")]
     calls = patch_llm_chat(monkeypatch, responses)
     results = iter(["", "有结果"])
     mcp = _FakeMcpSession(lambda n, a: next(results))
 
-    content = await _run_tool_loop([{"role": "user", "content": "u"}], [{}], mcp)
+    content = await _run_tool_loop([{"role": "user", "content": "u"}], schemas(), mcp)
 
     assert content == "final"
     assert len(mcp.calls) == 2
-    assert calls[-1]["tools"] == [{}]  # 未熔断，仍带工具
+    assert {t["function"]["name"] for t in calls[-1]["tools"]} == {"maps_text_search", "maps_around_search", "maps_search_detail", "maps_geo", "maps_weather", "maps_direction_driving", "maps_direction_walking", "maps_bicycling", "maps_direction_transit_integrated"}  # 未熔断，仍带工具
 
 
 async def test_generate_attempts_incremented_once_with_tools(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tc = [_ToolCall("c1", "maps_text_search", {"q": "东京"})]
+    tc = [_ToolCall("c1", "maps_text_search", {"keywords": "东京"})]
     responses = [_Resp("thinking", tc), _Resp(SAMPLE_JSON)]
     patch_llm_chat(monkeypatch, responses)
     mcp = _FakeMcpSession(lambda n, a: "ok")
@@ -293,7 +297,7 @@ async def test_generate_attempts_incremented_once_with_tools(
     assert result["attempts"] == 1
     assert result["plan"] is not None
     assert len(result["plan"].days) == 3
-    assert mcp.calls == [("maps_text_search", {"q": "东京"})]
+    assert mcp.calls == [("maps_text_search", {"keywords": "东京"})]
 
 
 @pytest.mark.parametrize("tools", [None, []])
@@ -313,7 +317,7 @@ async def test_generate_first_round_writes_back_messages(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """generation-hardening D2：首轮工具循环后须回写累计 messages（含工具结果），供重试复用。"""
-    tc = [_ToolCall("c1", "maps_text_search", {"q": "东京"})]
+    tc = [_ToolCall("c1", "maps_text_search", {"keywords": "东京"})]
     responses = [_Resp("thinking", tc), _Resp(SAMPLE_JSON)]
     patch_llm_chat(monkeypatch, responses)
     mcp = _FakeMcpSession(lambda n, a: "ok")

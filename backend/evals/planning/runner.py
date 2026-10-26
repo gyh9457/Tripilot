@@ -59,6 +59,10 @@ class MemoryState:
         return self.trip, False
 
 
+from src.domain.interfaces.mcp import ToolExecutionResult
+from src.infrastructure.llm.map_tool_policy import local_schema
+
+
 class FixedMcp:
     def __init__(self, condition):
         self.condition = condition
@@ -69,24 +73,11 @@ class FixedMcp:
         yield None if self.condition == "unavailable" else self
 
     async def list_tools(self):
-        return [
-            {
-                "type": "function",
-                "function": {
-                    "name": "maps_text_search",
-                    "description": "搜索上海景点",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {"keywords": {"type": "string"}},
-                        "required": ["keywords"],
-                    },
-                },
-            }
-        ]
+        return [local_schema("maps_text_search")]
 
-    async def call_tool(self, name, arguments):
+    async def execute_tool(self, name, arguments):
         self.calls += 1
-        return ""
+        return ToolExecutionResult("", True, "empty", status="provider_failure")
 
 
 class ProviderFailure(Exception):

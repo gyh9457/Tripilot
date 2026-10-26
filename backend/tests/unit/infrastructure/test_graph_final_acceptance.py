@@ -17,6 +17,7 @@ from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.planning_context import PlanningContext
 from src.infrastructure.llm import graph
 from src.infrastructure.llm.knowledge import KnowledgeBundle
+from tests.map_tools import execution, schemas
 
 
 def _trip(end_day=26):
@@ -97,8 +98,8 @@ async def test_extra_empty_day_is_candidate_error_and_repair_keeps_request_and_e
     evidence = KnowledgeBundle({'2026-10-26': []})
     gather = AsyncMock(return_value=evidence)
     monkeypatch.setattr(graph, 'gather_knowledge', gather)
-    session = SimpleNamespace(list_tools=AsyncMock(return_value=[{}]),
-                              call_tool=AsyncMock(return_value='真实地图结果'))
+    session = SimpleNamespace(list_tools=AsyncMock(return_value=schemas()),
+                              execute_tool=AsyncMock(return_value=execution('真实地图结果')))
     _map(monkeypatch, session)
 
     async def chat(messages, *, tools=None):
@@ -112,7 +113,7 @@ async def test_extra_empty_day_is_candidate_error_and_repair_keeps_request_and_e
     assert len(result.days) == 1 and result.days[0].date == '2026-10-26'
     assert len(supplied) == 3
     assert gather.await_count == 1
-    assert session.list_tools.await_count == session.call_tool.await_count == 1
+    assert session.list_tools.await_count == session.execute_tool.await_count == 1
     for request in (supplied[0], supplied[-1]):
         text = '\n'.join(str(message.get('content', '')) for message in request)
         assert '完整日期列表：2026-10-26' in text
@@ -176,8 +177,8 @@ async def test_invalid_structure_stays_rejected_after_two_attempts(monkeypatch, 
 async def test_model_timeout_escapes_once_without_map_misclassification(
         monkeypatch, phase, with_context):
     failure = TimeoutError('model timeout')
-    session = SimpleNamespace(list_tools=AsyncMock(return_value=[] if phase == 'no_tools' else [{}]),
-                              call_tool=AsyncMock(return_value='' if phase == 'fuse_model' else '地图结果'))
+    session = SimpleNamespace(list_tools=AsyncMock(return_value=[] if phase == 'no_tools' else schemas()),
+                              execute_tool=AsyncMock(return_value=execution('' if phase == 'fuse_model' else '地图结果')))
     _map(monkeypatch, None if phase == 'no_map' else session,
          failure_at='exit' if phase == 'model_and_exit' else None)
     fallback = AsyncMock()
@@ -208,12 +209,12 @@ async def test_model_timeout_escapes_once_without_map_misclassification(
 
 @pytest.mark.parametrize('phase', ['enter', 'list', 'tool', 'exit'])
 async def test_actual_map_timeout_has_one_fallback_without_tool_retry(monkeypatch, phase):
-    session = SimpleNamespace(list_tools=AsyncMock(return_value=[{}]),
-                              call_tool=AsyncMock(return_value='地图结果'))
+    session = SimpleNamespace(list_tools=AsyncMock(return_value=schemas()),
+                              execute_tool=AsyncMock(return_value=execution('地图结果')))
     if phase == 'list':
         session.list_tools.side_effect = TimeoutError('map list')
     elif phase == 'tool':
-        session.call_tool.side_effect = TimeoutError('map tool')
+        session.execute_tool.side_effect = TimeoutError('map tool')
     _map(monkeypatch, session, failure_at=phase)
     chat = AsyncMock(side_effect=[_response(tools=[_tool()]), _response(_candidate())]
                      if phase == 'tool' else None, return_value=_response(_candidate()))
@@ -228,7 +229,7 @@ async def test_actual_map_timeout_has_one_fallback_without_tool_retry(monkeypatc
     assert fallback.await_count == 1
     assert complete.await_count == 0
     assert chat.await_count == (2 if phase in {"tool", "exit"} else 1)
-    assert session.call_tool.await_count == (phase == 'tool')
+    assert session.execute_tool.await_count == (phase == 'tool')
 
 
 @pytest.mark.parametrize('failure', [ModelAdmissionError('denied'),
@@ -236,8 +237,8 @@ async def test_actual_map_timeout_has_one_fallback_without_tool_retry(monkeypatc
                                      asyncio.CancelledError()])
 @pytest.mark.parametrize('origin', ['model', 'map'])
 async def test_admission_and_cancellation_never_trigger_map_fallback(monkeypatch, failure, origin):
-    session = SimpleNamespace(list_tools=AsyncMock(return_value=[{}]),
-                              call_tool=AsyncMock(side_effect=failure))
+    session = SimpleNamespace(list_tools=AsyncMock(return_value=schemas()),
+                              execute_tool=AsyncMock(side_effect=failure))
     _map(monkeypatch, session)
     chat = AsyncMock(side_effect=failure) if origin == 'model' else AsyncMock(
         return_value=_response(tools=[_tool()]))
@@ -301,8 +302,8 @@ async def test_missing_duplicate_wrong_or_empty_required_dates_stay_rejected(mon
 
 
 async def test_map_tool_exception_fallback_completes_pending_tool_messages(monkeypatch):
-    session = SimpleNamespace(list_tools=AsyncMock(return_value=[{}]),
-                              call_tool=AsyncMock(side_effect=TimeoutError('map tool')))
+    session = SimpleNamespace(list_tools=AsyncMock(return_value=schemas()),
+                              execute_tool=AsyncMock(side_effect=TimeoutError('map tool')))
     _map(monkeypatch, session)
     supplied = []
     calls = [_tool(), SimpleNamespace(id='map-2', function=SimpleNamespace(
@@ -324,7 +325,7 @@ async def test_map_tool_exception_fallback_completes_pending_tool_messages(monke
         history=(), trip_summary=None, latest_user_text='少走路')))
     assert result['plan'] is not None
     assert len(supplied) == 2
-    assert session.call_tool.await_count == 1
+    assert session.execute_tool.await_count == 1
 
 
 @pytest.mark.parametrize('with_context', [False, True])
@@ -333,8 +334,8 @@ async def test_map_tool_exception_fallback_completes_pending_tool_messages(monke
 async def test_first_empty_tool_result_requires_uncertainty_before_final_and_repair(
         monkeypatch, with_context, needs_repair, tool_results):
     """Ordinary bridge timeouts return '', and the very next model may finish."""
-    session = SimpleNamespace(list_tools=AsyncMock(return_value=[{}]),
-                              call_tool=AsyncMock(side_effect=tool_results))
+    session = SimpleNamespace(list_tools=AsyncMock(return_value=schemas()),
+                              execute_tool=AsyncMock(side_effect=[execution(text) for text in tool_results]))
     _map(monkeypatch, session)
     monkeypatch.setattr(graph, 'gather_knowledge', AsyncMock(return_value=KnowledgeBundle(
         {'2026-10-26': []})))
@@ -369,13 +370,13 @@ async def test_first_empty_tool_result_requires_uncertainty_before_final_and_rep
     result, _ = await graph.plan_itinerary(_trip(), context)
     assert len(result.days) == 1
     assert len(supplied) == (3 if needs_repair else 2)
-    assert supplied[1]['tools'] == [{}]  # A single empty result does not disable useful tools.
+    assert {t['function']['name'] for t in supplied[1]['tools']} == {'maps_text_search', 'maps_around_search', 'maps_search_detail', 'maps_geo', 'maps_weather', 'maps_direction_driving', 'maps_direction_walking', 'maps_bicycling', 'maps_direction_transit_integrated'}  # A single empty result does not disable useful tools.
     if needs_repair:
         assert supplied[-1]['tools'] is None
         assert '实际输出了 2 天' in str(supplied[-1]['messages'])
         assert '完整日期列表：2026-10-26' in str(supplied[-1]['messages'])
     assert session.list_tools.await_count == 1
-    assert session.call_tool.await_count == len(tool_results)
+    assert session.execute_tool.await_count == len(tool_results)
     assert fallback.await_count == 0
 
 

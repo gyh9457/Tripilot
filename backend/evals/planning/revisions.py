@@ -124,6 +124,10 @@ def validate_revision_case(case):
         raise ValueError("partial checks required")
 
 
+from src.domain.interfaces.mcp import ToolExecutionResult
+from src.infrastructure.llm.map_tool_policy import local_schema
+
+
 class RevisionFixtureMcp:
     def __init__(self, case, faults):
         self.case, self.faults, self.calls = case, faults, 0
@@ -133,30 +137,16 @@ class RevisionFixtureMcp:
         yield None if self.case["mcp"] == "unavailable" else self
 
     async def list_tools(self):
-        return [
-            {
-                "type": "function",
-                "function": {
-                    "name": "maps_text_search",
-                    "description": "查询固定合成地点分类",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {"keywords": {"type": "string"}},
-                    },
-                },
-            }
-        ]
+        return [local_schema("maps_text_search")]
 
-    async def call_tool(self, name, arguments):
+    async def execute_tool(self, name, arguments):
         self.calls += 1
         if self.case.get("fixture_error") == "mcp":
             self.faults.append("mcp")
             raise RuntimeError("fixture execution error")
-        return (
-            ""
-            if self.case["mcp"] == "empty"
-            else json.dumps(self.case["tool_result"], ensure_ascii=False)
-        )
+        text = "" if self.case["mcp"] == "empty" else json.dumps(self.case["tool_result"], ensure_ascii=False)
+        return ToolExecutionResult(text, True, "unknown" if text else "empty",
+                                   status="success" if text else "provider_failure")
 
 
 async def run_revision_case(case, *, mode="contract"):

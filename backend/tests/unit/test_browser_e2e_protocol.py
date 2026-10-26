@@ -153,6 +153,9 @@ async def test_real_mcp_sdk_initialize_list_and_call_are_recorded():
             await session.initialize()
             tools = await session.list_tools()
             assert [tool.name for tool in tools.tools] == ["maps_text_search"]
+            from src.infrastructure.llm.map_tool_policy import available_tools
+            from src.infrastructure.llm.mcp_bridge import _to_schemas
+            assert [t['function']['name'] for t in available_tools(_to_schemas(tools))] == ["maps_text_search"]
             result = await session.call_tool("maps_text_search", {"keywords": "鼓浪屿", "city": "厦门"})
             assert not result.is_error
             assert result.content[0].type == "text"
