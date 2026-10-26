@@ -79,6 +79,8 @@ class TripItemModel(SQLModel, table=True):
     type: str
     name: str
     description: str = ""
+    knowledge_evidence: list[dict] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    knowledge_unknowns: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     location: dict | None = Field(default=None, sa_column=Column(JSON))
     start_time: time | None = None
     end_time: time | None = None

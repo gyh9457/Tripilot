@@ -555,6 +555,8 @@ def _item_content(item: TripItem) -> dict:
         "type": item.type,
         "name": item.name,
         "description": item.description,
+        **({"knowledge_evidence": deepcopy(item.knowledge_evidence)} if item.knowledge_evidence else {}),
+        **({"knowledge_unknowns": deepcopy(item.knowledge_unknowns)} if item.knowledge_unknowns else {}),
         "location": deepcopy(item.location),
         "start_time": item.time_slot.start.isoformat() if item.time_slot else None,
         "end_time": item.time_slot.end.isoformat() if item.time_slot else None,
@@ -605,6 +607,8 @@ def merge_revision(
     day = next(d for d in trip.days if d.id == scope.day_id)
     originals = {i.id: i for i in day.items if i.id in scope.target_item_ids}
     allowed = {
+        "knowledge_evidence",
+        "knowledge_unknowns",
         "replaces_item_id",
         "type",
         "name",
@@ -625,6 +629,10 @@ def merge_revision(
                 or (key != "description" and not value.strip())
             ):
                 raise RevisionValidationError("候选名称、类别或描述无效。")
+        if not isinstance(data.get("knowledge_evidence", []), list) or any(not isinstance(e, dict) for e in data.get("knowledge_evidence", [])):
+            raise RevisionValidationError("候选知识来源无效。")
+        if not isinstance(data.get("knowledge_unknowns", []), list) or any(not isinstance(e, str) for e in data.get("knowledge_unknowns", [])):
+            raise RevisionValidationError("候选待确认事项无效。")
         _validate_location(data.get("location"))
         # Check the actual proposed content, including a renamed place's POI identity.
         content_text = " ".join(
@@ -666,6 +674,8 @@ def merge_revision(
             type=data["type"],
             name=data["name"],
             description=data.get("description", ""),
+            knowledge_evidence=deepcopy(data.get("knowledge_evidence", [])),
+            knowledge_unknowns=deepcopy(data.get("knowledge_unknowns", [])),
             location=deepcopy(data.get("location")),
             time_slot=TimeSlot(start, end) if start and end else None,
         )
@@ -830,6 +840,8 @@ def trip_from_snapshot(snapshot: dict) -> Trip:
                     type=saved["type"],
                     name=saved["name"],
                     description=saved["description"],
+                    knowledge_evidence=deepcopy(saved.get("knowledge_evidence", [])),
+                    knowledge_unknowns=deepcopy(saved.get("knowledge_unknowns", [])),
                     location=deepcopy(saved["location"]),
                     time_slot=TimeSlot(start, end) if start and end else None,
                     order=saved["order"],

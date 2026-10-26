@@ -10,5 +10,36 @@ scripts/**/__pycache__/
 !.env.example
 
 /test-results/
+backend/var/knowledge-evals/
 
 !deploy/.env.production.example
+
+/output/playwright/
+
+/.playwright-cli/
+
+# Xiamen RAG: local process evidence; retain only the frozen acceptance reports.
+/.local-artifacts/
+/backend/evals/travel_knowledge/runs/*
+!/backend/evals/travel_knowledge/runs/2026-10-24-deepseek-doubao-model-holdout-final.json
+!/backend/evals/travel_knowledge/runs/2026-10-24-doubao-retrieval-holdout-final.json
+!/backend/evals/travel_knowledge/runs/2026-10-24-final-holdout-execution-summary.json
+!/backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-pilot.json
+!/backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-pilot-ordinary.json
+!/backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-pilot-normal.json
+!/backend/evals/travel_knowledge/runs/2026-10-26-pilot-acceptance-summary.json
+!/backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-accessibility-fixed.json
+!/backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-accessibility-fixed-verification.json
+
+# Historical execution plans and superseded review/process packets stay in the local archive.
+/docs/operations/reviews/xiamen-rag-2026-10-26/review.json
+/docs/operations/xiamen-rag-acceptance-2026-10-21.md
+/docs/operations/xiamen-rag-acceptance-2026-10-22.md
+/docs/operations/xiamen-rag-acceptance-2026-10-23.md
+/docs/plans/2026-10-20-knowledge-evaluation-console.md
+/docs/plans/2026-10-21-xiamen-rag-acceptance.md
+/docs/plans/2026-10-22-xiamen-rag-final-acceptance.md
+/docs/plans/2026-10-23-xiamen-rag-model-switch-acceptance.md
+/openspec/changes/xiamen-official-travel-knowledge/embedding-smoke.json
+
+/openspec/changes/archive/2026-10-26-xiamen-official-travel-knowledge/embedding-smoke.json

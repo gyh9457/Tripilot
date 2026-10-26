@@ -1,0 +1,2275 @@
+{
+  "schema_version": 1,
+  "prepared_on": "2026-10-26",
+  "purpose": "Submission curation; no commit, staging, original deletion or paid rerun",
+  "local_archive": {
+    "path": ".local-artifacts/xiamen-rag-2026-10-26/submission-process-artifacts.tar.gz",
+    "bytes": 3269358,
+    "sha256": "654955677ef26ba24ec47ec644d34ae90140b41977f7f0f56ded00ac47158da9",
+    "storage": "Ignored local workspace file; not a remote backup; copy separately before deleting checkout"
+  },
+  "archived_files": [
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-20-contract-comparison.json",
+      "bytes": 74006,
+      "sha256": "9344d225805ecfb38284a932ac7e39ee6101c536b490fcdebaf60847a7b49e93"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-20-contract.json",
+      "bytes": 47957,
+      "sha256": "46f6a1249cf8b35045f8b7d58cbf4c0bfa5df3ef363e8624f0e25353d1c81562"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-20-retrieval-comparison.json",
+      "bytes": 86125,
+      "sha256": "e0faeb57a1e1414b3e3f08f58f127a29f9d9110f6c19424d401585ded306bcd5"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-20-retrieval.json",
+      "bytes": 4941,
+      "sha256": "d0c6a50fc8557899ad0d1745c6f566676b9bc5385a0778fea39698727f812270"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-before-holdout-freeze.json",
+      "bytes": 1718,
+      "sha256": "fa33f8df405f026bf7e78a4f6ae697b5fad6e0fcab9b947f8c4f095a47b9d861"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-contract-v2.json",
+      "bytes": 102096,
+      "sha256": "9d0b6a49d21bb3a145c0ed3c49f2c486de935459fb8abad878e2f471c7d218e8"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-dev-agent-semantic-review.json",
+      "bytes": 46487,
+      "sha256": "9d9b381295eea420d71f820b1f8f32b83be6c9829ecf25693762cf4c08c00e23"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-dev-agent-semantic-review.md",
+      "bytes": 18413,
+      "sha256": "0dc88ea90b5323e561e559397fdb4d33d311341cb7c601e8c8243f466b7bb237"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-dev-execution-freeze.json",
+      "bytes": 1304,
+      "sha256": "d3b63531c6075a2c71b34d6ba6c944102bc9cd7147a11c66ab06fc50a195d385"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-dev-model-structure-review.json",
+      "bytes": 994,
+      "sha256": "12b626a1396c4ba75f8b445189719b1408c467061e1daf84284af342bdf7118e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-dev-rule-fix-code.json",
+      "bytes": 824,
+      "sha256": "19fb558eced3815a12063e560ff7b7578bdccf5913b6599513996f920f55cc3d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-dev-rule-fix-model-review.json",
+      "bytes": 1577,
+      "sha256": "65cadb95768028a836702944c283204d1c01859fd3b68ade727ff9233746513e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-holdout-model-structure-review.json",
+      "bytes": 961,
+      "sha256": "a102a14b8cedc8dfc8e8f121d558ef0833d50463ac9b50751348be8faab09836"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-kimi-k3-rerun-review.json",
+      "bytes": 1215,
+      "sha256": "4c2eeb21226170a5e20c2d2ee54d4792659d236c21edf928ddfd6f75885f3133"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-model-refresh-connectivity.json",
+      "bytes": 344,
+      "sha256": "3611e5c8ce6ae5b2aabc96297c0b6b746862d7b432869998a303547dc8596f3c"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-amap-connectivity.json",
+      "bytes": 1924,
+      "sha256": "517fca12993c43098cf5d8905befcf495842af24435c9ad3a7ba9a6e1fe8ec1b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-dev-rule-fixes.json",
+      "bytes": 7974,
+      "sha256": "4a59cfdf248daf6f2927c4a02796ad08864fa867363d15b501d9fb2effd2bee7"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-import-metadata-refresh.json",
+      "bytes": 3606,
+      "sha256": "9358fbad30b50eb71a97a83c0b8ad3ce434ed31377e9009148a5f25900ea1f5b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-import.json",
+      "bytes": 3636,
+      "sha256": "085ee1ac2a9d7ef277f04368da4ffb92ddfac7dd8998682f4f658d6187988073"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-model-dev-rule-fixes-kimi-k3.json",
+      "bytes": 51859,
+      "sha256": "012fdb3eafe87ede21a9c539d6955579c3f4df5e8daaeb6d637d2e62a64f86a7"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-model-dev-rule-fixes-model-refresh.json",
+      "bytes": 49636,
+      "sha256": "b676f9e5e2348fac4a02120f2d292edcd1b369ba22c79935cea7154bb6167a81"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-model-dev-rule-fixes.json",
+      "bytes": 53535,
+      "sha256": "3ebd509ea03abbf164a44e9e31349a203d0668f27cf129292dfbdd02f145c4de"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-model-dev-v2.json",
+      "bytes": 333091,
+      "sha256": "8151e53f679998f01f160855f333f46ba69f8012503842f46e07cb547b638011"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-model-holdout-v2.json",
+      "bytes": 327071,
+      "sha256": "2e7d061305bd93d8b70ef7beb141428c7bb4881ffb98fd69f10d0a8cd674862d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-partial-followup-v2.json",
+      "bytes": 26410,
+      "sha256": "bd5cc962acc7e1263d935c565293783ee97202c04fb9955ef3180d9f92877048"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-partial-followup.json",
+      "bytes": 26447,
+      "sha256": "7de59d85374feb40419437eb486b618e2054983e47dcc782cb3ce42484f78d56"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-retrieval-dev-v2.json",
+      "bytes": 542710,
+      "sha256": "eb7b09370bbd77fce4972191c49f5e205ed77ee8a0b801458b75f8e1c95bdd95"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-retrieval-dev.json",
+      "bytes": 547661,
+      "sha256": "65b1c03a8ec802a2cc76ba85628396f1d40f3c7816c7740250018036fcb60a40"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-retrieval-holdout-v2.json",
+      "bytes": 279610,
+      "sha256": "84c7cc802546f4a511715c4e3c033131e8d0f7697780343c3eb20c0704cb61fb"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-real-workflows-dev.json",
+      "bytes": 122848,
+      "sha256": "5dd74cee6cffab323f20519621e013a96009ffd9b010e9701e4c27882ab701fd"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-21-retrieval-metric-denominators.json",
+      "bytes": 2758,
+      "sha256": "b09c2482832e0f2d006a3e1a1a9ae3366e6e63dc9dadee6e930cef1fff002e68"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-22-final-acceptance-preflight.json",
+      "bytes": 354,
+      "sha256": "c8fa07067db91c3e42a00e13038b0461593900415a3586c061858c601d04144f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-22-pending-human-review-dev.json",
+      "bytes": 204124,
+      "sha256": "59ced220c7ec4861b7887c2398669d22744be963e832d824125cbe4119dad649"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-22-pending-human-review-dev.md",
+      "bytes": 190659,
+      "sha256": "253ad680906135ec656809d81216b0c7076b02e0486272bfad288f8c8d8c168b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-22-qwen3.7-flash-rerun-review.json",
+      "bytes": 1926,
+      "sha256": "09ea7a85ce9bba242c8884530035b7ed48922acf987b8d9fb68ecbf0ef1d32a4"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-22-real-amap-connectivity-initial-classification.json",
+      "bytes": 5215,
+      "sha256": "b4d18eccbd2d55d8ecce86b6dc7f6b7c8265248590b4c0b09e0cac91fee52c0a"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-22-real-amap-connectivity.json",
+      "bytes": 5369,
+      "sha256": "2a04f12f67acc16e821e80c16be08632212ea7eaa5c5c4a96ab6496453620daf"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-22-real-model-dev-rule-fixes-model-refresh-2.json",
+      "bytes": 54808,
+      "sha256": "1479cfdc1c4866a5ed9f4c52f73747c7c896e207b2a74904c588a72ee4f9eb6f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-22-real-model-dev-rule-fixes-timeout300.json",
+      "bytes": 92501,
+      "sha256": "1a6dd847b974ad48b4f73c0955e6f6227af227382055beeb044af261b85134b2"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-22-runtime-unavailable.json",
+      "bytes": 739,
+      "sha256": "5e5a0dc0833305be775e30a80f8d31db97c940bd9e2beecf8c91bc963f306c0f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-22-timeout300-comparison.json",
+      "bytes": 2529,
+      "sha256": "0b535f55cc971fa02036035f4c52c5091954c3a892b19f69049a35bbe9ebfbc7"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-chat-service-diagnostic.json",
+      "bytes": 555,
+      "sha256": "accf688e60d2d220ffff62bd755e7160c077befecd9cec6db807eb39305d147b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/acceptance-carry-v10.py",
+      "bytes": 2801,
+      "sha256": "a83dbcbe7aefb6995e9ffaeef5abc4809dc0a4842b4ca3291b3a9815ff5a1d12"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/acceptance-carry-v11-resume.py",
+      "bytes": 7999,
+      "sha256": "ba33a8d8704900c49e4cc3d5580d837c6824a663ae5d3b0010c93a7a04662024"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/acceptance-carry-v12-resume.py",
+      "bytes": 11289,
+      "sha256": "edd8a2adb5e3ce14578e3c38bd27b257e595b6d0ebeab04aa0b295e5bb8f2298"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/acceptance-carry-v13-resume.py",
+      "bytes": 14355,
+      "sha256": "313852c5500d1ae380c303290f22744d7ed55a37103eea0b6bc8a39ec4819020"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/acceptance-carry-v14-resume.py",
+      "bytes": 14355,
+      "sha256": "eb2f31cfd476e530ca083d199f1f2c89767fa2dc4bcb40eec952f8db78c3d742"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/acceptance-carry-v8.py",
+      "bytes": 2799,
+      "sha256": "ad07a7eeffc894c7f545dfc23512fd51d6d2804938098ad73472751253bf9234"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/acceptance-carry-v9.py",
+      "bytes": 2909,
+      "sha256": "4c6ebfd2d362326b35002c81cd56d32c411aa23100f49baf3d09419b07474e6b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v10/06cdea14-37ae-43f7-ac74-383f0b4b1073-sse.json",
+      "bytes": 8503,
+      "sha256": "970f0b7949a77dae7eabb877e147154b3a5cfcd80735a156f8be1a9279955f52"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v10/api-supplier.jsonl",
+      "bytes": 1186,
+      "sha256": "ddac20b478b291d181f9743e0ea12640e114afa05c70cc02bf39e1afdad8897a"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v10/call-budget.json",
+      "bytes": 933,
+      "sha256": "2e012bce1f827ed5a0cb6cd0510a2ea318844c86edb238eaae266af62e6d74b2"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v10/call-budget.lock",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v10/initial-turn.json",
+      "bytes": 2437,
+      "sha256": "51a2335aae5a2f9bda27b1a5fd2c2538ede75c35c53e767047f5870af73dead0"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v10/manifest.json",
+      "bytes": 141751,
+      "sha256": "504f759b1ba85254202d24359e4e37e52a12c38426d1f7e65be2913264d7ab7b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v10/report.md",
+      "bytes": 723,
+      "sha256": "c4786e5191ace61e87e61a1c2390a15b965add2cdc8793cee3b2b5601daff3c5"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v10/usage-before.json",
+      "bytes": 92,
+      "sha256": "a86cf3c93059b3ed9d51654773b2eecbe5fa48b2a9cf10b0aad735d366de960e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v10/worker-readiness.json",
+      "bytes": 98,
+      "sha256": "aa0832808a21a55580c9bd9b1aa19510447d84138ed1a9ec0f115d19826e18c0"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v10/worker-supplier.jsonl",
+      "bytes": 69785,
+      "sha256": "d6f34e80b5244af64ea1e95891900bdfe21831eae7000cf50bc227a76352729a"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/22bedbcf-4b9c-4b59-8ca0-40f780ec514a-activities.json",
+      "bytes": 6646,
+      "sha256": "d77ef8e39eb7badf1bfb152bc4b406ce9ff995f91ae768af16a9201feafe47e9"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/22bedbcf-4b9c-4b59-8ca0-40f780ec514a-conversation.json",
+      "bytes": 2260,
+      "sha256": "3fb0f1ce26b451cabe4a494b9e598b51d558888cae5466af5622b4c4a52cee56"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/22bedbcf-4b9c-4b59-8ca0-40f780ec514a-runs.json",
+      "bytes": 1588,
+      "sha256": "ae0402db5c3a855cec8b5ec3f1b7a219ccd8834b4a622126251226dc133bcfa7"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/22bedbcf-4b9c-4b59-8ca0-40f780ec514a-sse.json",
+      "bytes": 7272,
+      "sha256": "dd3e451fd99a36a88ffcf476992a84e9cf48c7f0e038c82762b7fd8db466a630"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/22bedbcf-4b9c-4b59-8ca0-40f780ec514a-trip.json",
+      "bytes": 25843,
+      "sha256": "9b55ed318a33386465f1cfd1b6c7cd35eecd6a2d2e1978fb66cf529536ef3b64"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/29407fb4-a33c-48d2-8847-26cd75d2ceb4-activities.json",
+      "bytes": 6646,
+      "sha256": "3beb57b775b362275c6f59f79e14efddc71cfb9a11f2fe30a3a08a3fa000dd9a"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/29407fb4-a33c-48d2-8847-26cd75d2ceb4-conversation.json",
+      "bytes": 1823,
+      "sha256": "cf36cfff6d6d00b9791b3870d308afd5a2966603b2a34c60248503c890d7556e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/29407fb4-a33c-48d2-8847-26cd75d2ceb4-runs.json",
+      "bytes": 798,
+      "sha256": "579432ecff507b4838d156e037e38ed890138bccab516d25e4ead70e2a00a42e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/29407fb4-a33c-48d2-8847-26cd75d2ceb4-trip.json",
+      "bytes": 24990,
+      "sha256": "aefa781312b0c60417d6f68b5d969e3f676de259a623ac1af751cb245dc64305"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/api-supplier.jsonl",
+      "bytes": 1186,
+      "sha256": "8f08929eee3476c5e7988ab122e297300afff826a4852a51eb703102ab7318a2"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/call-budget.json",
+      "bytes": 1211,
+      "sha256": "5199ff98450d6ab940b244f58b8d13261612aeef492d2b6e885507654900d879"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/call-budget.lock",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/full-turn.json",
+      "bytes": 27203,
+      "sha256": "b44c9541fa185c798722715a0942e2ce2073d39388c0d4151457cc26dfa9590d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/initial-reused-source.json",
+      "bytes": 459,
+      "sha256": "41a2a7b55147850606bf931e392670865a60330f1e73084e31b9459427a89faa"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/manifest.json",
+      "bytes": 85003,
+      "sha256": "d20c0c46c350ef7cb72e57632e3ea2d71ab632067b79d757a2e733288106df6c"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/partial-turn.json",
+      "bytes": 28301,
+      "sha256": "42b0245afd404a6f7bcbab22957dddcc0b5cf1e3c7b6ff33c03f465df5ec6a26"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/report.md",
+      "bytes": 709,
+      "sha256": "b87f448f3e37bea4897e5472a6d5c3cf1450d52aa44d54244020a44dfc6bbaaf"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/usage-before.json",
+      "bytes": 91,
+      "sha256": "df27718333c48e2955e0a93e97789fbf7c88e6893f655789e8e4178d065f7e34"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/version-4add46f2-072b-414f-a9de-e1078c55632f.json",
+      "bytes": 25743,
+      "sha256": "1160a49f8ecc859bc46e75775afc2a0f601f8ed5330640689a5d733e67936b0f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/version-bfa1e8ed-95b6-440b-8be0-b189ce14c164.json",
+      "bytes": 26553,
+      "sha256": "d73ac8995ba5fb12f670be98d35890ab69c9670875b7ccc96306267a86451bab"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/worker-readiness.json",
+      "bytes": 97,
+      "sha256": "71d9794c97d5ed175ee2dbe04837872d3973c9e496dcc29462453991f3eed41e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v11/worker-supplier.jsonl",
+      "bytes": 28656,
+      "sha256": "d8ac1a3d43db4a73e2af69751ff98547711fda14d763474d7e4918e7893c3e50"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/22bedbcf-4b9c-4b59-8ca0-40f780ec514a-activities.json",
+      "bytes": 6646,
+      "sha256": "d77ef8e39eb7badf1bfb152bc4b406ce9ff995f91ae768af16a9201feafe47e9"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/22bedbcf-4b9c-4b59-8ca0-40f780ec514a-conversation.json",
+      "bytes": 2932,
+      "sha256": "b93a50cff6d6f242f50da4d6cb0b17a11bb9cd93bc34087471972fea1ef52757"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/22bedbcf-4b9c-4b59-8ca0-40f780ec514a-runs.json",
+      "bytes": 1588,
+      "sha256": "ae0402db5c3a855cec8b5ec3f1b7a219ccd8834b4a622126251226dc133bcfa7"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/22bedbcf-4b9c-4b59-8ca0-40f780ec514a-trip.json",
+      "bytes": 25843,
+      "sha256": "9b55ed318a33386465f1cfd1b6c7cd35eecd6a2d2e1978fb66cf529536ef3b64"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/api-supplier.jsonl",
+      "bytes": 670,
+      "sha256": "8d80b4af234b8ce7fc99e1a66e18154535fcc9ff3fced0092fb3df325ebcda9b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/b0dc2f1f-883a-425d-ba7f-168d34d81425-activities.json",
+      "bytes": 5644,
+      "sha256": "17d940d4ecc5c7efe6730c44344546fbdeaf1fedb3c4da8b48f320779b55f594"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/b0dc2f1f-883a-425d-ba7f-168d34d81425-conversation.json",
+      "bytes": 3470,
+      "sha256": "04c1e0aa6bfa3e1f38abe92f68fae8e3bced6a8914504d9d4b90e7734f3d80f5"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/b0dc2f1f-883a-425d-ba7f-168d34d81425-runs.json",
+      "bytes": 3755,
+      "sha256": "f64a90dade493c391bef3d600559794d3b9482d192714e46cd9825805eeeef7c"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/b0dc2f1f-883a-425d-ba7f-168d34d81425-sse.json",
+      "bytes": 6100,
+      "sha256": "5655f05525592c3fdd3b10bd1ba7a2bda1aa67964feadc4352007f0d811eb39b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/b0dc2f1f-883a-425d-ba7f-168d34d81425-trip.json",
+      "bytes": 27174,
+      "sha256": "9b15b74550b961c0e655f596edd496fd44f8551ab39541f1ab28ec4bd6c66630"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/call-budget.json",
+      "bytes": 1263,
+      "sha256": "6cbcabd2353bb59707d34543e07d5ecfd7cc3b1ebd8c1855389dda4e4f25c381"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/call-budget.lock",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/full-reused-source.json",
+      "bytes": 810,
+      "sha256": "bff66fad545701629c58635619ac206d77749210e09cf1cc37b920c1b3b542fc"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/initial-reused-source.json",
+      "bytes": 810,
+      "sha256": "bff66fad545701629c58635619ac206d77749210e09cf1cc37b920c1b3b542fc"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/manifest.json",
+      "bytes": 49081,
+      "sha256": "fb6a705b06b322c1e76d7199257078f6b3db9e2ad0924368a776137015a8711e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/partial-turn.json",
+      "bytes": 30554,
+      "sha256": "454cb962dd7a23948b8e8aedb0dd9dd22cf2211845f9a6c58b9e13a03e713e6b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/report.md",
+      "bytes": 709,
+      "sha256": "b87f448f3e37bea4897e5472a6d5c3cf1450d52aa44d54244020a44dfc6bbaaf"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/usage-before.json",
+      "bytes": 90,
+      "sha256": "d19115b31d2bba28aef345dd8cd79421e2dc08625fa0c1dfe70160f08947a9ab"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/version-23de65c2-2994-4518-8ba6-27cbbd826aba.json",
+      "bytes": 27771,
+      "sha256": "f28835a3a1a566b8ac902ed414587c685b40f8904e15a9648ea7c3d0887bc508"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/version-4add46f2-072b-414f-a9de-e1078c55632f.json",
+      "bytes": 25743,
+      "sha256": "1160a49f8ecc859bc46e75775afc2a0f601f8ed5330640689a5d733e67936b0f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/version-bfa1e8ed-95b6-440b-8be0-b189ce14c164.json",
+      "bytes": 26553,
+      "sha256": "d73ac8995ba5fb12f670be98d35890ab69c9670875b7ccc96306267a86451bab"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/worker-readiness.json",
+      "bytes": 97,
+      "sha256": "77967101d9ec9d121287216f305b9f27eacaec21c7861fd686661a0fd386a8fd"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v12/worker-supplier.jsonl",
+      "bytes": 1545,
+      "sha256": "2991ece77acf11f786bca3db6038f516fa116d0cd2ddb10b9d8d13734ed793f7"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/api-supplier.jsonl",
+      "bytes": 158,
+      "sha256": "1fcb84fcd1e26d862def48d44eefb66dd2995d51a8a6dcb83ea321f8ffcdbcbe"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/b0dc2f1f-883a-425d-ba7f-168d34d81425-activities.json",
+      "bytes": 5644,
+      "sha256": "17d940d4ecc5c7efe6730c44344546fbdeaf1fedb3c4da8b48f320779b55f594"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/b0dc2f1f-883a-425d-ba7f-168d34d81425-conversation.json",
+      "bytes": 3470,
+      "sha256": "04c1e0aa6bfa3e1f38abe92f68fae8e3bced6a8914504d9d4b90e7734f3d80f5"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/b0dc2f1f-883a-425d-ba7f-168d34d81425-runs.json",
+      "bytes": 3755,
+      "sha256": "f64a90dade493c391bef3d600559794d3b9482d192714e46cd9825805eeeef7c"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/b0dc2f1f-883a-425d-ba7f-168d34d81425-trip.json",
+      "bytes": 27174,
+      "sha256": "9b15b74550b961c0e655f596edd496fd44f8551ab39541f1ab28ec4bd6c66630"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/call-budget.json",
+      "bytes": 1263,
+      "sha256": "5361d019e15b5b94f63daffbc5c1a03a19c8413860e43ba340888077297eeac6"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/full-reused-source.json",
+      "bytes": 1237,
+      "sha256": "29dda1bc7f38184f08b092a18085c1a4b191754bd15cf5706a7af47b55801be3"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/initial-reused-source.json",
+      "bytes": 1237,
+      "sha256": "29dda1bc7f38184f08b092a18085c1a4b191754bd15cf5706a7af47b55801be3"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/manifest.json",
+      "bytes": 48179,
+      "sha256": "14b5f4a0fda1a581290344e0301ee9f531f8e4eee63c307361b315466d24f1ad"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/partial-diff.json",
+      "bytes": 14527,
+      "sha256": "6681ca185069d85ef581ad0df846557ba1240f553adfdd7df31fc4f7d09a1be6"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/partial-reused-source.json",
+      "bytes": 1237,
+      "sha256": "29dda1bc7f38184f08b092a18085c1a4b191754bd15cf5706a7af47b55801be3"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/report.md",
+      "bytes": 695,
+      "sha256": "9889f4a203a83e08febffe018e8fad37c0013a8db5325bb4c9bcd8d93ed0f1aa"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/saved_explanation-turn.json",
+      "bytes": 29473,
+      "sha256": "a4651bc7280639f291034d04747c49945852f20b972ac38cdacc25d3c853b806"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/usage-before.json",
+      "bytes": 90,
+      "sha256": "e30e6157b55237bd8ca67f2484547676b9bad488db29bf0ae969154c185b7242"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/version-23de65c2-2994-4518-8ba6-27cbbd826aba.json",
+      "bytes": 27771,
+      "sha256": "f28835a3a1a566b8ac902ed414587c685b40f8904e15a9648ea7c3d0887bc508"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/version-4add46f2-072b-414f-a9de-e1078c55632f.json",
+      "bytes": 25743,
+      "sha256": "1160a49f8ecc859bc46e75775afc2a0f601f8ed5330640689a5d733e67936b0f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/version-bfa1e8ed-95b6-440b-8be0-b189ce14c164.json",
+      "bytes": 26553,
+      "sha256": "d73ac8995ba5fb12f670be98d35890ab69c9670875b7ccc96306267a86451bab"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/worker-readiness.json",
+      "bytes": 98,
+      "sha256": "9a9a3c8eff95e1be86fcbea7b68faf801a7a80933f617917d990e3b54908a626"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v13/worker-supplier.jsonl",
+      "bytes": 161,
+      "sha256": "945e62d2eaf0c3a2be32fab55ff2d0f92ec8e96608823cadfef5717a2f8b899c"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/accessibility_clarification-turn.json",
+      "bytes": 1538,
+      "sha256": "4ed088bbc739a4bc7e2f5c2b8c172ee7be7539b5e7678ed927635d4c370b5af7"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/api-supplier.jsonl",
+      "bytes": 3237,
+      "sha256": "d6a668a47a114f4a3f6fb493bbe5204010304421a2574de09ad2da33dfa275b5"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/b0dc2f1f-883a-425d-ba7f-168d34d81425-activities.json",
+      "bytes": 5644,
+      "sha256": "17d940d4ecc5c7efe6730c44344546fbdeaf1fedb3c4da8b48f320779b55f594"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/b0dc2f1f-883a-425d-ba7f-168d34d81425-conversation.json",
+      "bytes": 4030,
+      "sha256": "57f717ce90bb3d85f177ef561d5327af5676416e214960e84a03748bd15df16b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/b0dc2f1f-883a-425d-ba7f-168d34d81425-runs.json",
+      "bytes": 3755,
+      "sha256": "f64a90dade493c391bef3d600559794d3b9482d192714e46cd9825805eeeef7c"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/b0dc2f1f-883a-425d-ba7f-168d34d81425-trip.json",
+      "bytes": 27174,
+      "sha256": "9b15b74550b961c0e655f596edd496fd44f8551ab39541f1ab28ec4bd6c66630"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/c4e621d7-2f26-48b6-b39c-b8a373346e21-sse.json",
+      "bytes": 2266,
+      "sha256": "6388b567c89144960fbe05f727c91c62775291224a71c8729af68eea862b14ee"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/call-budget.json",
+      "bytes": 1451,
+      "sha256": "4c976b61f8b0b83826ebd2ef6be1b65452ef3914e8b72947b2a68dcde6a24504"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/call-budget.lock",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/closed_clarification-turn.json",
+      "bytes": 1609,
+      "sha256": "404987f2d10f94ca49b352b72105276926a8aa5398ac41b532ba24ac249fc7d4"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/current_explanation-turn.json",
+      "bytes": 37391,
+      "sha256": "87551ef8f39d70c22af5ef4d4aaeaed4026f58359bc13a01c37a0cdb01730723"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/full-reused-source.json",
+      "bytes": 1237,
+      "sha256": "29dda1bc7f38184f08b092a18085c1a4b191754bd15cf5706a7af47b55801be3"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/initial-reused-source.json",
+      "bytes": 1237,
+      "sha256": "29dda1bc7f38184f08b092a18085c1a4b191754bd15cf5706a7af47b55801be3"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/manifest.json",
+      "bytes": 71649,
+      "sha256": "88a02a11c2500abc7f22eae533fc05dbb91faf59929eb7ebfc4088296fdbda6a"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/partial-diff.json",
+      "bytes": 14527,
+      "sha256": "6681ca185069d85ef581ad0df846557ba1240f553adfdd7df31fc4f7d09a1be6"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/partial-reused-source.json",
+      "bytes": 1237,
+      "sha256": "29dda1bc7f38184f08b092a18085c1a4b191754bd15cf5706a7af47b55801be3"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/partial_interruption-turn.json",
+      "bytes": 30728,
+      "sha256": "88ce77a653b5be3fcc1b1755b34bb84eac9f3e55d3d5596af9892dc9839cc2ea"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/report.md",
+      "bytes": 667,
+      "sha256": "a496f7b1f3dd66d6e59705c09e2b1811fd4efb49412390fa281aeec1d0c9b95e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/saved_explanation-turn.json",
+      "bytes": 37814,
+      "sha256": "45f4a2f562165399e52cf0616f8a1ec8885e3829d6fd9f9637047018df6b7d70"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/usage-before.json",
+      "bytes": 90,
+      "sha256": "e30e6157b55237bd8ca67f2484547676b9bad488db29bf0ae969154c185b7242"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/version-23de65c2-2994-4518-8ba6-27cbbd826aba.json",
+      "bytes": 27771,
+      "sha256": "f28835a3a1a566b8ac902ed414587c685b40f8904e15a9648ea7c3d0887bc508"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/version-4add46f2-072b-414f-a9de-e1078c55632f.json",
+      "bytes": 25743,
+      "sha256": "1160a49f8ecc859bc46e75775afc2a0f601f8ed5330640689a5d733e67936b0f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/version-bfa1e8ed-95b6-440b-8be0-b189ce14c164.json",
+      "bytes": 26553,
+      "sha256": "d73ac8995ba5fb12f670be98d35890ab69c9670875b7ccc96306267a86451bab"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/worker-readiness.json",
+      "bytes": 99,
+      "sha256": "3e6b2e2e6ab0787df075d24ef9a1d46b81057cabb5e1ad859b44f8e73c866e37"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/worker-supplier.jsonl",
+      "bytes": 675,
+      "sha256": "95dad798e2b00d0025c340809590453e9835733290c0867f159f1e014b419f5b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v6/api-supplier.jsonl",
+      "bytes": 2209,
+      "sha256": "41ab45f821a8e9a9d5a4bf165c269899d8e94bdff308ced7828c6ed556b189eb"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v6/call-budget.json",
+      "bytes": 307,
+      "sha256": "6df7bf70997414c48863a6057cd71c425d01e2861956c9bcff56b1d0f920897d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v6/call-budget.lock",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v6/initial-turn.json",
+      "bytes": 1716,
+      "sha256": "ceb0bab3f0a33690eb2ced4261e5b36a3a64e6c1f691e6f919bcda7f475b97cb"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v6/initial_confirmation-turn.json",
+      "bytes": 1440,
+      "sha256": "3c8eb7c784f044c6d89d9bae7780e3e17ab190c1c619ce8f0a846b14fb98afd1"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v6/manifest.json",
+      "bytes": 27937,
+      "sha256": "2b505271d73692031dfad970a9e4218c149d2e9267d59c3136395304bfb07f8d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v6/report.md",
+      "bytes": 723,
+      "sha256": "c4786e5191ace61e87e61a1c2390a15b965add2cdc8793cee3b2b5601daff3c5"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v6/resource-cleanup.json",
+      "bytes": 411,
+      "sha256": "48ec0da6d57e1481cf5079a220c9bd0479bc61ca36e695345bc233dc50230214"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v6/usage-before.json",
+      "bytes": 92,
+      "sha256": "99c19f72b28030a0756078c77c631a91f0b71df4e3940b97caae4aa4ed7db130"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v6/worker-readiness.json",
+      "bytes": 98,
+      "sha256": "890893e48d54b8e6fd90cb9d917e07b3210829d40a9ece2b930017644b5ea8f5"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v6/worker-supplier.jsonl",
+      "bytes": 160,
+      "sha256": "bf6a19bb86e0e0587af1214393e984f38d7ff31d23c94316e664f507a802a20f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v7/6dfe9d25-6a84-410e-8982-515147bd2209-sse.json",
+      "bytes": 8503,
+      "sha256": "c10edd5377b462a47e3d920128a6fd8e60a264aacc4a3a71c64779162f93f738"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v7/api-supplier.jsonl",
+      "bytes": 1186,
+      "sha256": "8ad2b89a84f14eff273089c2dbda819c3afa0b5ccf1b4862310dc530547d9a3e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v7/call-budget.json",
+      "bytes": 788,
+      "sha256": "475a039a939f92315533b07f52ae1e948fdca9160e15f67ff5b90f2db6372eb9"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v7/call-budget.lock",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v7/initial-turn.json",
+      "bytes": 2531,
+      "sha256": "81d3c7b2bf8d0f462d4bcede9edb4b6da4c4f8c33f4d9a10ef7048edb6dd1274"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v7/manifest.json",
+      "bytes": 38104,
+      "sha256": "6a468e275348a5b6f4560fe41e671910136a4ebd387d256f9a37e45fdc63e96d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v7/report.md",
+      "bytes": 723,
+      "sha256": "c4786e5191ace61e87e61a1c2390a15b965add2cdc8793cee3b2b5601daff3c5"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v7/terminal-error.json",
+      "bytes": 659,
+      "sha256": "f4a0cd83b0d13ce8d991e6c1770222bb127bbd5f0f33a734e202254d556e9ce1"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v7/usage-before.json",
+      "bytes": 92,
+      "sha256": "5f70b8fb597156f2c10359af4d78d367182ec4814ce9d2dc589024cf07f99fa0"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v7/worker-readiness.json",
+      "bytes": 98,
+      "sha256": "1e229ce83ec388a5991d74b8cb80e7e2f98b6e81ca531769792ab06e198d59b1"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v7/worker-supplier.jsonl",
+      "bytes": 2133,
+      "sha256": "210668ea71dc50fe5612f2827413004bc8b4644b65f2c3d23befa078ddaf9079"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v8/96f149f2-f124-49f2-bd53-79e3c4b06bc3-sse.json",
+      "bytes": 8503,
+      "sha256": "01f02d7fe079499ce42f68c2784bcd4694620890250dbe33d2f443f8f7ffd243"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v8/api-supplier.jsonl",
+      "bytes": 1186,
+      "sha256": "214fc3453ff173333278fe7c4e9169afe956655307ab04f1d8b90c7dceb85413"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v8/call-budget.json",
+      "bytes": 836,
+      "sha256": "baee8aa95033b950c8529af80c2032e56fe5e9d42d4985fa080a7c4e7bb44155"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v8/call-budget.lock",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v8/initial-turn.json",
+      "bytes": 2542,
+      "sha256": "759f7456f0d4ab4c2b689e52c6a61b0ac8053bca9e1dc03ae4fa480cb671e20d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v8/manifest.json",
+      "bytes": 132182,
+      "sha256": "090d85112fdbce13dcf545b1877999879e73adbd0f7aafb59313f2728632071e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v8/report.md",
+      "bytes": 723,
+      "sha256": "c4786e5191ace61e87e61a1c2390a15b965add2cdc8793cee3b2b5601daff3c5"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v8/usage-before.json",
+      "bytes": 92,
+      "sha256": "42bbaf866f2519592d58bdb4db53f82108b71b355e27dad02c6efe1e633ebe04"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v8/worker-readiness.json",
+      "bytes": 98,
+      "sha256": "7188b45fe1b04e1de3c4fb7230865d5a80fd81db6e85acd788a4b767fe7ac400"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v8/worker-supplier.jsonl",
+      "bytes": 63082,
+      "sha256": "4c9dcf777c47a55494ee630812ed2cd0f8f09e99a937709124749aebb9f9e424"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/29407fb4-a33c-48d2-8847-26cd75d2ceb4-activities.json",
+      "bytes": 6646,
+      "sha256": "3beb57b775b362275c6f59f79e14efddc71cfb9a11f2fe30a3a08a3fa000dd9a"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/29407fb4-a33c-48d2-8847-26cd75d2ceb4-conversation.json",
+      "bytes": 1081,
+      "sha256": "17632102b670bca5da3f995ae502ddb68589ff5a29e7580f0845a66ab638dc78"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/29407fb4-a33c-48d2-8847-26cd75d2ceb4-runs.json",
+      "bytes": 798,
+      "sha256": "579432ecff507b4838d156e037e38ed890138bccab516d25e4ead70e2a00a42e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/29407fb4-a33c-48d2-8847-26cd75d2ceb4-sse.json",
+      "bytes": 7271,
+      "sha256": "96e619f163a737d822f495db6108cdfde63f3f74538e31be233271781912138c"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/29407fb4-a33c-48d2-8847-26cd75d2ceb4-trip.json",
+      "bytes": 24990,
+      "sha256": "aefa781312b0c60417d6f68b5d969e3f676de259a623ac1af751cb245dc64305"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/api-supplier.jsonl",
+      "bytes": 1186,
+      "sha256": "ef0726a7996d40e2a6c3f9423e615af28606b7acc92a8dc812ea65651e4d85ab"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/call-budget.json",
+      "bytes": 1057,
+      "sha256": "2ea57b3aa69df21bc0735cbb9ff6acdb2a4a1d1444feb888774f61378f976750"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/call-budget.lock",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/full-turn.json",
+      "bytes": 27565,
+      "sha256": "02f61a2f0b99f784d905c44af559ad64cc9b0e118416e9a957f3543e983a7152"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/initial-turn.json",
+      "bytes": 2510,
+      "sha256": "540193bfd06aa3aeb71e4e6e55b8edb9f8b0f1e20a93048b997078d80c449251"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/manifest.json",
+      "bytes": 84799,
+      "sha256": "895b8c1e38d55306c4dc9e7f5de7f05731eec3f03f0dee0faf83a1becec47a2f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/report.md",
+      "bytes": 716,
+      "sha256": "7670af9a6d6f0bc849cb0d4a1d6d2ec6f35bba5cc2844ae974372a4cd2904c8d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/usage-before.json",
+      "bytes": 92,
+      "sha256": "e9af679f12e33125edc9d7dac36e38d1116bab2e6717971a63b0fd25068c2e57"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/version-4add46f2-072b-414f-a9de-e1078c55632f.json",
+      "bytes": 25743,
+      "sha256": "1160a49f8ecc859bc46e75775afc2a0f601f8ed5330640689a5d733e67936b0f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/worker-readiness.json",
+      "bytes": 98,
+      "sha256": "df8ca01e4e925e6c22bfb14b311e28b38efab3f5e931e5e806d460e403b9fc58"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v9/worker-supplier.jsonl",
+      "bytes": 28688,
+      "sha256": "b8eff9a0bb39511c6eedb53d2ee7c0145a343726b1560965b60f0cee37f98252"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-supplement/call-budget.json",
+      "bytes": 213,
+      "sha256": "dfdd5a86e99c4bd4ddf72620f339f5b920db415860e0afc53b721e0278aa20cf"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-supplement/manifest.json",
+      "bytes": 20852,
+      "sha256": "e99d92bdd5ca912b472f3b7df789bf0af92ba2ce5b1c4795d8c9f28a8a8c7deb"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-supplement/report.md",
+      "bytes": 740,
+      "sha256": "2dad42365b6fcafd1a1cbb8bd2c4df3487da8888c13ccced2f358575ad9160ae"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v10/call-budget.json",
+      "bytes": 212,
+      "sha256": "feef5fdc409fc80f9c4c75f20e26310e10ba7092222140e86199983930604009"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v10/manifest.json",
+      "bytes": 20851,
+      "sha256": "fd68df78b638d6b6dee8fdc38e49b1b24baeb97e7d5a379fe30d29f78509ec05"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v10/report.md",
+      "bytes": 740,
+      "sha256": "2dad42365b6fcafd1a1cbb8bd2c4df3487da8888c13ccced2f358575ad9160ae"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v11/call-budget.json",
+      "bytes": 213,
+      "sha256": "151c82206bdfcde9f11ce0436687edf708d72274f149dd3ba9b31ad24ad2dd9c"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v11/manifest.json",
+      "bytes": 20846,
+      "sha256": "dcbe07826bdc55e1544b2ac5bc74a22e6790bc5620f738bb30947c0ebe4bce9d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v11/report.md",
+      "bytes": 740,
+      "sha256": "2dad42365b6fcafd1a1cbb8bd2c4df3487da8888c13ccced2f358575ad9160ae"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v12/call-budget.json",
+      "bytes": 213,
+      "sha256": "9f03b2dd117eedd759868ca3d9033a05c33cb4c6cc36ad09d8d56e276274e4f2"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v12/manifest.json",
+      "bytes": 20844,
+      "sha256": "c19cb9e8fa11509df2285c8c995a6949d295927f4f2240184f3c5565ae1779aa"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v12/report.md",
+      "bytes": 740,
+      "sha256": "2dad42365b6fcafd1a1cbb8bd2c4df3487da8888c13ccced2f358575ad9160ae"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v13/call-budget.json",
+      "bytes": 213,
+      "sha256": "34bfccc770b795e7283a27081169284adcf6fcb2cfcc71483a00915ffa28ceca"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v13/manifest.json",
+      "bytes": 20844,
+      "sha256": "389f68ce760f3b31315522161bfac39eec4a9e5e49cefb61ec8683150746ddab"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v13/report.md",
+      "bytes": 740,
+      "sha256": "2dad42365b6fcafd1a1cbb8bd2c4df3487da8888c13ccced2f358575ad9160ae"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v7/call-budget.json",
+      "bytes": 213,
+      "sha256": "f20b8c77d804afbb5434509aa9237874b083b8c45b96573a0c3095cb04910472"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v7/manifest.json",
+      "bytes": 20852,
+      "sha256": "b182dc8528f087a12516fe28c1cf74b752352f07b38040428536cbfe0699d2ed"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v7/report.md",
+      "bytes": 740,
+      "sha256": "2dad42365b6fcafd1a1cbb8bd2c4df3487da8888c13ccced2f358575ad9160ae"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v8/call-budget.json",
+      "bytes": 212,
+      "sha256": "cc5195143e84f214083e5e178c8d8b47712a80fd5774c7278d6060cfa439e100"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v8/manifest.json",
+      "bytes": 20851,
+      "sha256": "fed559d2c57d3744f6fd4a7fff434d0a2471514531fc2ad32dcbcd1b5a66865c"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v8/report.md",
+      "bytes": 740,
+      "sha256": "2dad42365b6fcafd1a1cbb8bd2c4df3487da8888c13ccced2f358575ad9160ae"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v9/call-budget.json",
+      "bytes": 213,
+      "sha256": "55bdc198b395af563f5bdc6b323c88cd7a48694379883842299549ecf948cf29"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v9/manifest.json",
+      "bytes": 20852,
+      "sha256": "dcd76c0718a5f3337e7f9b88c60579da48c3c731107bec3f4599f797dfed3830"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/preflight-v9/report.md",
+      "bytes": 740,
+      "sha256": "2dad42365b6fcafd1a1cbb8bd2c4df3487da8888c13ccced2f358575ad9160ae"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/resource-cleanup-v14.json",
+      "bytes": 1633,
+      "sha256": "0eb5d1e7985db57c69fbe0b05d7e0b5bb3bc908c8cf3857e461526de9ed1f704"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/resource-cleanup-v8.json",
+      "bytes": 478,
+      "sha256": "335fe01c84202a694aad8f151863df2af82d9e2b5d5dffe3555fbfc1373a7049"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/resources-v10.json",
+      "bytes": 622,
+      "sha256": "92e1e6c019bcadc57e87e7d34c662d4ce8459f5f0085e09d6eae34665235fe93"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/resources-v11.json",
+      "bytes": 718,
+      "sha256": "5f47827cc799f485e19929e3ba7b709659c2fbd7c2c121b5d69225625e6c8a95"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/resources-v12.json",
+      "bytes": 736,
+      "sha256": "fef9fa2f44d1d01e704bbb87db49aba90a9637d5e0d2d64420e05d9a37d19670"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/resources-v13.json",
+      "bytes": 770,
+      "sha256": "5a0da0d19b5ef689ad7e72a4bd3dec195a2bb624505dc1907e7711be07877261"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/resources-v14.json",
+      "bytes": 770,
+      "sha256": "320911083dae5187dd90265f88882203a706fc842b6b66ef9428c8a883787f36"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/resources-v7.json",
+      "bytes": 621,
+      "sha256": "6a5a8fe3f5ffda2b4fab38e6fe61aa857c4efc563f055de5eb98ba0050fe4724"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/resources-v8.json",
+      "bytes": 621,
+      "sha256": "1a083eeee95f6ab2acc041b3acae0893175afe32bee1af2f88b87479cc7d9c79"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/resources-v9.json",
+      "bytes": 621,
+      "sha256": "bf5d477f20c50d01f5a1d1fe7fb3a1e042cef16d841c0855637739fb2e2f1d51"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/resources.json",
+      "bytes": 912,
+      "sha256": "0b12768b39db88941a24d6aa8833bba22d2b8a296cb84a2a33c62db44c457024"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v10.json",
+      "bytes": 53544,
+      "sha256": "e84345e36d31bb3fe2231cdf2650d7bd7ddd91c4799658d26ed3ec311c3377ce"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v11.json",
+      "bytes": 53548,
+      "sha256": "ab39d5b3a06312b0fc2c7f89ce05bcd8e2b0f3bf3898420fbc59263486c72e61"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v12.json",
+      "bytes": 53552,
+      "sha256": "d5e1bb410f70dd131b7edbc3631d6daba8f62f6bdfef55bd22513476de97475b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v13.json",
+      "bytes": 53549,
+      "sha256": "28f2c799dad81a89d253ae797edd669e474a7bb85068c6c1a6178a0678cee9c6"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v14.json",
+      "bytes": 53552,
+      "sha256": "913c1aec8bc44a845360c33904757658dd87e07fe2b622e2132c883bc26d8d08"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v2.json",
+      "bytes": 53263,
+      "sha256": "a7304e97ae22d7d72270f1214b61ccca57728091ae7b1d68ede4142a12140ae3"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v3.json",
+      "bytes": 53274,
+      "sha256": "dcb65882a76860c557ee15b22a851ee1e069c2a0d3aa5c9ba2dad8599c3a5fa0"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v4.json",
+      "bytes": 53411,
+      "sha256": "2b17513569074bad541b4b6e5f108a8692e1f80d3171fe70adc6bc2869b1457d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v5.json",
+      "bytes": 53394,
+      "sha256": "afc261ae7b746aa19c8d306cb53df8986e36b3e4f3720d4da31f63cb0e0ef930"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v6.json",
+      "bytes": 53401,
+      "sha256": "ae1ac53d0cd8810073f78ba9ee4cb3b355d55b4e6b6d165a62c415d1b8fe1bf9"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v7.json",
+      "bytes": 53402,
+      "sha256": "93c39e96d4bd41e56749c41a1a993ae97b8cbf10290d2157412439675078dd8d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v8.json",
+      "bytes": 53545,
+      "sha256": "e3a1c101311b135c10d2e52f3ece752ef3e28743a0abd0887ccb650369aa855b"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze-v9.json",
+      "bytes": 53535,
+      "sha256": "8efe674079a8f779db09c03a71b625c69b39a1c09e1e02710db6881d65a349ee"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-execution-freeze.json",
+      "bytes": 53120,
+      "sha256": "79b837e399ccc884ff97d9629ca8f5ccc08abb1a9619b4011aeb575716dc8fa3"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-human-dev-negation.json",
+      "bytes": 515985,
+      "sha256": "765f077f43575d909f9e3b58326082ad8c555544f0e89f01534e835ad99aa33f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-human-dev-negation.md",
+      "bytes": 479614,
+      "sha256": "b95bc98c7b508623b448b03f3eeb9acce2b86767dfb78793bc1812ef032af176"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-human-dev-v3-final-bound.json",
+      "bytes": 1567105,
+      "sha256": "2b02307050cd84cf4040a90f4966aef4c2e0a19fcd63434bcd705aaada75fb78"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-human-dev-v3-final-bound.md",
+      "bytes": 1453926,
+      "sha256": "358b9c153bbfdb7dd68828a29d959be1ff967e55eca2ef0a93ba7f678901f40d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-human-dev-v3-supplement.json",
+      "bytes": 1567105,
+      "sha256": "2b02307050cd84cf4040a90f4966aef4c2e0a19fcd63434bcd705aaada75fb78"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-human-dev-v3-supplement.md",
+      "bytes": 1453926,
+      "sha256": "358b9c153bbfdb7dd68828a29d959be1ff967e55eca2ef0a93ba7f678901f40d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-human-dev-v4.json",
+      "bytes": 2490503,
+      "sha256": "90195f55895acdedd24d01db6cb6429a32dd0ef9521be1ed79a24838b8921b76"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-human-dev-v4.md",
+      "bytes": 2317436,
+      "sha256": "6670a873d60c1a95338249227f60fe49dbe1923d8b39cd1f829a0a6b21eda0fd"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-model-dev-negation.json",
+      "bytes": 176499,
+      "sha256": "16def8c947d1bd57ff8abc784e42717e8ef1ae498197e048a94d2dafefdbca47"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-model-dev-negation.progress.json",
+      "bytes": 175767,
+      "sha256": "d915f9bd1790e166a1224bf000b7beabf20c1ad9ec90d6c16415ac22ea843c66"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-model-dev-v3-supplement.json",
+      "bytes": 819731,
+      "sha256": "b66b7d0b0e0a3e717a4366df116056cfe3dbef124a24c5b59dc0831d6cb74d2c"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-model-dev-v3-supplement.progress.json",
+      "bytes": 818999,
+      "sha256": "cf148de52de38c6c46ec59be4a27f827df7bc209954e667ac5ada6f1806a4b81"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-model-dev-v4.json",
+      "bytes": 998070,
+      "sha256": "a618cf82be097f34028b6a3894373789ea81c760c5108b3867cbf17f876c7635"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-model-dev-v4.progress.json",
+      "bytes": 997338,
+      "sha256": "32d6233e1c394d926ef9d6a80c25783f9870f0b5e0e3bbb91228ff75d9a56dfb"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-doubao-retrieval-dev-v3-postfix.json",
+      "bytes": 641641,
+      "sha256": "6d3011996b07e59402307810d2eb07ab09667ed856dee1f9c7982a4ed4fcc1cb"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-doubao-retrieval-dev-v3-postfix.progress.json",
+      "bytes": 639378,
+      "sha256": "414cca03ad18a23453accf9c6ab11a6094cc583b6ea13f17e80c209547522eee"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-final-execution-freeze.json",
+      "bytes": 52964,
+      "sha256": "21879fb22c59853003933168f7f022af6329e025dbacfd9ffda3c379a8b86db6"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-final-human-review-dev-v3.json",
+      "bytes": 288510,
+      "sha256": "ce76f4ef35e566a8cc0bc6641c8189211157c0db2b3f774b8e40a582d92ebb7d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-final-human-review-dev-v3.md",
+      "bytes": 266043,
+      "sha256": "5e49dfc1c3b3f7971cdf29db59e3df7d9034baf6704ffaa7aa8a241785df2929"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-final-metadata-import.json",
+      "bytes": 4667,
+      "sha256": "4913c595f800f0d72a6e201ac1eff68ce35a59a4048ff068f0fdc843351c94e3"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-final-model-dev-v3.json",
+      "bytes": 363194,
+      "sha256": "71ad3eea15d83331cda9fd13dc97facfb7062d4e53244eb62c50544059936775"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-final-model-dev-v3.progress.json",
+      "bytes": 362402,
+      "sha256": "abfdbc940d0ae1e27c44e93eda148ca0a728147714ad0555d1cf6dcfbf3b76e8"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-final-retrieval-dev-v3.json",
+      "bytes": 636586,
+      "sha256": "fb106ca13b637d05b4e4367cf38d6f718c6c7894c6a93a7d2cec8ef898949a22"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-final-retrieval-dev-v3.progress.json",
+      "bytes": 635095,
+      "sha256": "8fd786e7d886fcdf25a45891cb97f0863c1440bd3c8d8cbc1b05d2cd54a08bac"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-real-api-acceptance/preflight-host/call-budget.json",
+      "bytes": 212,
+      "sha256": "3715b9b3852dfbbe00c4fe9385d901d09d6c59876ccc457a855df4424ef1dba8"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-real-api-acceptance/preflight-host/manifest.json",
+      "bytes": 20940,
+      "sha256": "d07092960d06d8b509c52090229db30de226eec49db32522381a0998bf8e4ca9"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-real-api-acceptance/preflight-host/report.md",
+      "bytes": 740,
+      "sha256": "2dad42365b6fcafd1a1cbb8bd2c4df3487da8888c13ccced2f358575ad9160ae"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-real-api-acceptance/resources.json",
+      "bytes": 476,
+      "sha256": "0c198fe705b3e971544c1aed677723b0bd1cb41f0254e30b4914290138a5f379"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-resume-enabled-read-only-preflight.json",
+      "bytes": 2311,
+      "sha256": "09a5391363fad3c91f75265e8d09c4c6c658d62a5725e6d193bc39c66688f654"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-23-resume-read-only-preflight.json",
+      "bytes": 2264,
+      "sha256": "833e6fbfdeb75cfff07d727b4e4c0526eedcf0d08863502653284f296d8450b3"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-24-deepseek-doubao-human-holdout-final-bound.json",
+      "bytes": 2666693,
+      "sha256": "7bfce1145eb798345af96dd8c2c9450620324285c1b90c9a98eef33e29dcb25a"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-24-deepseek-doubao-human-holdout-final-bound.md",
+      "bytes": 2484338,
+      "sha256": "312aa8ef91ba520db92fc511c447bd8937df2232dafd8b82632b7bd50ea46a99"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-24-deepseek-doubao-human-holdout-final.json",
+      "bytes": 2666693,
+      "sha256": "7bfce1145eb798345af96dd8c2c9450620324285c1b90c9a98eef33e29dcb25a"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-24-deepseek-doubao-human-holdout-final.md",
+      "bytes": 2484338,
+      "sha256": "312aa8ef91ba520db92fc511c447bd8937df2232dafd8b82632b7bd50ea46a99"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-24-deepseek-doubao-model-holdout-final.progress.json",
+      "bytes": 1001154,
+      "sha256": "b6747bff0b8fed2b8e124f75466f20a5cf0ac1c7d9c452c00dd577fc5ef7f53a"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-24-doubao-retrieval-holdout-final.progress.json",
+      "bytes": 224131,
+      "sha256": "a87bfc24317537e991c4418b46e2507fb63f1c80175483c2100f04ee3e25f394"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-query-diagnosis.json",
+      "bytes": 723,
+      "sha256": "e5d44583a9c93f986f195e8991b3a41f705d3044e4e5f1acec3325c98b654ee8"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/20261023T024743Z-deepseek-doubao-model-probe.json",
+      "bytes": 1563,
+      "sha256": "3db02a564204497173f9bd8f4e2644f7240af7b5e402fb2727759e1656a5f8f3"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/20261023T024957Z-deepseek-doubao-model-probe.json",
+      "bytes": 1693,
+      "sha256": "d5882276432e89595cab27a66b0c873d8106c8a2dd87d11faad9db04a5975958"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/20261023T025851Z-model-switch-preflight.json",
+      "bytes": 5003,
+      "sha256": "0841e3c735ac8134eb9dbb220364a2033f0810d251c150b416920572fbc7b4ce"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/20261023T030205Z-doubao-pinned-index-import.json",
+      "bytes": 8431,
+      "sha256": "c5bd60327cca2162b9c1f8b64f41b4be19f6223813f598e0a67521e9d4fdece9"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/20261023T064142Z-doubao-index-smoke.json",
+      "bytes": 1494,
+      "sha256": "44586d5821c71e893ec157bc593cc809b2bc2ea90989e1c85e12615ae961019f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/20261023T070434Z-model-switch-preflight.json",
+      "bytes": 5179,
+      "sha256": "b14de7133c938e772faa5a97d675df83924154b3160e203e86a0657624a5a847"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/20261023T115935Z-model-switch-preflight.json",
+      "bytes": 231,
+      "sha256": "c4fb26e645013a7a2a896a2946b56080fd466cc036487cee24defeb93c83569f"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/20261023T120028Z-model-switch-preflight.json",
+      "bytes": 5179,
+      "sha256": "eae6861901d997d697ecae7acdfccaf8df92a2e4c2cfd1b889d047606dfa2189"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/20261023T130734Z-model-switch-preflight.json",
+      "bytes": 5179,
+      "sha256": "05c517f94f9b4a4ea86cae83aa57d3d2f0b1742e0eed8b9f96eaa6f7c55a1e10"
+    },
+    {
+      "path": "docs/operations/reviews/xiamen-rag-2026-10-26/review.json",
+      "bytes": 786253,
+      "sha256": "ff6b070a77a6c8553cb38949639efa9fa6f444bfaf780141b57681c35d9766be"
+    },
+    {
+      "path": "docs/operations/xiamen-rag-acceptance-2026-10-21.md",
+      "bytes": 8050,
+      "sha256": "95eb3ad208953c2d93edc2b33b58d152c820ab0212f400baedf0a8ed52e9cddb"
+    },
+    {
+      "path": "docs/operations/xiamen-rag-acceptance-2026-10-22.md",
+      "bytes": 4669,
+      "sha256": "c01c6837037056691766c0b82a3c96185114bfac27bf7daa06fe8409c6e76320"
+    },
+    {
+      "path": "docs/operations/xiamen-rag-acceptance-2026-10-23.md",
+      "bytes": 26476,
+      "sha256": "34c264e70144ede8e43a94a6bac28d4d193ae03297b4b9cd948c6b04f61b5c37"
+    },
+    {
+      "path": "docs/plans/2026-10-20-knowledge-evaluation-console.md",
+      "bytes": 2086,
+      "sha256": "c7497092929de5ddc9b8314113379d0e6269391931b9d05bc4d4c4946fb6c39e"
+    },
+    {
+      "path": "docs/plans/2026-10-21-xiamen-rag-acceptance.md",
+      "bytes": 3135,
+      "sha256": "a091190d1edacb21fe232dc5264b223fd333adc2b23dab00e8168a3cab9628e2"
+    },
+    {
+      "path": "docs/plans/2026-10-22-xiamen-rag-final-acceptance.md",
+      "bytes": 8073,
+      "sha256": "75d35a16fd65f64a8548e7e60505408bc665b083a4d69a18c6b0b2f4c929c12c"
+    },
+    {
+      "path": "docs/plans/2026-10-23-xiamen-rag-model-switch-acceptance.md",
+      "bytes": 15584,
+      "sha256": "d625c95be701fa2a414f863ab6edda641889a663b4ba068b272b2ac4f85d7ee6"
+    },
+    {
+      "path": "openspec/changes/xiamen-official-travel-knowledge/embedding-smoke.json",
+      "bytes": 571,
+      "sha256": "70ff932bacb33de344cf3184045c04c4a353ae107ff10cccbe3dbde93d05cd89"
+    }
+  ],
+  "retained_run_artifacts": [
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-24-deepseek-doubao-model-holdout-final.json",
+      "bytes": 1001886,
+      "sha256": "b481a49c70ecb681b75bcba6017283c9fed0e13551efff9c95e772c55ee91f64"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-24-doubao-retrieval-holdout-final.json",
+      "bytes": 226401,
+      "sha256": "fd6a0fc4877e8ca38947edec0007ab860a36c2355848b65cb81c6881ee01e2b0"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-24-final-holdout-execution-summary.json",
+      "bytes": 869,
+      "sha256": "86c395c12637276392e632eac5f8d17493d773ae0e3f9be10912c470988d33ec"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-accessibility-fixed-verification.json",
+      "bytes": 2058,
+      "sha256": "277c09d80e8ab99163cc4223b1901e2f742830754438708dc762c870e7cbb01d"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-accessibility-fixed.json",
+      "bytes": 52901,
+      "sha256": "e5771f80a851e6719d55981b74f359b087a2c3e3e9fd437fb7cf4f303b50d5e5"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-pilot-normal.json",
+      "bytes": 45819,
+      "sha256": "92688d9113f9a4c9e0bf148b5d2e6797de84ef43241b195bea45b2aeb0eed67e"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-pilot-ordinary.json",
+      "bytes": 67848,
+      "sha256": "bda1aefd5aa927dbe68a135b580485af61ae7a29445a85f3f10adfe2dc03a835"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-pilot.json",
+      "bytes": 58717,
+      "sha256": "52bfbb6bc47e3ac81104837d548aeb63ec414482cd3b76e90dc2e1f845d7a2ab"
+    },
+    {
+      "path": "backend/evals/travel_knowledge/runs/2026-10-26-pilot-acceptance-summary.json",
+      "bytes": 1891,
+      "sha256": "91d57510278e0bab0a51c3e788e1887dbbebf6b6aaf3a301ff421ac4bad74fc0"
+    }
+  ],
+  "counts": {
+    "initial_untracked": 412,
+    "initial_run_artifacts": 300,
+    "retained_run_artifacts": 9,
+    "archived_files": 300,
+    "submission_candidate_new_files": 115,
+    "modified_tracked_files_to_review": 47
+  },
+  "submission_candidates": {
+    "note": "Candidate inventory only; not staging or commit authorization. Shared existing modifications require hunk-level review before splitting commits. Inventory is a pre-archive snapshot; resolve OpenSpec paths with archive_relocations. User subsequently authorized archiving and categorized commits on 2026-10-26.",
+    "new_files": [
+      {
+        "path": "backend/evals/travel_knowledge/API_ACCEPTANCE.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/README.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/__init__.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/acceptance_bootstrap.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/api_acceptance.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/audit.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/automation.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/cases-dev-rule-fixes.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/cases-final-v3.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/cases-v2.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/cases.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/human-review-template.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/run.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/runner.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/runs/2026-10-24-deepseek-doubao-model-holdout-final.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/runs/2026-10-24-doubao-retrieval-holdout-final.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/runs/2026-10-24-final-holdout-execution-summary.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-accessibility-fixed-verification.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-accessibility-fixed.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-pilot-normal.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-pilot-ordinary.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/runs/2026-10-26-live-amap-rag-pilot.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/runs/2026-10-26-pilot-acceptance-summary.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/evals/travel_knowledge/scoring.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/RUNBOOK.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/audit.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/dev-groundtruth-delta-2026-10-21.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/snapshots/botanical-rainforest-mist.txt",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/snapshots/botanical-succulents.txt",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/snapshots/botanical-ticket-guide.txt",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/snapshots/botanical-visit-rules.txt",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/snapshots/hulishan-study-route.txt",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/snapshots/museum-main-hours.txt",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/snapshots/shuzhuang-guide.txt",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/snapshots/shuzhuang-hours-notice.txt",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/snapshots/source-freeze-2026-10-21.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/sources.yaml",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/sources/botanical-rainforest-mist.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/sources/botanical-succulents.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/sources/botanical-ticket-guide.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/sources/botanical-visit-rules.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/sources/hulishan-study-route.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/sources/museum-main-hours.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/sources/shuzhuang-guide.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/knowledge/xiamen/sources/shuzhuang-hours-notice.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/migrations/versions/b5e6f7a8b9c0_travel_knowledge.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/migrations/versions/b6e7f8a9b0c1_add_item_knowledge_evidence.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/src/application/use_cases/knowledge_evaluation_use_cases.py",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "backend/src/domain/interfaces/knowledge_evaluation_repository.py",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "backend/src/domain/interfaces/travel_knowledge.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/src/infrastructure/evaluations/__init__.py",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "backend/src/infrastructure/evaluations/repository.py",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "backend/src/infrastructure/knowledge/__init__.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/src/infrastructure/knowledge/embedding.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/src/infrastructure/knowledge/importer.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/src/infrastructure/knowledge/models.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/src/infrastructure/knowledge/retrieval.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/src/infrastructure/llm/knowledge.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/src/infrastructure/llm/travel_calendar.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/src/presentation/routes/knowledge_evaluations.py",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "backend/src/presentation/schemas/knowledge_evaluation.py",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "backend/tests/integration/test_api_acceptance_protocol.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/integration/test_travel_knowledge.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/tests/unit/evals/test_acceptance_candidate_audit.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/evals/test_api_acceptance.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/evals/test_auditability.py",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "backend/tests/unit/evals/test_knowledge_automation.py",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "backend/tests/unit/evals/test_live_runner.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/evals/test_retrieval_date.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/evals/test_retrieval_strategy_completion.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/evals/test_travel_knowledge_eval.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/tests/unit/infrastructure/test_dev_quality_repair.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/infrastructure/test_graph_final_acceptance.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/infrastructure/test_model_parameter_compatibility.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/infrastructure/test_planning_knowledge.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/tests/unit/infrastructure/test_travel_calendar.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "backend/tests/unit/knowledge/test_core.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/knowledge/test_evaluation_api.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/knowledge/test_evaluation_comparison.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/knowledge/test_evaluation_repository.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/knowledge/test_importer.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/test_item_knowledge_persistence.py",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "docs/operations/acceptance/xiamen-rag/README.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "docs/operations/acceptance/xiamen-rag/api-worker-summary.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "docs/operations/acceptance/xiamen-rag/artifact-manifest.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "docs/operations/knowledge-evaluation-console.md",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "docs/operations/reviews/xiamen-rag-2026-10-26/README.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "docs/operations/reviews/xiamen-rag-2026-10-26/evidence.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "docs/operations/reviews/xiamen-rag-2026-10-26/failed-candidates.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "docs/operations/reviews/xiamen-rag-2026-10-26/final-answers.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "docs/operations/reviews/xiamen-rag-2026-10-26/review-10.json",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "docs/operations/reviews/xiamen-rag-2026-10-26/review-10.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "docs/operations/xiamen-rag-pilot-acceptance-2026-10-26.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "docs/operations/xiamen-travel-knowledge.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "frontend/src/__tests__/components/knowledge-evals.test.tsx",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "frontend/src/__tests__/components/knowledge-evidence.test.tsx",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "frontend/src/app/internal/knowledge-evals/page.tsx",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "frontend/src/components/internal/knowledge-evals.tsx",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "frontend/src/components/trips/knowledge-evidence-details.tsx",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "frontend/src/lib/knowledge-evals.ts",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "openspec/changes/knowledge-evaluation-console/design.md",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "openspec/changes/knowledge-evaluation-console/proposal.md",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "openspec/changes/knowledge-evaluation-console/specs/travel-knowledge-evaluation/spec.md",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "openspec/changes/knowledge-evaluation-console/tasks.md",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "openspec/changes/knowledge-evaluation-console/verification.md",
+        "ownership_hint": "knowledge-evaluation-console"
+      },
+      {
+        "path": "openspec/changes/xiamen-official-travel-knowledge/design.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "openspec/changes/xiamen-official-travel-knowledge/proposal.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "openspec/changes/xiamen-official-travel-knowledge/specs/agent-tool-use/spec.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "openspec/changes/xiamen-official-travel-knowledge/specs/conversation-flow-ui/spec.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "openspec/changes/xiamen-official-travel-knowledge/specs/partial-itinerary-revision/spec.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "openspec/changes/xiamen-official-travel-knowledge/specs/travel-knowledge-evaluation/spec.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "openspec/changes/xiamen-official-travel-knowledge/specs/travel-knowledge/spec.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "openspec/changes/xiamen-official-travel-knowledge/specs/trip-generation/spec.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "openspec/changes/xiamen-official-travel-knowledge/tasks.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      },
+      {
+        "path": "openspec/changes/xiamen-official-travel-knowledge/verification.md",
+        "ownership_hint": "xiamen-official-travel-knowledge"
+      }
+    ],
+    "modified_tracked_files": [
+      {
+        "path": ".github/workflows/verify.yml",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": ".gitignore",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "README.md",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/.dockerignore",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/.env.example",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/Dockerfile",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/docker-compose.yml",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/migrations/env.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/pyproject.toml",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/application/use_cases/planning_operation_use_cases.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/domain/entities/trip.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/domain/services/itinerary_revision.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/infrastructure/config.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/infrastructure/llm/client.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/infrastructure/llm/graph.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/infrastructure/llm/planner.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/infrastructure/llm/prompts.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/infrastructure/llm/revision_planner.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/infrastructure/llm/schemas.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/infrastructure/persistence/models.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/infrastructure/persistence/trip_repository.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/presentation/app.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/presentation/dependencies.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/presentation/routes/trips.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/src/presentation/schemas/trips.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/conftest.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/application/test_planning_operation_use_cases.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/domain/test_itinerary_revision.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/evals/test_planning_runner.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/infrastructure/test_graph_tool_loop.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/tests/unit/test_runtime_readiness.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "backend/uv.lock",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "deploy/.env.production.example",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "deploy/compose.production.yml",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "frontend/src/__tests__/components/itinerary-revision-diff.test.tsx",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "frontend/src/__tests__/components/planning-activity-block.test.tsx",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "frontend/src/__tests__/components/settings-menu.test.tsx",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "frontend/src/components/layout/settings-menu.tsx",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "frontend/src/components/trips/itinerary-revision-diff.tsx",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "frontend/src/components/trips/plan-day-section.tsx",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "frontend/src/components/trips/planning-activity-block.tsx",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "frontend/src/components/trips/trip-item-card.tsx",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "frontend/src/lib/api.ts",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "frontend/src/types/index.ts",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "scripts/browser_e2e.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "scripts/verify-cancellation.py",
+        "ownership_hint": "shared_or_review_hunks"
+      },
+      {
+        "path": "scripts/verify-concurrency.py",
+        "ownership_hint": "shared_or_review_hunks"
+      }
+    ]
+  },
+  "archive_relocations": {
+    "openspec/changes/xiamen-official-travel-knowledge/": "openspec/changes/archive/2026-10-26-xiamen-official-travel-knowledge/",
+    "openspec/changes/knowledge-evaluation-console/": "openspec/changes/archive/2026-10-26-knowledge-evaluation-console/"
+  },
+  "categorized_delivery": {
+    "authorization": "Current conversation user requested archiving and categorized commits on 2026-10-26",
+    "branch": "codex/xiamen-rag-and-evaluation-console",
+    "product_commit": "328f5eceb113f10b6ff3b8e7c291809ce8c393f7",
+    "evaluation_tools_commit": "9f0327bd6db223535d5e0b1d12bb29b7d30ea90a",
+    "documentation_commit_subject": "docs: archive RAG changes and preserve acceptance evidence",
+    "push_or_merge_authorized": false,
+    "validation": {
+      "product_staged_snapshot_tests": 226,
+      "evaluation_backend_tests": 223,
+      "evaluation_frontend_tests": 20,
+      "formal_spec_standard_passed": 27,
+      "new_spec_strict_passed": 2,
+      "legacy_spec_strict_warnings": 25,
+      "new_warning_or_error_count": 0,
+      "paid_calls": 0
+    }
+  },
+  "review_markdown_whitespace_normalizations": [
+    {
+      "path": "docs/operations/reviews/xiamen-rag-2026-10-26/evidence.md",
+      "original_local_copy": ".local-artifacts/xiamen-rag-2026-10-26/review-rendering-originals/evidence.md",
+      "before_sha256": "e3574f0a1ce90e89b60303a0f971dd0700e63ab0a0c26ffbfd5d4d267aa2ecaa",
+      "after_sha256": "9ce397b850b58933911d964493be69e9935d7c7073ad523b5078b50495111984",
+      "change": "Only empty blockquote trailing spaces and extra EOF blank lines removed; review text and JSON approvals unchanged"
+    },
+    {
+      "path": "docs/operations/reviews/xiamen-rag-2026-10-26/failed-candidates.md",
+      "original_local_copy": ".local-artifacts/xiamen-rag-2026-10-26/review-rendering-originals/failed-candidates.md",
+      "before_sha256": "fcdcf2d164d1b9064c7ca3deb1715828b6351da2ce97d87ae47ca08402aec1f2",
+      "after_sha256": "d4d63bee3d3ae05462a71c0c77000d61897053b71d6053e08dbe3d19afb9fb62",
+      "change": "Only empty blockquote trailing spaces and extra EOF blank lines removed; review text and JSON approvals unchanged"
+    },
+    {
+      "path": "docs/operations/reviews/xiamen-rag-2026-10-26/final-answers.md",
+      "original_local_copy": ".local-artifacts/xiamen-rag-2026-10-26/review-rendering-originals/final-answers.md",
+      "before_sha256": "77837a48e4f8007da5fd913d8f9d39f6379aa552426d03a131d0a528808c5a8e",
+      "after_sha256": "de8ec2a796a6e3741d842ead4dd9a82c833862612c96a995adf1eada22a59870",
+      "change": "Only empty blockquote trailing spaces and extra EOF blank lines removed; review text and JSON approvals unchanged"
+    },
+    {
+      "path": "docs/operations/reviews/xiamen-rag-2026-10-26/review-10.md",
+      "original_local_copy": ".local-artifacts/xiamen-rag-2026-10-26/review-rendering-originals/review-10.md",
+      "before_sha256": "700edcbe20d0896687a7c5558f9d426f5a264935ca69fd39739d9df01a7b0ccf",
+      "after_sha256": "5b9f95943db7d65f170fe86d39e9dea1baaf28ea1c82b24d5416d62b2b471392",
+      "change": "Only empty blockquote trailing spaces and extra EOF blank lines removed; review text and JSON approvals unchanged"
+    }
+  ]
+}

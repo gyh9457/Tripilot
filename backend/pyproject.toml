@@ -24,6 +24,9 @@ dependencies = [
     "opentelemetry-exporter-otlp-proto-http>=1.44",
     "opentelemetry-instrumentation-fastapi>=0.65b0",
     "opentelemetry-instrumentation-sqlalchemy>=0.65b0",
+    "pgvector>=0.4,<0.5",
+    "jieba>=0.42,<0.43",
+    "lunar-python==1.4.8",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,56 @@
+{
+  "frozen_at": "2026-10-21T07:56:32.590518+00:00",
+  "reviewed_by": "agent",
+  "human_semantic_review": "pending",
+  "corpus_file_digest": "b535a6b530058283a7ec2b01a5faa67e17adc764163a08c69d948e32696fce5d",
+  "sources": [
+    {
+      "source_id": "botanical-rainforest-mist",
+      "file_sha256": "88c8d5940e928b948a7f8c2ac25fd4174680a7e4513d39dcc54a29122136977a",
+      "text_sha256": "c06d66b4e0d5bdeeef54c2f90ffaee01563ee25c5932e71eff749f5f8476d79e",
+      "runtime_version": "147a751e9281600b5109af05b44c42269621f92086f5b8327e271477a6423165"
+    },
+    {
+      "source_id": "botanical-succulents",
+      "file_sha256": "ab0dd045b7c407c5c219a7fd4b12fc8229289e2fcc6b617ad28fad7c838cba10",
+      "text_sha256": "d7a3f3d5c75f03546a6b299d05dd27ea726dda4d92baa79d5f53768b079678e4",
+      "runtime_version": "78d2d147b658e6ff2de6d6939ec0dd5053027ec2f5749c711f6e35a56509b533"
+    },
+    {
+      "source_id": "botanical-ticket-guide",
+      "file_sha256": "b93a92a71c3b3af32b3c38bf49817845e6a8e75b36c4d20d82549a38a2106ee3",
+      "text_sha256": "e09b265eb3b00cef7739579cc35c307eb97206d13214aa540ec07dce6401f30c",
+      "runtime_version": "4d38a07b5ff8fc0cf71cd74fad7758cd50bfb10c0d62b1f5221e80db0e9500ef"
+    },
+    {
+      "source_id": "botanical-visit-rules",
+      "file_sha256": "bc2abf556a07719dab48a73e6a6a3cc6c85e3c1ffdbf0adb6124d1bf0b702a9f",
+      "text_sha256": "0de390333f2d63a0715674c82e8a23ba6f16920a72d54cfac7893d21f08472a6",
+      "runtime_version": "0d0a9260344b5fb04b53e56dd50498feed2674a38dae273319ccdb36a6a2f76f"
+    },
+    {
+      "source_id": "hulishan-study-route",
+      "file_sha256": "1679951c7572b646854ceab69efb7c1ad5b0547cd4e2ec14f605905466603346",
+      "text_sha256": "48ffa6db97985bbcc2e4643608344bc54b9d190da80df3174f8ebd5d4b12bde0",
+      "runtime_version": "925e505857a9e1f7e239e789dcaa00b18f5414f8960357c3194591781f09e4ef"
+    },
+    {
+      "source_id": "museum-main-hours",
+      "file_sha256": "5a29eb786d97fb9906ec3aa3beb5cf0a1562edf5f7bac4a5087c00920fe68c7b",
+      "text_sha256": "f92eab70b97ec4b806c27f7f83a6dd6c600dcbb56c47307dd3355c4cb87186e1",
+      "runtime_version": "a95fb6dbace1ec3e598c16b53c6c92d2c4e6a6086906122bd74c88f662914b6c"
+    },
+    {
+      "source_id": "shuzhuang-guide",
+      "file_sha256": "8aedb7555738f885b84b3deef378c29060f9496180a15c05597cf27ad4400083",
+      "text_sha256": "6436835ca8e666dcaf4a6fcb02f4feb050a98ab1b42aa13a25baa2db1ac37357",
+      "runtime_version": "cc9a572317847e5576fa14b7b7a9824ff115f5195f404e41e9420fbc1d85af53"
+    },
+    {
+      "source_id": "shuzhuang-hours-notice",
+      "file_sha256": "9f3485dfbd4d12f23e452a78c627679d4f54c35b1e953a8913fd0e25d153a3f2",
+      "text_sha256": "b68eae178e7ec9f7b2a4b99224c34bde7084e04ff1771537e702df7e44dfc8bd",
+      "runtime_version": "009c3d0b551f2a8a7ee81da943c8ddab930abf9a049774d393c84c6ed7daaa2c"
+    }
+  ]
+}

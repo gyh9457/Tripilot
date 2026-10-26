@@ -117,7 +117,7 @@ def test_production_requires_explicit_dependency_urls(missing, monkeypatch):
     del values[missing]
     monkeypatch.delenv(missing.upper(), raising=False)
     with pytest.raises(ValidationError, match=missing.upper()):
-        Settings.model_validate(values)
+        Settings(_env_file=None, **values)
 
 
 def test_worker_shutdown_waits_for_running_jobs_with_bounded_timeout(monkeypatch):

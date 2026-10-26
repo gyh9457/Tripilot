@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 
 from src.domain.entities.trip import Trip
 from src.domain.services.text_redaction import redact_sensitive
@@ -33,11 +34,24 @@ SYSTEM_PROMPT = (
 )
 
 
+def build_date_requirements(trip: Trip) -> str:
+    dates = [
+        (trip.date_range.start_date + timedelta(days=offset)).isoformat()
+        for offset in range(trip.date_range.num_days)
+    ]
+    return (
+        f"完整日期列表：{'、'.join(dates)}。days 必须按此顺序恰好 {len(dates)} 天，"
+        "每天的 date 必须对应列表日期，每天至少安排 1 个地点。"
+        "不得增加空白天、重复日期或改用其他日期。"
+    )
+
+
 def build_user_prompt(trip: Trip) -> str:
     prefs = trip.preferences
     lines = [
         f"目的地：{trip.destination.city}，{trip.destination.country}",
         f"日期：{trip.date_range.start_date.isoformat()} 到 {trip.date_range.end_date.isoformat()}，共 {trip.date_range.num_days} 天",
+        build_date_requirements(trip),
         f"兴趣偏好：{', '.join(prefs.interests) if prefs.interests else '无特别偏好'}",
         f"预算水平：{prefs.budget_level}",
         f"旅行节奏：{prefs.pace}",

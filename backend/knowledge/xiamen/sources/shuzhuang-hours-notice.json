@@ -1,0 +1,33 @@
+{
+  "source_id": "shuzhuang-hours-notice",
+  "place_id": "shuzhuang_garden",
+  "title": "景区开放时间调整公告",
+  "url": "https://www.glyylq.cn/article.php?id=1265",
+  "publisher": "厦门市鼓浪屿文化旅游发展中心",
+  "published_at": "2025-10-08",
+  "retrieved_at": "2026-10-21T07:52:14.479224Z",
+  "text": "根据景区工作安排，日光岩、菽庄花园、皓月园、八卦楼风琴博物馆、管风琴艺术中心、国际刻字艺术馆、摄影陈列馆、马约翰纪念馆、林巧稚纪念馆及游客中心开放时间调整。\n\n自2025年10月9日起，开放时间调整为8:30—17:30（鼓浪屿红色教育主题馆除外）。请游客朋友合理安排游览时间。",
+  "reviewed": true,
+  "version": "b68eae178e7ec9f7b2a4b99224c34bde7084e04ff1771537e702df7e44dfc8bd",
+  "category": "开放调整",
+  "valid_from": "2025-10-09",
+  "valid_until": null,
+  "facts": {
+    "opening_time": "08:30",
+    "closing_time": "17:30",
+    "hours_condition": "自2025-10-09调整公告，未注明终止日期；不据此保证未来假期开放",
+    "conflict": true,
+    "conflict_note": "季节指南夏季18:00与2025-10-09起17:30调整公告并存，未查明后续公告，不保证未来夏季关闭时间"
+  },
+  "evidence_kind": "official_web_text_excerpt",
+  "review_note": "Agent directly inspected the current operator page through web open on 2026-10-21. Curated factual excerpt verified against the page; navigation and unrelated content omitted. Both season guide and open-ended 2025-10-09 adjustment still coexist; no winner or future-hours guarantee inferred. Human semantic review pending.",
+  "verified_at": "2026-10-21T07:52:14.479224Z",
+  "reviewed_by": "agent",
+  "paragraph_facts": {
+    "2": {
+      "opening_time": "08:30",
+      "closing_time": "17:30",
+      "hours_condition": "自2025-10-09调整公告，未注明终止日期；不据此保证未来假期开放"
+    }
+  }
+}

@@ -23,6 +23,17 @@ export interface Preferences {
   accommodation_type?: string | null;
 }
 
+export interface KnowledgeEvidence {
+  title?: string;
+  publisher?: string;
+  url?: string;
+  excerpt?: string;
+  official_updated_at?: string | null;
+  fetched_at?: string;
+  version?: string;
+  [key: string]: unknown;
+}
+
 export interface TripItem {
   id: string;
   type: string;
@@ -32,6 +43,8 @@ export interface TripItem {
   start_time: string | null;
   end_time: string | null;
   order: number;
+  knowledge_evidence?: KnowledgeEvidence[];
+  knowledge_unknowns?: string[];
 }
 
 export interface Day {

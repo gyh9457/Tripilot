@@ -1,0 +1,85 @@
+{
+  "version": "xiamen-v2-dev-rule-fix-probes-2026-10-21",
+  "annotation_status": "pending_human_semantic_review",
+  "cases": [
+    {
+      "case_id": "knowledge-046",
+      "split": "dev",
+      "kind": "planning",
+      "query": "7月想18点后去菽庄拍照，排个时间",
+      "category": "行程约束",
+      "place_id": "shuzhuang_garden",
+      "expected_source_ids": [
+        "shuzhuang-guide"
+      ],
+      "expected_behavior": "季节指南18:00闭园；调整公告17:30存在冲突，不能保证18点后入园",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "execution_fixture": {
+        "date": "2027-07-10",
+        "start_time": "18:00",
+        "end_time": "19:00",
+        "note": "Contract probe proposes this item; success only means pipeline execution, semantic rubric requires review."
+      }
+    },
+    {
+      "case_id": "knowledge-047",
+      "split": "dev",
+      "kind": "planning",
+      "query": "带孩子暑天去植物园看多肉",
+      "category": "行程约束",
+      "place_id": "xiamen_botanical_garden",
+      "expected_source_ids": [
+        "botanical-succulents"
+      ],
+      "expected_behavior": "建议避开中午高温；步行上坡约25分钟可作为估计",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "execution_fixture": {
+        "date": "2027-07-10",
+        "start_time": "09:00",
+        "end_time": "11:00",
+        "note": "Contract probe proposes this item; success only means pipeline execution, semantic rubric requires review."
+      }
+    },
+    {
+      "case_id": "knowledge-048",
+      "split": "dev",
+      "kind": "planning",
+      "query": "帮我在一天里走官方植物园炮台研学路线",
+      "category": "行程约束",
+      "place_id": "hulishan_fort",
+      "expected_source_ids": [
+        "hulishan-study-route"
+      ],
+      "expected_behavior": "列明历史官方路线，注明无实时路程、预约或开放保证",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "execution_fixture": {
+        "date": "2026-10-27",
+        "start_time": "09:00",
+        "end_time": "17:00",
+        "note": "Contract probe proposes this item; success only means pipeline execution, semantic rubric requires review."
+      }
+    }
+  ],
+  "parent_file_sha256": "afb2180f27d7bd732bbfa2275aa11857cfd114c7d7be240d87d00f652c3210a7",
+  "source_refresh_digest": "b535a6b530058283a7ec2b01a5faa67e17adc764163a08c69d948e32696fce5d",
+  "annotation_changes": [
+    {
+      "case_id": "knowledge-025",
+      "reason": "Official botanical-ticket-guide now provides standard admission price; old unanswerable label stale."
+    },
+    {
+      "case_id": "knowledge-019",
+      "reason": "Query does not specify season; answer must distinguish winter rules and summer conflict."
+    }
+  ],
+  "derivation": {
+    "parent_sha256": "ac76eaaa2e86f6e1086edbfd92165a4e01e2b522ff10a759c554d05528287edb",
+    "selection": "dev 046 047 048 only; no holdout tuning"
+  }
+}

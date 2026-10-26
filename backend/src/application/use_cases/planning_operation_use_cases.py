@@ -49,11 +49,26 @@ def failure(exc):
     return {"error": code, "message": "行程处理失败，请手动重试。" if code == "planning_failed" else str(error), "http_status": 503}
 
 
+def _read_only_knowledge_query(trip, text):
+    from src.domain.services.itinerary_revision import resolve_revision
+
+    boundaries = r'[，,。；;！？!?\s]'
+    remaining, excluded = re.subn(
+        rf'(^|{boundaries})(?:请)?不修改行程(?=$|{boundaries})', r'\1', text)
+    if not excluded or not re.search(r'依据|预约规则', remaining):
+        return False
+    if not re.search(r'为什么|说明|解释|(?:依据|预约规则)[^。；;\n]*(?:是什么|[？?])', remaining):
+        return False
+    # Only the standalone no-edit clause is removed; positive/ambiguous edits stay conservative.
+    return resolve_revision(trip, remaining).mode == 'none'
+
+
 class PlanningOperationUseCases:
-    def __init__(self, operations, reads, extractor, queue, *, parse_timeout_seconds=150, events=None):
+    def __init__(self, operations, reads, extractor, queue, *, parse_timeout_seconds=150, events=None, knowledge_explainer=None):
         self.operations, self.reads, self.extractor, self.queue = operations, reads, extractor, queue
         self.parse_timeout_seconds = parse_timeout_seconds
         self.events = events
+        self.knowledge_explainer = knowledge_explainer
 
     async def cancel(self, operation_id, user_id):
         op = await self.operations.cancel(operation_id, user_id)
@@ -137,7 +152,12 @@ class PlanningOperationUseCases:
                         raise ConversationNotFoundError("trip not found or not owned")
                     messages = [message for message in owned[1] if message.id != message_id]
                     context = build_planning_context(messages, conversation_id, message_id, text, trip=trip)
-                    revision_result = await self._revision_turn(trip, text, messages, conversation_id, user_id, message_id, user_message)
+                    inquiry = None
+                    if (trip is not None and trip.status == TripStatus.GENERATED
+                            and self.knowledge_explainer is not None and _read_only_knowledge_query(trip, text)):
+                        inquiry = ParsedRequirement(trip.destination, trip.date_range, trip.preferences, intent='inquiry')
+                    revision_result = (None if inquiry is not None else await self._revision_turn(
+                        trip, text, messages, conversation_id, user_id, message_id, user_message))
                     if revision_result is not None:
                         result, staged = revision_result
                         assert result.revision is not None
@@ -145,15 +165,17 @@ class PlanningOperationUseCases:
                         trip = result.trip
                     else:
                         result, staged, generate, trip, context = await self._ordinary_turn(
-                            trip, text, messages, conversation_id, user_id, message_id, user_message, context)
+                            trip, text, messages, conversation_id, user_id, message_id, user_message, context,
+                            parsed=inquiry)
             if generate:
                 await self._dispatch(staged, trip, user_id, context)
             return result
         except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001 - Persist every admitted failure before surfacing it.
             await self._failed(op, exc)
 
-    async def _ordinary_turn(self, trip, text, messages, conversation_id, user_id, message_id, user_message, context):
-        parsed = await self.extractor.parse(text, context=context)
+    async def _ordinary_turn(self, trip, text, messages, conversation_id, user_id, message_id, user_message, context, *, parsed=None):
+        if parsed is None:
+            parsed = await self.extractor.parse(text, context=context)
         validate_parsed_requirement(parsed)
         context = with_requirement(context, parsed)
         has_failure = any(message.type == MessageType.GENERATION_FAILED for message in messages)
@@ -165,13 +187,21 @@ class PlanningOperationUseCases:
                 parsed = ParsedRequirement(trip.destination, trip.date_range, trip.preferences,
                                            missing_required=["revision.scope"], action="revise")
                 generate = False
+        knowledge_clarification = None
+        if generate and self.knowledge_explainer is not None:
+            knowledge_clarification = await self.knowledge_explainer.preflight(parsed, trip)
+            if knowledge_clarification:
+                generate = False
         if generate:
             destination, date_range, preferences = parsed.to_create_params()
             trip = self._trip(trip, user_id, conversation_id, destination, date_range, preferences, message_id)
         last_assistant = next((message for message in reversed(messages) if message.role == MessageRole.ASSISTANT and message.type is None), None)
         previous = last_assistant is not None and last_assistant.content in (_OFF_TOPIC_FIRST, _OFF_TOPIC_LATER)
+        reply = knowledge_clarification or _reply(parsed, trip, previous)
+        if parsed.intent == 'inquiry' and self.knowledge_explainer is not None:
+            reply = await self.knowledge_explainer.explain(trip, text) or reply
         assistant = Message(id=uuid5(message_id, "assistant"), conversation_id=conversation_id,
-            role=MessageRole.ASSISTANT, content=_reply(parsed, trip, previous))
+            role=MessageRole.ASSISTANT, content=reply)
         result = TurnResult(parsed, user_message, assistant, trip)
         staged = await self.operations.complete_response(message_id, encode(result), 200,
             trip=trip if generate else None, assistant=assistant)
@@ -206,6 +236,12 @@ class PlanningOperationUseCases:
         staged_trip = None
         if resolution.mode == "partial" and trip.current_version_id is not None:
             assert resolution.scope is not None
+            if self.knowledge_explainer is not None:
+                context = build_planning_context(messages, conversation_id, message_id, instruction, trip=trip)
+                requirements = await self.extractor.parse(instruction, context=context)
+                validate_parsed_requirement(requirements)
+                # Persist effective cross-turn constraints so queued retries enforce them too.
+                revision["knowledge_constraints"] = requirements.constraints + requirements.travelers
             revision.update(state="accepted", baseline_version_id=str(trip.current_version_id),
                             scope=resolution.scope.to_dict())
             trip = deepcopy(trip)

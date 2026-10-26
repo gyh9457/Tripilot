@@ -1,0 +1,48 @@
+{
+  "source_id": "hulishan-study-route",
+  "place_id": "hulishan_fort",
+  "title": "2024厦门暑期研学游市场热度高",
+  "url": "https://wlj.xm.gov.cn/zwgk/bmdt/202408/t20240814_2884849.htm",
+  "publisher": "厦门市文化和旅游局",
+  "published_at": "2024-08-14",
+  "retrieved_at": "2026-10-20T02:21:16Z",
+  "text": "厦门市文旅局发布五条研学之旅主题线路，涵盖红色教育、历史文化、科技创新等领域。\n\n线路一：厦门革命烈士事迹陈列馆→厦门园林植物园→深田图强文史展厅、政治生活馆→中华儿女美术馆→胡里山炮台。",
+  "reviewed": true,
+  "version": "c5e2b86856ec50d65a3d3355adc82ca7aea43c1c2140546688709c3a35ac06fe",
+  "category": "研学路线",
+  "valid_from": null,
+  "valid_until": null,
+  "facts": {
+    "citation_scopes": [
+      {
+        "target_name": "厦门革命烈士事迹陈列馆",
+        "purpose": "historical_route"
+      },
+      {
+        "target_name": "厦门园林植物园",
+        "purpose": "historical_route"
+      },
+      {
+        "target_name": "深田图强文史展厅",
+        "purpose": "historical_route"
+      },
+      {
+        "target_name": "政治生活馆",
+        "purpose": "historical_route"
+      },
+      {
+        "target_name": "中华儿女美术馆",
+        "purpose": "historical_route"
+      },
+      {
+        "target_name": "胡里山炮台",
+        "purpose": "historical_route"
+      }
+    ]
+  },
+  "evidence_kind": "official_search_index_excerpt",
+  "review_note": "Agent verified transcription against official-domain search-index excerpt on 2026-10-20. Full origin response unavailable. No human semantic quality review claimed. Restricted citation scopes were agent-curated from the archived excerpt on 2026-10-22; they authorize only explicitly named historical route members or geographic relations, never current admission rules. Human semantic review pending.",
+  "verified_at": "2026-10-20T02:21:16Z",
+  "reviewed_by": "agent",
+  "paragraph_facts": {}
+}

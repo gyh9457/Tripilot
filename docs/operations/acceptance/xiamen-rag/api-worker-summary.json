@@ -1,0 +1,58 @@
+{
+  "source_path": "backend/evals/travel_knowledge/runs/2026-10-23-deepseek-doubao-api-acceptance/execute-v14/manifest.json",
+  "source_sha256": "88a02a11c2500abc7f22eae533fc05dbb91faf59929eb7ebfc4088296fdbda6a",
+  "source_archive_manifest": "artifact-manifest.json",
+  "result": "PASS",
+  "map_lane": "fixed_unavailable",
+  "scenarios": [
+    {
+      "scenario": "initial",
+      "status": "PASS"
+    },
+    {
+      "scenario": "full",
+      "status": "PASS"
+    },
+    {
+      "scenario": "partial",
+      "status": "PASS"
+    },
+    {
+      "scenario": "refresh",
+      "status": "PASS"
+    },
+    {
+      "scenario": "saved_explanation",
+      "status": "PASS"
+    },
+    {
+      "scenario": "current_explanation",
+      "status": "PASS"
+    },
+    {
+      "scenario": "closed_clarification",
+      "status": "PASS"
+    },
+    {
+      "scenario": "accessibility_clarification",
+      "status": "PASS"
+    },
+    {
+      "scenario": "partial_interruption",
+      "status": "PASS"
+    }
+  ],
+  "baseline_reuse": "First three publication scenarios reuse historical real API/Worker publications with fresh checks; later scenarios executed live",
+  "cumulative_admission_calls": 37,
+  "admission_ceiling": 96,
+  "normal_quota_preserved": true,
+  "cleanup": {
+    "remaining": [],
+    "audit_objects_preserved": true,
+    "safe_to_stop": true
+  },
+  "limitations": [
+    "Fixed unavailable-map boundary; not live-map publication or route-quality certification",
+    "Contract acceptance is not atomic-fact quality certification"
+  ]
+}

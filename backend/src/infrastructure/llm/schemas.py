@@ -24,6 +24,9 @@ class ItemPlan(BaseModel):
     location: dict[str, float] | None = None
     start_time: str | None = None
     end_time: str | None = None
+    citation_ids: list[str] = Field(default_factory=list)
+    knowledge_evidence: list[dict] = Field(default_factory=list)
+    knowledge_unknowns: list[str] = Field(default_factory=list)
 
 
 class DayPlan(BaseModel):

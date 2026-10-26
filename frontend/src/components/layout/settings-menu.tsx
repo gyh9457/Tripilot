@@ -2,6 +2,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { Settings, LogOut } from 'lucide-react';
 import { api, type ModelUsage } from '@/lib/api';
 import { accessErrorMessage, localRecoveryTime } from '@/lib/access-errors';
@@ -22,7 +23,8 @@ import { SettingsDialog } from './settings-dialog';
 // 并带浅红 hover 底），再将其颜色覆盖回画布红 #E5484D（不走项目 token #D64545，按「重实还原」决策），
 // 从而保证正常态与 hover/focus 态文字与图标均保持 #E5484D。
 export function SettingsMenu() {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
+  const [evalAllowed, setEvalAllowed] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [usage, setUsage] = useState<ModelUsage | null>(null);
   const [usageError, setUsageError] = useState('');
@@ -30,6 +32,10 @@ export function SettingsMenu() {
   const onOpenChange = (open: boolean) => {
     const epoch = ++menuEpoch.current;
     if (!open) return;
+    setEvalAllowed(null);
+    void Promise.resolve().then(() => api.knowledgeEvals.access()).then(({ allowed }) => {
+      if (menuEpoch.current === epoch) setEvalAllowed(allowed ? user?.id ?? null : null);
+    }).catch(() => { if (menuEpoch.current === epoch) setEvalAllowed(null); });
     setUsage(null);
     setUsageError('');
     void api.usage
@@ -85,6 +91,7 @@ export function SettingsMenu() {
             系统设置
           </DropdownMenuItem>
 
+          {user && evalAllowed === user.id && <DropdownMenuItem render={<Link href="/internal/knowledge-evals" />}>旅行知识评测</DropdownMenuItem>}
           <DropdownMenuSeparator />
 
           <DropdownMenuItem

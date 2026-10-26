@@ -99,6 +99,19 @@ export function PlanningActivityBlock({
         {activityLabel(item)}{' '}
         <span className="text-xs text-muted-foreground">{stateLabel(item)}</span>
       </p>
+      {item.kind === 'tool' && (
+        <div className="text-xs text-muted-foreground">
+          <p>来源：高德地图</p>
+          {(item.started_at || item.occurred_at) && (
+            <p>
+              查询时间：
+              <time dateTime={item.started_at || item.occurred_at}>
+                {item.started_at || item.occurred_at}
+              </time>
+            </p>
+          )}
+        </div>
+      )}
       {item.subject && <p className="text-muted-foreground">{item.subject}</p>}
       {item.summary && <p className="text-xs text-muted-foreground">{item.summary}</p>}
     </li>

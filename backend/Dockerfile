@@ -20,6 +20,9 @@ COPY --from=dependencies --chown=tripilot:tripilot /app/.venv /app/.venv
 COPY --chown=tripilot:tripilot src ./src
 COPY --chown=tripilot:tripilot migrations ./migrations
 COPY --chown=tripilot:tripilot alembic.ini ./alembic.ini
+COPY --chown=tripilot:tripilot evals/travel_knowledge ./evals/travel_knowledge
+COPY --chown=tripilot:tripilot knowledge ./knowledge
+RUN mkdir -p /app/var/knowledge-evals && chown -R tripilot:tripilot /app/var
 USER 10001:10001
 EXPOSE 8000
 CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

@@ -1,0 +1,65 @@
+{
+  "source_id": "museum-main-hours",
+  "place_id": "xiamen_museum_main",
+  "title": "厦门市博物馆主馆开放时间",
+  "url": "https://www.xmmuseum.com/",
+  "publisher": "厦门市博物馆",
+  "published_at": null,
+  "retrieved_at": "2026-10-21T07:52:14.479224Z",
+  "text": "厦门市博物馆(主馆)向社会免费开放。\n\n开放时间：工作日:9:00-17:30(17:00停止入馆)。周末及重要节假日:9:00—20:00(19:30停止入馆)。逢周一及除夕闭馆。\n\n地址：厦门市体育路95号文化艺术中心。",
+  "reviewed": true,
+  "version": "f92eab70b97ec4b806c27f7f83a6dd6c600dcbb56c47307dd3355c4cb87186e1",
+  "category": "开放时间",
+  "valid_from": null,
+  "valid_until": null,
+  "facts": {
+    "closed_weekdays": [
+      0
+    ],
+    "opening_time": "09:00",
+    "closing_time": "17:30",
+    "last_entry": "17:00",
+    "hours_condition": "工作日，周一及除夕闭馆；周末及重要节假日另行延长",
+    "hours_variants": [
+      {
+        "condition": "周末及重要节假日",
+        "opening_time": "09:00",
+        "closing_time": "20:00",
+        "last_entry": "19:30"
+      }
+    ],
+    "free_admission": true,
+    "closed_lunar_holidays": [
+      "new_year_eve"
+    ]
+  },
+  "evidence_kind": "official_search_index_excerpt",
+  "review_note": "Agent rechecked the canonical operator-root search-index main-branch paragraph on 2026-10-21. It explicitly says Monday and Lunar New Year Eve closure. Direct origin timed out. Older index.htm omits Eve rather than stating it is open; no branch exception is borrowed. Official publication/effective date remains unknown. Human semantic review pending.",
+  "verified_at": "2026-10-21T07:52:14.479224Z",
+  "reviewed_by": "agent",
+  "paragraph_facts": {
+    "1": {
+      "free_admission": true
+    },
+    "2": {
+      "closed_weekdays": [
+        0
+      ],
+      "opening_time": "09:00",
+      "closing_time": "17:30",
+      "last_entry": "17:00",
+      "hours_condition": "工作日，周一及除夕闭馆；周末及重要节假日另行延长",
+      "hours_variants": [
+        {
+          "condition": "周末及重要节假日",
+          "opening_time": "09:00",
+          "closing_time": "20:00",
+          "last_entry": "19:30"
+        }
+      ],
+      "closed_lunar_holidays": [
+        "new_year_eve"
+      ]
+    }
+  }
+}

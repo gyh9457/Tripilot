@@ -1,0 +1,33 @@
+{
+  "model_run_id": "72057347-a117-45bd-8c45-cb5d9d72de74",
+  "retrieval_run_id": "6662f701-f7b8-46cd-ad42-e71020026e00",
+  "report_canonical_sha256": "6a25b34d371ebfe12b8ffdb3d62d26066413d94a118384c6d02a6d6b888b7a7c",
+  "packet_bound": true,
+  "semantic_review_status": "pending_human_review",
+  "index_stable": true,
+  "arms": {
+    "True": {
+      "outcomes": {
+        "plan_returned": 5,
+        "validation_rejected": 3,
+        "explanation_returned": 2
+      },
+      "chat_calls": 12,
+      "chat_tokens": 157062,
+      "embedding_requests": 8,
+      "embedding_tokens": 998,
+      "cost": "unknown"
+    },
+    "False": {
+      "outcomes": {
+        "plan_returned": 8,
+        "explanation_returned": 2
+      },
+      "chat_calls": 9,
+      "chat_tokens": 32671,
+      "embedding_requests": 0,
+      "embedding_tokens": 0,
+      "cost": "unknown"
+    }
+  }
+}

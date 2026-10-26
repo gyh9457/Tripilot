@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "scope": "厦门四景点",
+  "reviewed_by": "agent",
+  "capture_method": "mixed_official_web_text_and_search_index_excerpts",
+  "semantic_review": "pending_human_review",
+  "sources": [
+    {
+      "source_id": "botanical-rainforest-mist",
+      "path": "sources/botanical-rainforest-mist.json",
+      "url": "https://www.xiamenbg.cn/Home/yyzn2",
+      "published_at": null,
+      "version": "c06d66b4e0d5bdeeef54c2f90ffaee01563ee25c5932e71eff749f5f8476d79e"
+    },
+    {
+      "source_id": "botanical-succulents",
+      "path": "sources/botanical-succulents.json",
+      "url": "https://xiamenbg.com/Home/csgxDetail?csgxId=8476&typeId=17",
+      "published_at": null,
+      "version": "d7a3f3d5c75f03546a6b299d05dd27ea726dda4d92baa79d5f53768b079678e4"
+    },
+    {
+      "source_id": "botanical-ticket-guide",
+      "path": "sources/botanical-ticket-guide.json",
+      "url": "https://www.xiamenbg.cn/Dp/gpzn",
+      "published_at": null,
+      "version": "e09b265eb3b00cef7739579cc35c307eb97206d13214aa540ec07dce6401f30c"
+    },
+    {
+      "source_id": "botanical-visit-rules",
+      "path": "sources/botanical-visit-rules.json",
+      "url": "https://www.xiamenbg.cn/Home/yyzn2",
+      "published_at": null,
+      "version": "0de390333f2d63a0715674c82e8a23ba6f16920a72d54cfac7893d21f08472a6"
+    },
+    {
+      "source_id": "hulishan-study-route",
+      "path": "sources/hulishan-study-route.json",
+      "url": "https://wlj.xm.gov.cn/zwgk/bmdt/202408/t20240814_2884849.htm",
+      "published_at": "2024-08-14",
+      "version": "48ffa6db97985bbcc2e4643608344bc54b9d190da80df3174f8ebd5d4b12bde0"
+    },
+    {
+      "source_id": "museum-main-hours",
+      "path": "sources/museum-main-hours.json",
+      "url": "https://www.xmmuseum.com/",
+      "published_at": null,
+      "version": "f92eab70b97ec4b806c27f7f83a6dd6c600dcbb56c47307dd3355c4cb87186e1"
+    },
+    {
+      "source_id": "shuzhuang-guide",
+      "path": "sources/shuzhuang-guide.json",
+      "url": "https://www.glyylq.cn/article.php?id=157",
+      "published_at": "2025-10-08",
+      "version": "6436835ca8e666dcaf4a6fcb02f4feb050a98ab1b42aa13a25baa2db1ac37357"
+    },
+    {
+      "source_id": "shuzhuang-hours-notice",
+      "path": "sources/shuzhuang-hours-notice.json",
+      "url": "https://www.glyylq.cn/article.php?id=1265",
+      "published_at": "2025-10-08",
+      "version": "b68eae178e7ec9f7b2a4b99224c34bde7084e04ff1771537e702df7e44dfc8bd"
+    }
+  ],
+  "last_verified_at": "2026-10-21T07:52:14.479224Z"
+}

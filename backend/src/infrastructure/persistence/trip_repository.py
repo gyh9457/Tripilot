@@ -28,6 +28,8 @@ def _item_to_model(item: TripItem, day_id: UUID) -> TripItemModel:
         name=item.name,
         description=item.description,
         location=item.location,
+        knowledge_evidence=item.knowledge_evidence,
+        knowledge_unknowns=item.knowledge_unknowns,
         start_time=ts.start if ts else None,
         end_time=ts.end if ts else None,
         order=item.order,
@@ -89,6 +91,8 @@ def _model_to_trip(model: TripModel) -> Trip:
                     name=im.name,
                     description=im.description,
                     location=im.location,
+                    knowledge_evidence=im.knowledge_evidence or [],
+                    knowledge_unknowns=im.knowledge_unknowns or [],
                     time_slot=ts,
                     order=im.order,
                 )

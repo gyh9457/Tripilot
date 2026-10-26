@@ -8,6 +8,9 @@ os.environ.update({
     "LLM_BASE_URL": "http://127.0.0.1:9/v1",
     "LLM_MODEL": "gpt-4o-mini",
     "AMAP_MCP_KEY": "",
+    "KNOWLEDGE_ENABLED": "false",
+    "EMBEDDING_API_KEY": "",
+    "EMBEDDING_BASE_URL": "",
     "JWT_SECRET": "test-secret",
     "COOKIE_SECURE": "false",
     "REGISTRATION_ENABLED": "true",
@@ -25,6 +28,7 @@ os.environ["DATABASE_URL"] = os.getenv(
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import SQLModel
 
@@ -45,6 +49,9 @@ def external_call_guard(monkeypatch):
         attempts.append("MCP")
         raise RuntimeError("Unexpected external call: MCP; provide a fake transport")
 
+    from src.infrastructure.knowledge import embedding
+
+    monkeypatch.setattr(embedding, "aembedding", block_completion)
     monkeypatch.setattr(client, "acompletion", block_completion)
     monkeypatch.setattr(mcp_bridge, "streamable_http_client", block_transport)
     yield
@@ -57,6 +64,7 @@ def external_call_guard(monkeypatch):
 async def db_engine():
     engine = create_async_engine(os.environ["DATABASE_URL"])
     async with engine.begin() as conn:
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.run_sync(SQLModel.metadata.create_all)
     yield engine
     async with engine.begin() as conn:

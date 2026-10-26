@@ -11,11 +11,11 @@ from src.application.model_actor import current_model_actor
 from src.domain.exceptions import ModelUnavailableError
 from src.infrastructure.config import settings
 from src.infrastructure.external_capacity import external_permit
-from src.infrastructure.runtime_resources import get_model_client
 from src.infrastructure.model_quota import get_model_quota
 from src.infrastructure.observability.diagnostics import configure_diagnostics
 from src.infrastructure.observability.generation import record_llm_usage
 from src.infrastructure.observability.metrics import record_llm_call, record_llm_response
+from src.infrastructure.runtime_resources import get_model_client
 
 tracer = trace.get_tracer(__name__)
 
@@ -115,6 +115,9 @@ async def _admit(model: str | None) -> str:
 
 
 async def _request(**kwargs):
+    # Kimi K3 fixes sampling parameters; let its provider supply the supported default.
+    if kwargs.get("model", "").rsplit("/", 1)[-1] == "kimi-k3":
+        kwargs.pop("temperature", None)
     kwargs["client"] = get_model_client()
     # Bound the entire supplier operation as well as each SDK network timeout.
     async with asyncio.timeout(settings.model_timeout_seconds):

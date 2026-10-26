@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
+import { KnowledgeEvidenceDetails } from '@/components/trips/knowledge-evidence-details';
+import type { TripItem } from '@/types';
 import { api } from '@/lib/api';
 import type { ItineraryChange, ItineraryVersion, ItineraryVersionDiff, RevisionScope } from '@/types';
 
@@ -27,7 +29,11 @@ function Change({ change }: { change: ItineraryChange }) {
     <p><strong>{CHANGE_LABELS[change.kind]}</strong>{change.day_number ? ` · 第${change.day_number}天` : ''}</p>
     {change.before?.name !== undefined && <p>修改前：{String(change.before.name)}</p>}
     {change.after?.name !== undefined && <p>修改后：{String(change.after.name)}</p>}
-    {change.changed_fields.map(field => <p key={field} className="text-xs text-muted-foreground">
+    {change.changed_fields.some(field => field === 'knowledge_evidence' || field === 'knowledge_unknowns') && <>
+      {change.before && <div><p>修改前依据</p><KnowledgeEvidenceDetails item={change.before as Partial<TripItem>} /></div>}
+      {change.after && <div><p>修改后依据</p><KnowledgeEvidenceDetails item={change.after as Partial<TripItem>} /></div>}
+    </>}
+    {change.changed_fields.filter(field => field !== 'knowledge_evidence' && field !== 'knowledge_unknowns').map(field => <p key={field} className="text-xs text-muted-foreground">
       {FIELD_LABELS[field] ?? field}：{displayValue(change.before?.[field])} → {displayValue(change.after?.[field])}
     </p>)}
   </li>;

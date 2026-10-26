@@ -205,7 +205,7 @@ def main():
         pg = f"tripilot-e2e-{run_id}-pg"
         redis = f"tripilot-e2e-{run_id}-redis"
         for name, image, port, extra in (
-            (pg, "postgres:16", 5432, ["-e", "POSTGRES_USER=tripilot", "-e", "POSTGRES_PASSWORD=tripilot",
+            (pg, "pgvector/pgvector:0.8.2-pg16", 5432, ["-e", "POSTGRES_USER=tripilot", "-e", "POSTGRES_PASSWORD=tripilot",
                                        "-e", f"POSTGRES_DB=tripilot_e2e_{run_id}",
                                        "--tmpfs", "/var/lib/postgresql/data"]),
             (redis, "redis:7", 6379, ["--tmpfs", "/data"]),

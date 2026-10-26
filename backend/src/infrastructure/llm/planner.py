@@ -38,6 +38,8 @@ def _to_item(raw: ItemPlan, order: int) -> TripItem:
         location=raw.location,
         time_slot=TimeSlot(start=start, end=end) if start and end else None,
         order=order,
+        knowledge_evidence=raw.knowledge_evidence,
+        knowledge_unknowns=raw.knowledge_unknowns,
     )
 
 

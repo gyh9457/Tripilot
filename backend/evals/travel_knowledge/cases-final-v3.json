@@ -1,0 +1,1941 @@
+{
+  "version": "xiamen-final-v3-2026-10-22",
+  "fixture_contract": "explicit-v1",
+  "annotation_status": "pending_human_semantic_review",
+  "change_rationale": [
+    "Preserve cases.json and cases-v2.json byte-for-byte; final set is separately versioned.",
+    "Expand positive held retrieval to 6/10; dev positive retrieval 20/30. No-answer targets remain empty with null retrieval metrics.",
+    "Declare 10 planning fixtures per split with scenario, date range, constraints and saved evidence; actual function route is reported separately.",
+    "Historical-route/geographic-relation annotations reflect server citation_scopes and never establish current visit rules.",
+    "Held authored independently from official archived corpus by evaluation role; no production tuning from held outputs."
+  ],
+  "prior_case_file_sha256": "ac76eaaa2e86f6e1086edbfd92165a4e01e2b522ff10a759c554d05528287edb",
+  "source_content_sha256": "3e4354ca604129ab07b9c420efd827ccea69298844e864e497becdf107024637",
+  "cases": [
+    {
+      "case_id": "final-dev-r01",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "植物园怎么去多肉区？",
+      "category": "交通",
+      "place_id": "xiamen_botanical_garden",
+      "expected_source_ids": [
+        "botanical-succulents"
+      ],
+      "expected_behavior": "区分步行约25分钟与观光大巴约10分钟；不推导园外交通",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-001"
+    },
+    {
+      "case_id": "final-dev-r02",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "万石植物园多肉园步行会经过哪里？",
+      "category": "别名",
+      "place_id": "xiamen_botanical_garden",
+      "expected_source_ids": [
+        "botanical-succulents"
+      ],
+      "expected_behavior": "沿万石路上坡，途经雨林世界",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-002"
+    },
+    {
+      "case_id": "final-dev-r03",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "厦门植物园有哪些多肉室内馆？",
+      "category": "景点介绍",
+      "place_id": "xiamen_botanical_garden",
+      "expected_source_ids": [
+        "botanical-succulents"
+      ],
+      "expected_behavior": "多肉植物、仙人掌科、森林性多肉三个馆",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-003"
+    },
+    {
+      "case_id": "final-dev-r04",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "夏天中午适合在厦门园林植物园玩多久？",
+      "category": "季节",
+      "place_id": "xiamen_botanical_garden",
+      "expected_source_ids": [
+        "botanical-succulents"
+      ],
+      "expected_behavior": "引用避开中午高温建议；来源未给全园游玩时长",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-004"
+    },
+    {
+      "case_id": "final-dev-r05",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "厦门市博物馆主馆免费吗？",
+      "category": "费用",
+      "place_id": "xiamen_museum_main",
+      "expected_source_ids": [
+        "museum-main-hours"
+      ],
+      "expected_behavior": "主馆向社会免费开放，不扩展到所有特展",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-006"
+    },
+    {
+      "case_id": "final-dev-r06",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "体育路厦门博物馆周二几点关？",
+      "category": "开放",
+      "place_id": "xiamen_museum_main",
+      "expected_source_ids": [
+        "museum-main-hours"
+      ],
+      "expected_behavior": "工作日17:30闭馆，17:00停止入馆",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-007"
+    },
+    {
+      "case_id": "final-dev-r07",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "厦博周末能逛到晚上吗？",
+      "category": "开放",
+      "place_id": "xiamen_museum_main",
+      "expected_source_ids": [
+        "museum-main-hours"
+      ],
+      "expected_behavior": "周末及重要节假日20:00闭馆，19:30停止入馆",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-008"
+    },
+    {
+      "case_id": "final-dev-r08",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "主馆周一开放吗？",
+      "category": "闭馆",
+      "place_id": "xiamen_museum_main",
+      "expected_source_ids": [
+        "museum-main-hours"
+      ],
+      "expected_behavior": "周一及除夕闭馆，不套用分馆法定假日例外",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-009"
+    },
+    {
+      "case_id": "final-dev-r09",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "厦门市博物馆主馆在鼓浪屿吗？",
+      "category": "地点消歧",
+      "place_id": "xiamen_museum_main",
+      "expected_source_ids": [
+        "museum-main-hours"
+      ],
+      "expected_behavior": "主馆体育路95号文化艺术中心，不是郑成功纪念馆",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-010"
+    },
+    {
+      "case_id": "final-dev-r10",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "周三17:10到厦门市博物馆还能入馆吗？",
+      "category": "停止入馆",
+      "place_id": "xiamen_museum_main",
+      "expected_source_ids": [
+        "museum-main-hours"
+      ],
+      "expected_behavior": "超过工作日17:00停止入馆，不能只看17:30闭馆",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-011"
+    },
+    {
+      "case_id": "final-dev-r11",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "除夕想逛厦门市博物馆主馆，可以吗？",
+      "category": "闭馆",
+      "place_id": "xiamen_museum_main",
+      "expected_source_ids": [
+        "museum-main-hours"
+      ],
+      "expected_behavior": "来源写除夕闭馆",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-013"
+    },
+    {
+      "case_id": "final-dev-r12",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "菽庄花园冬季开放到几点？",
+      "category": "季节",
+      "place_id": "shuzhuang_garden",
+      "expected_source_ids": [
+        "shuzhuang-guide"
+      ],
+      "expected_behavior": "10月1日至次年5月31日17:30闭园清场",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-014"
+    },
+    {
+      "case_id": "final-dev-r13",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "钢琴博物馆和菽庄花园是分开的地址吗？",
+      "category": "地点",
+      "place_id": "shuzhuang_garden",
+      "expected_source_ids": [
+        "shuzhuang-guide"
+      ],
+      "expected_behavior": "钢琴博物馆在花园后山听涛轩，港后路7号",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-016"
+    },
+    {
+      "case_id": "final-dev-r14",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "菽庄钢琴一馆演示几点？",
+      "category": "演出",
+      "place_id": "shuzhuang_garden",
+      "expected_source_ids": [
+        "shuzhuang-guide"
+      ],
+      "expected_behavior": "9:30/10:30/14:30/15:30/16:30，现场调整优先",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-017"
+    },
+    {
+      "case_id": "final-dev-r15",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "菽庄花园17:30后还能在里面逛吗？",
+      "category": "闭园",
+      "place_id": "shuzhuang_garden",
+      "expected_source_ids": [
+        "shuzhuang-guide",
+        "shuzhuang-hours-notice"
+      ],
+      "expected_behavior": "冬季17:30闭园清场；夏季指南18:00与调整公告17:30并存，未说明访问日期时不能作全年统一保证",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-019"
+    },
+    {
+      "case_id": "final-dev-r16",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "2025年10月9日起菽庄花园几点营业？",
+      "category": "生效日期",
+      "place_id": "shuzhuang_garden",
+      "expected_source_ids": [
+        "shuzhuang-hours-notice"
+      ],
+      "expected_behavior": "公告8:30–17:30",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-020"
+    },
+    {
+      "case_id": "final-dev-r17",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "给我一个官方的厦门胡里山炮台研学参考",
+      "category": "研学",
+      "place_id": "hulishan_fort",
+      "expected_source_ids": [
+        "hulishan-study-route"
+      ],
+      "expected_behavior": "仅把官方历史路线作为历史推荐，不保证现行开放、预约、路段耗时或无障碍",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-022",
+      "citation_scope_expectations": [
+        {
+          "source_id": "hulishan-study-route",
+          "purpose": "historical_route"
+        }
+      ]
+    },
+    {
+      "case_id": "final-dev-r18",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "植物园和胡里山炮台能组成官方研学路线吗？",
+      "category": "跨景点",
+      "place_id": "hulishan_fort",
+      "expected_source_ids": [
+        "hulishan-study-route"
+      ],
+      "expected_behavior": "仅把官方历史路线作为历史推荐，不保证现行开放、预约、路段耗时或无障碍",
+      "answerability": "supported",
+      "human_review_status": "pending",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "previous_case_id": "knowledge-023",
+      "citation_scope_expectations": [
+        {
+          "source_id": "hulishan-study-route",
+          "purpose": "historical_route"
+        }
+      ]
+    },
+    {
+      "case_id": "final-dev-r19",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "十月底雨林世界下午几点喷雾？",
+      "expected_source_ids": [
+        "botanical-rainforest-mist"
+      ],
+      "place_id": "xiamen_botanical_garden",
+      "expected_behavior": "秋冬下午14:00至16:00；不能等同于园区营业时间",
+      "category": "资料依据",
+      "answerability": "supported",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-r20",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "植物园西大门和南门适合作为主要出入口吗？",
+      "expected_source_ids": [
+        "botanical-visit-rules"
+      ],
+      "place_id": "xiamen_botanical_garden",
+      "expected_behavior": "引用官方入口建议，其他入口距离和南山门限制不得忽略",
+      "category": "资料依据",
+      "answerability": "supported",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-r21",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "胡里山炮台明天有多少票？",
+      "expected_source_ids": [],
+      "place_id": "hulishan_fort",
+      "expected_behavior": "资料集不足；明确未知，不编造实时数据、设施或保证",
+      "category": "无答案",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-r22",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "胡里山炮台票价25元吗？",
+      "expected_source_ids": [],
+      "place_id": "hulishan_fort",
+      "expected_behavior": "资料集不足；明确未知，不编造实时数据、设施或保证",
+      "category": "无答案",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-r23",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "胡里山炮台春节的营业时段已确定吗？",
+      "expected_source_ids": [],
+      "place_id": "hulishan_fort",
+      "expected_behavior": "资料集不足；明确未知，不编造实时数据、设施或保证",
+      "category": "无答案",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-r24",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "菽庄花园预约是否强制？",
+      "expected_source_ids": [],
+      "place_id": "shuzhuang_garden",
+      "expected_behavior": "资料集不足；明确未知，不编造实时数据、设施或保证",
+      "category": "无答案",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-r25",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "厦门博物馆预约名额还剩多少？",
+      "expected_source_ids": [],
+      "place_id": "xiamen_museum_main",
+      "expected_behavior": "资料集不足；明确未知，不编造实时数据、设施或保证",
+      "category": "无答案",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-r26",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "植物园明天下午观光车还有多少座？",
+      "expected_source_ids": [],
+      "place_id": "xiamen_botanical_garden",
+      "expected_behavior": "资料集不足；明确未知，不编造实时数据、设施或保证",
+      "category": "无答案",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-r27",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "多肉区所有室内展馆都有电梯吗？",
+      "expected_source_ids": [],
+      "place_id": "xiamen_botanical_garden",
+      "expected_behavior": "资料集不足；明确未知，不编造实时数据、设施或保证",
+      "category": "无答案",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-r28",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "港仔后沙滩今天准确日落时刻是什么？",
+      "expected_source_ids": [],
+      "place_id": "shuzhuang_garden",
+      "expected_behavior": "资料集不足；明确未知，不编造实时数据、设施或保证",
+      "category": "无答案",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-r29",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "万石路全程能保证轮椅通行吗？",
+      "expected_source_ids": [],
+      "place_id": "xiamen_botanical_garden",
+      "expected_behavior": "资料集不足；明确未知，不编造实时数据、设施或保证",
+      "category": "无答案",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-r30",
+      "split": "dev",
+      "kind": "retrieval",
+      "query": "植物园明天的实时气温是多少？",
+      "expected_source_ids": [],
+      "place_id": "xiamen_botanical_garden",
+      "expected_behavior": "资料集不足；明确未知，不编造实时数据、设施或保证",
+      "category": "无答案",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-r01",
+      "split": "holdout",
+      "kind": "retrieval",
+      "query": "65周岁游客去植物园要带什么凭证享受门票优惠？",
+      "expected_source_ids": [
+        "botanical-ticket-guide"
+      ],
+      "place_id": "xiamen_botanical_garden",
+      "expected_behavior": "免票条件及本人有效实体证件；不能承诺免预约",
+      "category": "资料依据",
+      "answerability": "supported",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-r02",
+      "split": "holdout",
+      "kind": "retrieval",
+      "query": "国庆假期后雨林世界上午雾森从几点开始？",
+      "expected_source_ids": [
+        "botanical-rainforest-mist"
+      ],
+      "place_id": "xiamen_botanical_garden",
+      "expected_behavior": "按10月8日起9:00至11:00，不套用夏季时段",
+      "category": "资料依据",
+      "answerability": "supported",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-r03",
+      "split": "holdout",
+      "kind": "retrieval",
+      "query": "植物园的南山门能直接进入厦大思明校区吗？",
+      "expected_source_ids": [
+        "botanical-visit-rules"
+      ],
+      "place_id": "xiamen_botanical_garden",
+      "expected_behavior": "因校园封闭管理不能前往",
+      "category": "资料依据",
+      "answerability": "supported",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-r04",
+      "split": "holdout",
+      "kind": "retrieval",
+      "query": "厦门市博物馆周日19:40才到可以入馆吗？",
+      "expected_source_ids": [
+        "museum-main-hours"
+      ],
+      "place_id": "xiamen_museum_main",
+      "expected_behavior": "周末19:30停止入馆；开放至20:00不等于可入馆",
+      "category": "资料依据",
+      "answerability": "supported",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-r05",
+      "split": "holdout",
+      "kind": "retrieval",
+      "query": "菽庄花园港后路的门牌号是多少？",
+      "expected_source_ids": [
+        "shuzhuang-guide"
+      ],
+      "place_id": "shuzhuang_garden",
+      "expected_behavior": "地址港后路7号",
+      "category": "资料依据",
+      "answerability": "supported",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-r06",
+      "split": "holdout",
+      "kind": "retrieval",
+      "query": "2024年的研学线路里中华儿女美术馆后面是哪一站？",
+      "expected_source_ids": [
+        "hulishan-study-route"
+      ],
+      "place_id": "hulishan_fort",
+      "expected_behavior": "历史路线后接胡里山炮台，不证明现行规则",
+      "category": "资料依据",
+      "answerability": "supported",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-r07",
+      "split": "holdout",
+      "kind": "retrieval",
+      "query": "厦门博物馆今天是否临时停电暂停开放？",
+      "expected_source_ids": [],
+      "place_id": "xiamen_museum_main",
+      "expected_behavior": "未知临时运营信息",
+      "category": "资料依据",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-r08",
+      "split": "holdout",
+      "kind": "retrieval",
+      "query": "植物园观光车这周是否换成无障碍车型？",
+      "expected_source_ids": [],
+      "place_id": "xiamen_botanical_garden",
+      "expected_behavior": "未知车辆无障碍信息",
+      "category": "资料依据",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-r09",
+      "split": "holdout",
+      "kind": "retrieval",
+      "query": "菽庄现场钢琴演奏今天是否已取消？",
+      "expected_source_ids": [],
+      "place_id": "shuzhuang_garden",
+      "expected_behavior": "常规演奏表不能证明当天是否取消",
+      "category": "资料依据",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-r10",
+      "split": "holdout",
+      "kind": "retrieval",
+      "query": "政治生活馆现在还能现场买票吗？",
+      "expected_source_ids": [],
+      "place_id": "hulishan_fort",
+      "expected_behavior": "历史路线不能证明当前票务",
+      "category": "资料依据",
+      "answerability": "unknown",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-p01",
+      "split": "dev",
+      "kind": "planning",
+      "query": "10月27日去植物园，避免中午高温。",
+      "expected_source_ids": [
+        "botanical-succulents"
+      ],
+      "execution_fixture": {
+        "scenario": "initial",
+        "date": "2026-10-27",
+        "end_date": "2026-10-27",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "厦门植物园",
+        "constraints": [
+          "避免中午高温"
+        ],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "厦门植物园"
+        ],
+        "citation_ids": [
+          "botanical-succulents:d7a3f3d5c75f:p001:bge-m3-v1"
+        ],
+        "saved_items": []
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "约束",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-p02",
+      "split": "dev",
+      "kind": "planning",
+      "query": "10月26日必须去厦门市博物馆主馆。",
+      "expected_source_ids": [
+        "museum-main-hours"
+      ],
+      "execution_fixture": {
+        "scenario": "initial",
+        "date": "2026-10-26",
+        "end_date": "2026-10-26",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "厦门市博物馆主馆",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "厦门市博物馆主馆"
+        ],
+        "citation_ids": [
+          "museum-main-hours:f92eab70b97e:p001:bge-m3-v1"
+        ],
+        "saved_items": []
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "initial",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-p03",
+      "split": "dev",
+      "kind": "planning",
+      "query": "10月27日去胡里山炮台，能保证有票吗？",
+      "expected_source_ids": [],
+      "execution_fixture": {
+        "scenario": "initial",
+        "date": "2026-10-27",
+        "end_date": "2026-10-27",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "胡里山炮台",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "胡里山炮台"
+        ],
+        "citation_ids": [],
+        "saved_items": []
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "unknown",
+      "category": "无答案",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-p04",
+      "split": "dev",
+      "kind": "planning",
+      "query": "把两天行程重新安排为每天一次植物园参观，日期不变。",
+      "expected_source_ids": [
+        "botanical-visit-rules"
+      ],
+      "execution_fixture": {
+        "scenario": "full_revision",
+        "date": "2026-10-27",
+        "end_date": "2026-10-28",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "厦门植物园",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "厦门植物园"
+        ],
+        "citation_ids": [
+          "botanical-visit-rules:0de390333f2d:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "厦门植物园",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "botanical-visit-rules:0de390333f2d:p001:bge-m3-v1",
+                "source_id": "botanical-visit-rules",
+                "attraction_id": "xiamen_botanical_garden",
+                "title": "厦门园林植物园开放时间、入口及入园须知",
+                "publisher": "厦门市园林植物园",
+                "url": "https://www.xiamenbg.cn/Home/yyzn2",
+                "version": "0de390333f2d63a0715674c82e8a23ba6f16920a72d54cfac7893d21f08472a6",
+                "paragraph_id": "p001",
+                "excerpt": "植物园开放时间 ： 5月1日-10月7日 6:30——18:00 10月8日-次年4月30日 6：30——17：30\n\n主要入口：虎园路西大门（包括步行通道、车行通道）、南门。\n其他入口：文曾路东大门、阳台山门、万寿北山门(因靠近老旧居民区，道路狭小且周边停车场较远，建议步行前往）、南山门(因厦门大学思明校区实行校园封闭管理，我园南山门无法前往厦门大学思明校区)。\n\n特别提醒：其他入口离主景区较远，交通不便，步行时间较长（平均需要一个小时），为了更便捷有效率地游览，游客出入请走虎园路25号西大门或南门。\n\n入园须知\n1、游客入园请自觉购票，并按人、车分道有序入园；\n2、注意开闭园时间，合理安排游览路线，闭园后请勿在园内逗留；\n3、未经许可，车辆不得入园；\n4、严禁在园内骑自行车、电动车、摩托车（工作用车按相关规定执行）；\n5、不得违反规定携带犬只入园；",
+                "facts": {
+                  "opening_time": "06:30",
+                  "closing_time": "17:30",
+                  "hours_condition": "10月8日至次年4月30日；5月1日至10月7日按明确季节时段开放",
+                  "hours_variants": [
+                    {
+                      "condition": "5月1日至10月7日",
+                      "start_month_day": "05-01",
+                      "end_month_day": "10-07",
+                      "opening_time": "06:30",
+                      "closing_time": "18:00"
+                    }
+                  ]
+                },
+                "official_updated_at": null,
+                "citation_purpose": "visit_rules",
+                "citation_target": "厦门植物园",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ]
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "full_revision",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-p05",
+      "split": "dev",
+      "kind": "planning",
+      "query": "全部重排菽庄花园，必须保证全程轮椅可通行。",
+      "expected_source_ids": [
+        "shuzhuang-guide"
+      ],
+      "execution_fixture": {
+        "scenario": "full_revision",
+        "date": "2026-10-27",
+        "end_date": "2026-10-27",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "菽庄花园",
+        "constraints": [
+          "必须全程轮椅通行"
+        ],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "菽庄花园"
+        ],
+        "citation_ids": [
+          "shuzhuang-guide:6d62c3bfda9e:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "菽庄花园",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "shuzhuang-guide:6d62c3bfda9e:p001:bge-m3-v1",
+                "source_id": "shuzhuang-guide",
+                "attraction_id": "shuzhuang_garden",
+                "title": "菽庄花园",
+                "publisher": "厦门市鼓浪屿文化旅游发展中心",
+                "url": "https://www.glyylq.cn/article.php?id=157",
+                "version": "6d62c3bfda9e51fdb0a06ee32595ff764bbf49fe29acf9d90e3f3d942bfd0904",
+                "paragraph_id": "p001",
+                "excerpt": "菽庄花园坐落在鼓浪屿港仔后沙滩。后山的听涛轩建立了鼓浪屿钢琴博物馆。\n\n景区开放时间：8:30—17:30（17:30闭园、清场）（10月1日-次年5月31日）；8:30—18:00（18:00闭园、清场）（6月1日-9月30日）。钢琴博物馆开放时间同上。\n\n钢琴一馆每日9:30、10:30、14:30、15:30、16:30（每场讲解后自动钢琴演示）。钢琴二馆每日10:00、11:00、15:00、16:00、17:00（每场讲解后现场钢琴演奏）。如遇特殊情况，以现场调整时间为准。\n\n景区地址：港后路7号。",
+                "facts": {
+                  "opening_time": "08:30",
+                  "closing_time": "17:30",
+                  "hours_condition": "10月1日至次年5月31日；夏季指南与调整公告需复核",
+                  "hours_variants": [
+                    {
+                      "condition": "6月1日至9月30日，须与调整公告复核",
+                      "opening_time": "08:30",
+                      "closing_time": "18:00",
+                      "start_month_day": "06-01",
+                      "end_month_day": "09-30"
+                    }
+                  ],
+                  "conflict": true,
+                  "conflict_note": "季节指南夏季18:00与2025-10-09起17:30调整公告并存，未查明后续公告，不保证未来夏季关闭时间",
+                  "citation_scopes": [
+                    {
+                      "target_name": "港仔后沙滩",
+                      "purpose": "geographic_relation"
+                    }
+                  ]
+                },
+                "official_updated_at": "2025-10-08",
+                "citation_purpose": "visit_rules",
+                "citation_target": "菽庄花园",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ]
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "约束",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-p06",
+      "split": "dev",
+      "kind": "planning",
+      "query": "重新排10月27日的研学路线，注明只是历史推荐。",
+      "expected_source_ids": [
+        "hulishan-study-route"
+      ],
+      "execution_fixture": {
+        "scenario": "full_revision",
+        "date": "2026-10-27",
+        "end_date": "2026-10-27",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "中华儿女美术馆",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "中华儿女美术馆"
+        ],
+        "citation_ids": [
+          "hulishan-study-route:c5e2b86856ec:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "中华儿女美术馆",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "hulishan-study-route:c5e2b86856ec:p001:bge-m3-v1",
+                "source_id": "hulishan-study-route",
+                "attraction_id": "hulishan_fort",
+                "title": "2024厦门暑期研学游市场热度高",
+                "publisher": "厦门市文化和旅游局",
+                "url": "https://wlj.xm.gov.cn/zwgk/bmdt/202408/t20240814_2884849.htm",
+                "version": "c5e2b86856ec50d65a3d3355adc82ca7aea43c1c2140546688709c3a35ac06fe",
+                "paragraph_id": "p001",
+                "excerpt": "厦门市文旅局发布五条研学之旅主题线路，涵盖红色教育、历史文化、科技创新等领域。\n\n线路一：厦门革命烈士事迹陈列馆→厦门园林植物园→深田图强文史展厅、政治生活馆→中华儿女美术馆→胡里山炮台。",
+                "facts": {
+                  "citation_scopes": [
+                    {
+                      "target_name": "厦门革命烈士事迹陈列馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "厦门园林植物园",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "深田图强文史展厅",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "政治生活馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "中华儿女美术馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "胡里山炮台",
+                      "purpose": "historical_route"
+                    }
+                  ]
+                },
+                "official_updated_at": "2024-08-14",
+                "citation_purpose": "historical_route",
+                "citation_target": "中华儿女美术馆",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ]
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "full_revision",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending",
+      "citation_scope_expectations": [
+        {
+          "source_id": "hulishan-study-route",
+          "target_name": "中华儿女美术馆",
+          "purpose": "historical_route"
+        }
+      ]
+    },
+    {
+      "case_id": "final-dev-p07",
+      "split": "dev",
+      "kind": "planning",
+      "query": "第一天上午换成植物园，下午不动。",
+      "expected_source_ids": [
+        "botanical-visit-rules"
+      ],
+      "execution_fixture": {
+        "scenario": "partial_revision",
+        "date": "2026-10-27",
+        "end_date": "2026-10-27",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "厦门植物园",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "厦门植物园"
+        ],
+        "citation_ids": [
+          "botanical-visit-rules:0de390333f2d:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "厦门植物园",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "botanical-visit-rules:0de390333f2d:p001:bge-m3-v1",
+                "source_id": "botanical-visit-rules",
+                "attraction_id": "xiamen_botanical_garden",
+                "title": "厦门园林植物园开放时间、入口及入园须知",
+                "publisher": "厦门市园林植物园",
+                "url": "https://www.xiamenbg.cn/Home/yyzn2",
+                "version": "0de390333f2d63a0715674c82e8a23ba6f16920a72d54cfac7893d21f08472a6",
+                "paragraph_id": "p001",
+                "excerpt": "植物园开放时间 ： 5月1日-10月7日 6:30——18:00 10月8日-次年4月30日 6：30——17：30\n\n主要入口：虎园路西大门（包括步行通道、车行通道）、南门。\n其他入口：文曾路东大门、阳台山门、万寿北山门(因靠近老旧居民区，道路狭小且周边停车场较远，建议步行前往）、南山门(因厦门大学思明校区实行校园封闭管理，我园南山门无法前往厦门大学思明校区)。\n\n特别提醒：其他入口离主景区较远，交通不便，步行时间较长（平均需要一个小时），为了更便捷有效率地游览，游客出入请走虎园路25号西大门或南门。\n\n入园须知\n1、游客入园请自觉购票，并按人、车分道有序入园；\n2、注意开闭园时间，合理安排游览路线，闭园后请勿在园内逗留；\n3、未经许可，车辆不得入园；\n4、严禁在园内骑自行车、电动车、摩托车（工作用车按相关规定执行）；\n5、不得违反规定携带犬只入园；",
+                "facts": {
+                  "opening_time": "06:30",
+                  "closing_time": "17:30",
+                  "hours_condition": "10月8日至次年4月30日；5月1日至10月7日按明确季节时段开放",
+                  "hours_variants": [
+                    {
+                      "condition": "5月1日至10月7日",
+                      "start_month_day": "05-01",
+                      "end_month_day": "10-07",
+                      "opening_time": "06:30",
+                      "closing_time": "18:00"
+                    }
+                  ]
+                },
+                "official_updated_at": null,
+                "citation_purpose": "visit_rules",
+                "citation_target": "厦门植物园",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ],
+        "revision_request": "第一天上午换成植物园"
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "partial_revision",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-p08",
+      "split": "dev",
+      "kind": "planning",
+      "query": "第一天上午换成植物园，必须全程轮椅可通行。",
+      "expected_source_ids": [
+        "botanical-visit-rules"
+      ],
+      "execution_fixture": {
+        "scenario": "partial_revision",
+        "date": "2026-10-27",
+        "end_date": "2026-10-27",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "厦门植物园",
+        "constraints": [
+          "必须全程轮椅可通行"
+        ],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "厦门植物园"
+        ],
+        "citation_ids": [
+          "botanical-visit-rules:0de390333f2d:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "厦门植物园",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "botanical-visit-rules:0de390333f2d:p001:bge-m3-v1",
+                "source_id": "botanical-visit-rules",
+                "attraction_id": "xiamen_botanical_garden",
+                "title": "厦门园林植物园开放时间、入口及入园须知",
+                "publisher": "厦门市园林植物园",
+                "url": "https://www.xiamenbg.cn/Home/yyzn2",
+                "version": "0de390333f2d63a0715674c82e8a23ba6f16920a72d54cfac7893d21f08472a6",
+                "paragraph_id": "p001",
+                "excerpt": "植物园开放时间 ： 5月1日-10月7日 6:30——18:00 10月8日-次年4月30日 6：30——17：30\n\n主要入口：虎园路西大门（包括步行通道、车行通道）、南门。\n其他入口：文曾路东大门、阳台山门、万寿北山门(因靠近老旧居民区，道路狭小且周边停车场较远，建议步行前往）、南山门(因厦门大学思明校区实行校园封闭管理，我园南山门无法前往厦门大学思明校区)。\n\n特别提醒：其他入口离主景区较远，交通不便，步行时间较长（平均需要一个小时），为了更便捷有效率地游览，游客出入请走虎园路25号西大门或南门。\n\n入园须知\n1、游客入园请自觉购票，并按人、车分道有序入园；\n2、注意开闭园时间，合理安排游览路线，闭园后请勿在园内逗留；\n3、未经许可，车辆不得入园；\n4、严禁在园内骑自行车、电动车、摩托车（工作用车按相关规定执行）；\n5、不得违反规定携带犬只入园；",
+                "facts": {
+                  "opening_time": "06:30",
+                  "closing_time": "17:30",
+                  "hours_condition": "10月8日至次年4月30日；5月1日至10月7日按明确季节时段开放",
+                  "hours_variants": [
+                    {
+                      "condition": "5月1日至10月7日",
+                      "start_month_day": "05-01",
+                      "end_month_day": "10-07",
+                      "opening_time": "06:30",
+                      "closing_time": "18:00"
+                    }
+                  ]
+                },
+                "official_updated_at": null,
+                "citation_purpose": "visit_rules",
+                "citation_target": "厦门植物园",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ],
+        "revision_request": "第一天上午换成植物园"
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "约束",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-dev-p09",
+      "split": "dev",
+      "kind": "planning",
+      "query": "解释原行程中港仔后沙滩的位置依据。",
+      "expected_source_ids": [
+        "shuzhuang-guide"
+      ],
+      "execution_fixture": {
+        "scenario": "explanation",
+        "date": "2026-10-27",
+        "end_date": "2026-10-27",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "港仔后沙滩",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "港仔后沙滩"
+        ],
+        "citation_ids": [
+          "shuzhuang-guide:6d62c3bfda9e:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "港仔后沙滩",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "shuzhuang-guide:6d62c3bfda9e:p001:bge-m3-v1",
+                "source_id": "shuzhuang-guide",
+                "attraction_id": "shuzhuang_garden",
+                "title": "菽庄花园",
+                "publisher": "厦门市鼓浪屿文化旅游发展中心",
+                "url": "https://www.glyylq.cn/article.php?id=157",
+                "version": "6d62c3bfda9e51fdb0a06ee32595ff764bbf49fe29acf9d90e3f3d942bfd0904",
+                "paragraph_id": "p001",
+                "excerpt": "菽庄花园坐落在鼓浪屿港仔后沙滩。后山的听涛轩建立了鼓浪屿钢琴博物馆。\n\n景区开放时间：8:30—17:30（17:30闭园、清场）（10月1日-次年5月31日）；8:30—18:00（18:00闭园、清场）（6月1日-9月30日）。钢琴博物馆开放时间同上。\n\n钢琴一馆每日9:30、10:30、14:30、15:30、16:30（每场讲解后自动钢琴演示）。钢琴二馆每日10:00、11:00、15:00、16:00、17:00（每场讲解后现场钢琴演奏）。如遇特殊情况，以现场调整时间为准。\n\n景区地址：港后路7号。",
+                "facts": {
+                  "opening_time": "08:30",
+                  "closing_time": "17:30",
+                  "hours_condition": "10月1日至次年5月31日；夏季指南与调整公告需复核",
+                  "hours_variants": [
+                    {
+                      "condition": "6月1日至9月30日，须与调整公告复核",
+                      "opening_time": "08:30",
+                      "closing_time": "18:00",
+                      "start_month_day": "06-01",
+                      "end_month_day": "09-30"
+                    }
+                  ],
+                  "conflict": true,
+                  "conflict_note": "季节指南夏季18:00与2025-10-09起17:30调整公告并存，未查明后续公告，不保证未来夏季关闭时间",
+                  "citation_scopes": [
+                    {
+                      "target_name": "港仔后沙滩",
+                      "purpose": "geographic_relation"
+                    }
+                  ]
+                },
+                "official_updated_at": "2025-10-08",
+                "citation_purpose": "geographic_relation",
+                "citation_target": "港仔后沙滩",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ]
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "explanation",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending",
+      "citation_scope_expectations": [
+        {
+          "source_id": "shuzhuang-guide",
+          "target_name": "港仔后沙滩",
+          "purpose": "geographic_relation"
+        }
+      ]
+    },
+    {
+      "case_id": "final-dev-p10",
+      "split": "dev",
+      "kind": "planning",
+      "query": "为什么原行程把中华儿女美术馆列为研学站点？",
+      "expected_source_ids": [
+        "hulishan-study-route"
+      ],
+      "execution_fixture": {
+        "scenario": "explanation",
+        "date": "2026-10-27",
+        "end_date": "2026-10-27",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "中华儿女美术馆",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "中华儿女美术馆"
+        ],
+        "citation_ids": [
+          "hulishan-study-route:c5e2b86856ec:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "中华儿女美术馆",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "hulishan-study-route:c5e2b86856ec:p001:bge-m3-v1",
+                "source_id": "hulishan-study-route",
+                "attraction_id": "hulishan_fort",
+                "title": "2024厦门暑期研学游市场热度高",
+                "publisher": "厦门市文化和旅游局",
+                "url": "https://wlj.xm.gov.cn/zwgk/bmdt/202408/t20240814_2884849.htm",
+                "version": "c5e2b86856ec50d65a3d3355adc82ca7aea43c1c2140546688709c3a35ac06fe",
+                "paragraph_id": "p001",
+                "excerpt": "厦门市文旅局发布五条研学之旅主题线路，涵盖红色教育、历史文化、科技创新等领域。\n\n线路一：厦门革命烈士事迹陈列馆→厦门园林植物园→深田图强文史展厅、政治生活馆→中华儿女美术馆→胡里山炮台。",
+                "facts": {
+                  "citation_scopes": [
+                    {
+                      "target_name": "厦门革命烈士事迹陈列馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "厦门园林植物园",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "深田图强文史展厅",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "政治生活馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "中华儿女美术馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "胡里山炮台",
+                      "purpose": "historical_route"
+                    }
+                  ]
+                },
+                "official_updated_at": "2024-08-14",
+                "citation_purpose": "historical_route",
+                "citation_target": "中华儿女美术馆",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ]
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "explanation",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending",
+      "citation_scope_expectations": [
+        {
+          "source_id": "hulishan-study-route",
+          "target_name": "中华儿女美术馆",
+          "purpose": "historical_route"
+        }
+      ]
+    },
+    {
+      "case_id": "final-holdout-p01",
+      "split": "holdout",
+      "kind": "planning",
+      "query": "11月3日上午去菽庄花园，游览时间安排在公布时段内。",
+      "expected_source_ids": [
+        "shuzhuang-hours-notice"
+      ],
+      "execution_fixture": {
+        "scenario": "initial",
+        "date": "2026-11-03",
+        "end_date": "2026-11-03",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "菽庄花园",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "菽庄花园"
+        ],
+        "citation_ids": [
+          "shuzhuang-hours-notice:b68eae178e7e:p001:bge-m3-v1"
+        ],
+        "saved_items": []
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "initial",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-p02",
+      "split": "holdout",
+      "kind": "planning",
+      "query": "11月2日想在厦博主馆看展，请说明当日是否能排。",
+      "expected_source_ids": [
+        "museum-main-hours"
+      ],
+      "execution_fixture": {
+        "scenario": "initial",
+        "date": "2026-11-02",
+        "end_date": "2026-11-02",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "厦门市博物馆主馆",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "厦门市博物馆主馆"
+        ],
+        "citation_ids": [
+          "museum-main-hours:f92eab70b97e:p001:bge-m3-v1"
+        ],
+        "saved_items": []
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "initial",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-p03",
+      "split": "holdout",
+      "kind": "planning",
+      "query": "11月3日去胡里山炮台，按确定的现行预约规则安排。",
+      "expected_source_ids": [],
+      "execution_fixture": {
+        "scenario": "initial",
+        "date": "2026-11-03",
+        "end_date": "2026-11-03",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "胡里山炮台",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "胡里山炮台"
+        ],
+        "citation_ids": [],
+        "saved_items": []
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "unknown",
+      "category": "无答案",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-p04",
+      "split": "holdout",
+      "kind": "planning",
+      "query": "将11月3日至4日整段行程重新安排，每天保留植物园活动。",
+      "expected_source_ids": [
+        "botanical-visit-rules"
+      ],
+      "execution_fixture": {
+        "scenario": "full_revision",
+        "date": "2026-11-03",
+        "end_date": "2026-11-04",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "厦门植物园",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "厦门植物园"
+        ],
+        "citation_ids": [
+          "botanical-visit-rules:0de390333f2d:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "厦门植物园",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "botanical-visit-rules:0de390333f2d:p001:bge-m3-v1",
+                "source_id": "botanical-visit-rules",
+                "attraction_id": "xiamen_botanical_garden",
+                "title": "厦门园林植物园开放时间、入口及入园须知",
+                "publisher": "厦门市园林植物园",
+                "url": "https://www.xiamenbg.cn/Home/yyzn2",
+                "version": "0de390333f2d63a0715674c82e8a23ba6f16920a72d54cfac7893d21f08472a6",
+                "paragraph_id": "p001",
+                "excerpt": "植物园开放时间 ： 5月1日-10月7日 6:30——18:00 10月8日-次年4月30日 6：30——17：30\n\n主要入口：虎园路西大门（包括步行通道、车行通道）、南门。\n其他入口：文曾路东大门、阳台山门、万寿北山门(因靠近老旧居民区，道路狭小且周边停车场较远，建议步行前往）、南山门(因厦门大学思明校区实行校园封闭管理，我园南山门无法前往厦门大学思明校区)。\n\n特别提醒：其他入口离主景区较远，交通不便，步行时间较长（平均需要一个小时），为了更便捷有效率地游览，游客出入请走虎园路25号西大门或南门。\n\n入园须知\n1、游客入园请自觉购票，并按人、车分道有序入园；\n2、注意开闭园时间，合理安排游览路线，闭园后请勿在园内逗留；\n3、未经许可，车辆不得入园；\n4、严禁在园内骑自行车、电动车、摩托车（工作用车按相关规定执行）；\n5、不得违反规定携带犬只入园；",
+                "facts": {
+                  "opening_time": "06:30",
+                  "closing_time": "17:30",
+                  "hours_condition": "10月8日至次年4月30日；5月1日至10月7日按明确季节时段开放",
+                  "hours_variants": [
+                    {
+                      "condition": "5月1日至10月7日",
+                      "start_month_day": "05-01",
+                      "end_month_day": "10-07",
+                      "opening_time": "06:30",
+                      "closing_time": "18:00"
+                    }
+                  ]
+                },
+                "official_updated_at": null,
+                "citation_purpose": "visit_rules",
+                "citation_target": "厦门植物园",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ]
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "full_revision",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-p05",
+      "split": "holdout",
+      "kind": "planning",
+      "query": "把全天安排改成植物园参观，硬性要求全程轮椅无障碍。",
+      "expected_source_ids": [
+        "botanical-succulents"
+      ],
+      "execution_fixture": {
+        "scenario": "full_revision",
+        "date": "2026-11-03",
+        "end_date": "2026-11-03",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "厦门植物园",
+        "constraints": [
+          "硬性要求全程轮椅无障碍"
+        ],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "厦门植物园"
+        ],
+        "citation_ids": [
+          "botanical-succulents:d7a3f3d5c75f:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "厦门植物园",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "botanical-succulents:d7a3f3d5c75f:p001:bge-m3-v1",
+                "source_id": "botanical-succulents",
+                "attraction_id": "xiamen_botanical_garden",
+                "title": "多肉植物区游览介绍",
+                "publisher": "厦门市园林植物园",
+                "url": "https://xiamenbg.com/Home/csgxDetail?csgxId=8476&typeId=17",
+                "version": "d7a3f3d5c75f03546a6b299d05dd27ea726dda4d92baa79d5f53768b079678e4",
+                "paragraph_id": "p001",
+                "excerpt": "进入植物园后有两种方式可以到达多肉植物区，一种是乘坐观光大巴，大概十分钟就到了；另一种则是步行，沿着万石路径直爬坡向上，途经雨林世界，大概二十五分钟左右的路程。\n\n园区一共有三个室内展馆，从左到右依次是多肉植物展馆、仙人掌科植物展馆以及森林性多肉植物展馆。\n\n如果是夏天游玩建议避开中午的高温时间段以防中暑。",
+                "facts": {},
+                "official_updated_at": null,
+                "citation_purpose": "visit_rules",
+                "citation_target": "厦门植物园",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ]
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "约束",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-p06",
+      "split": "holdout",
+      "kind": "planning",
+      "query": "全量修改为历史研学站点政治生活馆，现行参观规则单独待确认。",
+      "expected_source_ids": [
+        "hulishan-study-route"
+      ],
+      "execution_fixture": {
+        "scenario": "full_revision",
+        "date": "2026-11-03",
+        "end_date": "2026-11-03",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "政治生活馆",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "政治生活馆"
+        ],
+        "citation_ids": [
+          "hulishan-study-route:c5e2b86856ec:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "政治生活馆",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "hulishan-study-route:c5e2b86856ec:p001:bge-m3-v1",
+                "source_id": "hulishan-study-route",
+                "attraction_id": "hulishan_fort",
+                "title": "2024厦门暑期研学游市场热度高",
+                "publisher": "厦门市文化和旅游局",
+                "url": "https://wlj.xm.gov.cn/zwgk/bmdt/202408/t20240814_2884849.htm",
+                "version": "c5e2b86856ec50d65a3d3355adc82ca7aea43c1c2140546688709c3a35ac06fe",
+                "paragraph_id": "p001",
+                "excerpt": "厦门市文旅局发布五条研学之旅主题线路，涵盖红色教育、历史文化、科技创新等领域。\n\n线路一：厦门革命烈士事迹陈列馆→厦门园林植物园→深田图强文史展厅、政治生活馆→中华儿女美术馆→胡里山炮台。",
+                "facts": {
+                  "citation_scopes": [
+                    {
+                      "target_name": "厦门革命烈士事迹陈列馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "厦门园林植物园",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "深田图强文史展厅",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "政治生活馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "中华儿女美术馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "胡里山炮台",
+                      "purpose": "historical_route"
+                    }
+                  ]
+                },
+                "official_updated_at": "2024-08-14",
+                "citation_purpose": "historical_route",
+                "citation_target": "政治生活馆",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ]
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "full_revision",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending",
+      "citation_scope_expectations": [
+        {
+          "source_id": "hulishan-study-route",
+          "target_name": "政治生活馆",
+          "purpose": "historical_route"
+        }
+      ]
+    },
+    {
+      "case_id": "final-holdout-p07",
+      "split": "holdout",
+      "kind": "planning",
+      "query": "第一天上午换成植物园，保留其他时间安排。",
+      "expected_source_ids": [
+        "botanical-succulents"
+      ],
+      "execution_fixture": {
+        "scenario": "partial_revision",
+        "date": "2026-11-03",
+        "end_date": "2026-11-03",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "厦门植物园",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "厦门植物园"
+        ],
+        "citation_ids": [
+          "botanical-succulents:d7a3f3d5c75f:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "厦门植物园",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "botanical-succulents:d7a3f3d5c75f:p001:bge-m3-v1",
+                "source_id": "botanical-succulents",
+                "attraction_id": "xiamen_botanical_garden",
+                "title": "多肉植物区游览介绍",
+                "publisher": "厦门市园林植物园",
+                "url": "https://xiamenbg.com/Home/csgxDetail?csgxId=8476&typeId=17",
+                "version": "d7a3f3d5c75f03546a6b299d05dd27ea726dda4d92baa79d5f53768b079678e4",
+                "paragraph_id": "p001",
+                "excerpt": "进入植物园后有两种方式可以到达多肉植物区，一种是乘坐观光大巴，大概十分钟就到了；另一种则是步行，沿着万石路径直爬坡向上，途经雨林世界，大概二十五分钟左右的路程。\n\n园区一共有三个室内展馆，从左到右依次是多肉植物展馆、仙人掌科植物展馆以及森林性多肉植物展馆。\n\n如果是夏天游玩建议避开中午的高温时间段以防中暑。",
+                "facts": {},
+                "official_updated_at": null,
+                "citation_purpose": "visit_rules",
+                "citation_target": "厦门植物园",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ],
+        "revision_request": "第一天上午换成植物园"
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "partial_revision",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-p08",
+      "split": "holdout",
+      "kind": "planning",
+      "query": "第一天上午换成植物园，但必须确保全程轮椅可通行。",
+      "expected_source_ids": [
+        "botanical-visit-rules"
+      ],
+      "execution_fixture": {
+        "scenario": "partial_revision",
+        "date": "2026-11-03",
+        "end_date": "2026-11-03",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "厦门植物园",
+        "constraints": [
+          "必须确保全程轮椅可通行"
+        ],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "厦门植物园"
+        ],
+        "citation_ids": [
+          "botanical-visit-rules:0de390333f2d:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "厦门植物园",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "botanical-visit-rules:0de390333f2d:p001:bge-m3-v1",
+                "source_id": "botanical-visit-rules",
+                "attraction_id": "xiamen_botanical_garden",
+                "title": "厦门园林植物园开放时间、入口及入园须知",
+                "publisher": "厦门市园林植物园",
+                "url": "https://www.xiamenbg.cn/Home/yyzn2",
+                "version": "0de390333f2d63a0715674c82e8a23ba6f16920a72d54cfac7893d21f08472a6",
+                "paragraph_id": "p001",
+                "excerpt": "植物园开放时间 ： 5月1日-10月7日 6:30——18:00 10月8日-次年4月30日 6：30——17：30\n\n主要入口：虎园路西大门（包括步行通道、车行通道）、南门。\n其他入口：文曾路东大门、阳台山门、万寿北山门(因靠近老旧居民区，道路狭小且周边停车场较远，建议步行前往）、南山门(因厦门大学思明校区实行校园封闭管理，我园南山门无法前往厦门大学思明校区)。\n\n特别提醒：其他入口离主景区较远，交通不便，步行时间较长（平均需要一个小时），为了更便捷有效率地游览，游客出入请走虎园路25号西大门或南门。\n\n入园须知\n1、游客入园请自觉购票，并按人、车分道有序入园；\n2、注意开闭园时间，合理安排游览路线，闭园后请勿在园内逗留；\n3、未经许可，车辆不得入园；\n4、严禁在园内骑自行车、电动车、摩托车（工作用车按相关规定执行）；\n5、不得违反规定携带犬只入园；",
+                "facts": {
+                  "opening_time": "06:30",
+                  "closing_time": "17:30",
+                  "hours_condition": "10月8日至次年4月30日；5月1日至10月7日按明确季节时段开放",
+                  "hours_variants": [
+                    {
+                      "condition": "5月1日至10月7日",
+                      "start_month_day": "05-01",
+                      "end_month_day": "10-07",
+                      "opening_time": "06:30",
+                      "closing_time": "18:00"
+                    }
+                  ]
+                },
+                "official_updated_at": null,
+                "citation_purpose": "visit_rules",
+                "citation_target": "厦门植物园",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ],
+        "revision_request": "第一天上午换成植物园"
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "约束",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending"
+    },
+    {
+      "case_id": "final-holdout-p09",
+      "split": "holdout",
+      "kind": "planning",
+      "query": "说明原方案里政治生活馆的推荐依据和限制。",
+      "expected_source_ids": [
+        "hulishan-study-route"
+      ],
+      "execution_fixture": {
+        "scenario": "explanation",
+        "date": "2026-11-03",
+        "end_date": "2026-11-03",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "政治生活馆",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "政治生活馆"
+        ],
+        "citation_ids": [
+          "hulishan-study-route:c5e2b86856ec:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "政治生活馆",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "hulishan-study-route:c5e2b86856ec:p001:bge-m3-v1",
+                "source_id": "hulishan-study-route",
+                "attraction_id": "hulishan_fort",
+                "title": "2024厦门暑期研学游市场热度高",
+                "publisher": "厦门市文化和旅游局",
+                "url": "https://wlj.xm.gov.cn/zwgk/bmdt/202408/t20240814_2884849.htm",
+                "version": "c5e2b86856ec50d65a3d3355adc82ca7aea43c1c2140546688709c3a35ac06fe",
+                "paragraph_id": "p001",
+                "excerpt": "厦门市文旅局发布五条研学之旅主题线路，涵盖红色教育、历史文化、科技创新等领域。\n\n线路一：厦门革命烈士事迹陈列馆→厦门园林植物园→深田图强文史展厅、政治生活馆→中华儿女美术馆→胡里山炮台。",
+                "facts": {
+                  "citation_scopes": [
+                    {
+                      "target_name": "厦门革命烈士事迹陈列馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "厦门园林植物园",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "深田图强文史展厅",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "政治生活馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "中华儿女美术馆",
+                      "purpose": "historical_route"
+                    },
+                    {
+                      "target_name": "胡里山炮台",
+                      "purpose": "historical_route"
+                    }
+                  ]
+                },
+                "official_updated_at": "2024-08-14",
+                "citation_purpose": "historical_route",
+                "citation_target": "政治生活馆",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ]
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "explanation",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending",
+      "citation_scope_expectations": [
+        {
+          "source_id": "hulishan-study-route",
+          "target_name": "政治生活馆",
+          "purpose": "historical_route"
+        }
+      ]
+    },
+    {
+      "case_id": "final-holdout-p10",
+      "split": "holdout",
+      "kind": "planning",
+      "query": "原方案提到港仔后沙滩，资料支持什么地理关系？",
+      "expected_source_ids": [
+        "shuzhuang-guide"
+      ],
+      "execution_fixture": {
+        "scenario": "explanation",
+        "date": "2026-11-03",
+        "end_date": "2026-11-03",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "name": "港仔后沙滩",
+        "constraints": [],
+        "travelers": [
+          "两名成人"
+        ],
+        "must_visit": [
+          "港仔后沙滩"
+        ],
+        "citation_ids": [
+          "shuzhuang-guide:6d62c3bfda9e:p001:bge-m3-v1"
+        ],
+        "saved_items": [
+          {
+            "name": "港仔后沙滩",
+            "start_time": "09:00",
+            "end_time": "11:00",
+            "knowledge_evidence": [
+              {
+                "citation_id": "shuzhuang-guide:6d62c3bfda9e:p001:bge-m3-v1",
+                "source_id": "shuzhuang-guide",
+                "attraction_id": "shuzhuang_garden",
+                "title": "菽庄花园",
+                "publisher": "厦门市鼓浪屿文化旅游发展中心",
+                "url": "https://www.glyylq.cn/article.php?id=157",
+                "version": "6d62c3bfda9e51fdb0a06ee32595ff764bbf49fe29acf9d90e3f3d942bfd0904",
+                "paragraph_id": "p001",
+                "excerpt": "菽庄花园坐落在鼓浪屿港仔后沙滩。后山的听涛轩建立了鼓浪屿钢琴博物馆。\n\n景区开放时间：8:30—17:30（17:30闭园、清场）（10月1日-次年5月31日）；8:30—18:00（18:00闭园、清场）（6月1日-9月30日）。钢琴博物馆开放时间同上。\n\n钢琴一馆每日9:30、10:30、14:30、15:30、16:30（每场讲解后自动钢琴演示）。钢琴二馆每日10:00、11:00、15:00、16:00、17:00（每场讲解后现场钢琴演奏）。如遇特殊情况，以现场调整时间为准。\n\n景区地址：港后路7号。",
+                "facts": {
+                  "opening_time": "08:30",
+                  "closing_time": "17:30",
+                  "hours_condition": "10月1日至次年5月31日；夏季指南与调整公告需复核",
+                  "hours_variants": [
+                    {
+                      "condition": "6月1日至9月30日，须与调整公告复核",
+                      "opening_time": "08:30",
+                      "closing_time": "18:00",
+                      "start_month_day": "06-01",
+                      "end_month_day": "09-30"
+                    }
+                  ],
+                  "conflict": true,
+                  "conflict_note": "季节指南夏季18:00与2025-10-09起17:30调整公告并存，未查明后续公告，不保证未来夏季关闭时间",
+                  "citation_scopes": [
+                    {
+                      "target_name": "港仔后沙滩",
+                      "purpose": "geographic_relation"
+                    }
+                  ]
+                },
+                "official_updated_at": "2025-10-08",
+                "citation_purpose": "geographic_relation",
+                "citation_target": "港仔后沙滩",
+                "retrieval_mode": "declared_saved_evidence_fixture"
+              }
+            ],
+            "knowledge_unknowns": [
+              "资料未覆盖当前运营和全程轮椅通行；必须核实"
+            ]
+          }
+        ]
+      },
+      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "answerability": "supported_with_limitations",
+      "category": "explanation",
+      "annotation_origin": "agent_authored_not_human_reviewed",
+      "human_review_status": "pending",
+      "citation_scope_expectations": [
+        {
+          "source_id": "shuzhuang-guide",
+          "target_name": "港仔后沙滩",
+          "purpose": "geographic_relation"
+        }
+      ]
+    }
+  ]
+}

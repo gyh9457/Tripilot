@@ -54,6 +54,18 @@ def _set_trip_id(trip_id: UUID) -> None:
 def _day_from_out(d: DayIn, trip: Trip) -> Day:
     existing_day = next((day for day in trip.days if str(day.id) == d.id), None)
     existing_items = {str(item.id): item.id for item in existing_day.items} if existing_day else {}
+    saved_items = {str(item.id): item for item in existing_day.items} if existing_day else {}
+    # Only unchanged saved content may retain server-attached official evidence.
+    # Public payload fields cannot forge or replace the provenance.
+    unchanged = set()
+    for it in d.items:
+        old = saved_items.get(it.id)
+        slot = TimeSlot(it.start_time, it.end_time) if it.start_time and it.end_time else None
+        if (old is not None and existing_day.day_number == d.day_number
+                and existing_day.date == d.date and old.type == it.type
+                and old.name == it.name and old.description == it.description
+                and old.location == it.location and old.time_slot == slot):
+            unchanged.add(it.id)
     items = [
         TripItem(
             id=existing_items.get(it.id, uuid4()),
@@ -61,6 +73,8 @@ def _day_from_out(d: DayIn, trip: Trip) -> Day:
             name=it.name,
             description=it.description,
             location=it.location,
+            knowledge_evidence=saved_items[it.id].knowledge_evidence if it.id in unchanged else [],
+            knowledge_unknowns=saved_items[it.id].knowledge_unknowns if it.id in unchanged else [],
             time_slot=TimeSlot(start=it.start_time, end=it.end_time)
             if it.start_time and it.end_time
             else None,

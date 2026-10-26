@@ -9,6 +9,12 @@
 !src/**
 !migrations/
 !migrations/**
+!evals/
+!evals/travel_knowledge/
+!evals/travel_knowledge/*.py
+!evals/travel_knowledge/cases.json
+!knowledge/
+!knowledge/**
 **/.env*
 **/__pycache__/
 **/*.pyc
