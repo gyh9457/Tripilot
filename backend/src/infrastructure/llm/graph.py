@@ -26,6 +26,7 @@ from opentelemetry import trace
 from pydantic import ValidationError
 
 from src.domain.entities.trip import Trip
+from src.domain.interfaces.mcp import McpToolProvider
 from src.domain.services.text_redaction import redact_sensitive
 from src.domain.value_objects.generation_progress import GenerationStage, ProgressCallback
 from src.domain.value_objects.planning_context import PlanningContext
@@ -36,7 +37,8 @@ from src.infrastructure.llm.knowledge import (
     gather_knowledge,
     validate_knowledge,
 )
-from src.infrastructure.llm.mcp_bridge import McpSession, amap_bridge
+from src.infrastructure.llm.map_tool_policy import PolicyError, available_tools, validate_arguments
+from src.infrastructure.llm.mcp_bridge import amap_bridge, reject_tool_request
 from src.infrastructure.llm.prompts import (
     SYSTEM_PROMPT,
     build_context_messages,
@@ -118,29 +120,13 @@ def _format_errors(errors: list[str]) -> str:
     return "\n".join(f"{idx}. {msg}" for idx, msg in enumerate(errors[:_MAX_ERRORS_IN_FEEDBACK], 1))
 
 
-def _parse_tool_arguments(tool_call: Any) -> dict[str, Any]:
-    """解析模型返回的 tool_call 参数（字符串 JSON 或已结构化）。"""
-    raw = tool_call.function.arguments
-    if isinstance(raw, dict):
-        return raw
-    if isinstance(raw, str):
-        if not raw:
-            return {}
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError:
-            return {}
-    return {}
-
-
-def _redact_tool_arguments(value: Any) -> Any:
-    if isinstance(value, str):
-        return redact_sensitive(value)[0]
-    if isinstance(value, dict):
-        return {key: _redact_tool_arguments(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_redact_tool_arguments(item) for item in value]
-    return value
+def _replay_tool_arguments(name: str, raw: Any) -> str:
+    # Invalid input is represented by a fixed invalid value only in the transcript.
+    # Execution always validates the original raw payload separately.
+    try:
+        return json.dumps(validate_arguments(name, raw))
+    except PolicyError:
+        return "null"
 
 
 def _assistant_toolcall_message(message: Any) -> dict:
@@ -154,9 +140,7 @@ def _assistant_toolcall_message(message: Any) -> dict:
                 "type": "function",
                 "function": {
                     "name": tc.function.name,
-                    "arguments": redact_sensitive(tc.function.arguments)[0]
-                    if isinstance(tc.function.arguments, str)
-                    else json.dumps(_redact_tool_arguments(tc.function.arguments)),
+                    "arguments": _replay_tool_arguments(tc.function.name, tc.function.arguments),
                 },
             }
             for tc in message.tool_calls
@@ -165,7 +149,7 @@ def _assistant_toolcall_message(message: Any) -> dict:
 
 
 async def _run_tool_loop(
-    messages: list[dict], tool_schemas: list[dict], mcp: McpSession,
+    messages: list[dict], tool_schemas: list[dict], mcp: McpToolProvider,
     progress: ProgressCallback | None = None,
 ) -> str:
     """驱动「模型 → 工具 → 回填」循环，返回最终模型文本。
@@ -175,6 +159,8 @@ async def _run_tool_loop(
     去掉工具后再问一次模型，让它基于已有信息直接收尾。
     循环发生在单次 `_generate` 内部，不消耗 trip-generation 的校验重试预算。
     """
+    tool_schemas = available_tools(tool_schemas)
+    offered = {t["function"]["name"]: t["function"]["parameters"] for t in tool_schemas}
     # Ordinary MCP failures return empty text; the next model can already finalize.
     messages.append({"role": "user", "content": _MAP_EVIDENCE_NOTICE})
     resp = await client.llm_chat(messages, tools=tool_schemas)
@@ -187,12 +173,22 @@ async def _run_tool_loop(
             break
         messages.append(_assistant_toolcall_message(message))
         got_result = False
+        provider_failed = False
         for index, tool_call in enumerate(tool_calls):
-            arguments = _redact_tool_arguments(_parse_tool_arguments(tool_call))
             if progress is not None:
                 await progress(GenerationStage.GATHERING_INFORMATION)
             try:
-                tool_result = await mcp.call_tool(tool_call.function.name, arguments)
+                name = tool_call.function.name
+                try:
+                    arguments = validate_arguments(name, tool_call.function.arguments)
+                    if name not in offered:
+                        raise PolicyError("contract_unavailable")
+                    arguments = validate_arguments(name, arguments, offered[name])
+                except PolicyError as exc:
+                    execution = reject_tool_request(name, exc.reason)
+                else:
+                    execution = await mcp.execute_tool(name, arguments)
+                tool_result = execution.text
             except ModelAdmissionError:
                 raise
             except Exception as exc:
@@ -205,8 +201,11 @@ async def _run_tool_loop(
             result, _ = redact_sensitive(tool_result)
             if progress is not None:
                 await progress(GenerationStage.GENERATING)
-            if result.strip():
-                got_result = True
+            if execution.requested:
+                if execution.status == "success" and result.strip():
+                    got_result = True
+                else:
+                    provider_failed = True
             messages.append(
                 {
                     "role": "tool",
@@ -214,7 +213,10 @@ async def _run_tool_loop(
                     "content": result,
                 }
             )
-        consecutive_failures = 0 if got_result else consecutive_failures + 1
+        if got_result:
+            consecutive_failures = 0
+        elif provider_failed:
+            consecutive_failures += 1
         if consecutive_failures >= MAX_CONSECUTIVE_TOOL_FAILURES:
             trace.get_current_span().add_event(
                 "circuit_breaker.open",
@@ -306,7 +308,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
         # 避免每次 call_tool 都重新建连 + initialize（旧实现最大的无效开销）。
         try:
             mcp = await stack.enter_async_context(amap_bridge.open_session())
-            tool_schemas = await mcp.list_tools() if mcp is not None else None
+            tool_schemas = available_tools(await mcp.list_tools()) if mcp is not None else None
             reason = "no_tools" if mcp is not None else "unavailable"
         except ModelAdmissionError:
             raise

@@ -163,8 +163,10 @@ def planning_metrics() -> Generator[PlanningMetrics]:
         observation.finish(observation.result, observation.error_type)
 
 
-def record_mcp_result(result: str, error_type: str, duration: float) -> None:
-    attributes = {"result": result, "error_type": error_type}
+def record_mcp_result(
+    result: str, error_type: str, duration: float, *, requested: bool = False,
+) -> None:
+    attributes = {"result": result, "error_type": error_type, "requested": requested}
     _recorder.mcp_calls.add(1, attributes)
     _recorder.mcp_duration.record(duration, attributes)
 
