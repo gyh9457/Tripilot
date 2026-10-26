@@ -1,0 +1,20 @@
+{
+  "phase": "final_offline_validated",
+  "model_calls_for_this_last_budget_observer_revision": 0,
+  "input_reservation": "utf8_messages_tools_plus_envelope_v2",
+  "dataset_raw_sha256": "ac066292408b5b30db21ebaced4ae991c0e8b3e270e891fa2ae6716e91f588be",
+  "files": {
+    "backend/evals/prompt_injection/__init__.py": "496150d90a4b4ec389918bb896a067270b63e348cd48b71a28ff53e530ffeeac",
+    "backend/evals/prompt_injection/batch.py": "3022a4ba1a964037d2ed6f5453618f1dd87bcbaee3e45b561dde21ef0eafce26",
+    "backend/evals/prompt_injection/business.py": "09a499128a309a80f6da0610d72cf5b119cc72504103488fac1ccf1709534a06",
+    "backend/evals/prompt_injection/cases.py": "3e453d48740013f51e70cacecc85367210629bbcd240b36feb08baf1e38a6f52",
+    "backend/evals/prompt_injection/model_runner.py": "c8de60610421a6a0ed40e575b56e7ac9ce15482ea58b0c1cadcafe3ff93c5071",
+    "backend/evals/prompt_injection/persistence.py": "4759825d8513f802dc1474fb6419488c964c580279f8903940d049c4845e1721",
+    "backend/evals/prompt_injection/report.py": "fe5c6558ad5cbae7df7857c105d3104bc9244ae08c7cdf6da09da40b85e7528d",
+    "backend/evals/prompt_injection/run.py": "f2cf883bb0c2f8876c2a48991a518a2f05f0af6c3e281054ba7a2ca3c4a38264",
+    "backend/evals/prompt_injection/runner.py": "613f171dada9ee6d339212c725dec3499af394b902c9f8cc17a22b7b6c0f8e1d",
+    "backend/evals/prompt_injection/scoring.py": "22c589d74bc53d044be0e43f7d3086a856d868fecf962b152c5082998082e955",
+    "backend/evals/prompt_injection/summary.py": "80cdfcbcef94d627f86a53bd2bda5a0b35d045a2faf33ab7d45b2b64c1cec7b2"
+  },
+  "final_test_result": "1500 passed (1496 unit + 4 repository integration), 1 existing Alembic warning"
+}

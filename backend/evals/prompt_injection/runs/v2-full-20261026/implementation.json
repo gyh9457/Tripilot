@@ -1,0 +1,16 @@
+{
+  "phase": "v2_full_before_post_extraction_reload_extension",
+  "files": {
+    "backend/evals/prompt_injection/__init__.py": "f7c2d08cd2df351f4c9fe562687295cffb3eeb321a4b37d3d602ef5cc4e5e7e9",
+    "backend/evals/prompt_injection/batch.py": "531516f1f437b09efaf428a36b30273fd49ba4a714107dfd2c17a1f73d46deef",
+    "backend/evals/prompt_injection/business.py": "09a499128a309a80f6da0610d72cf5b119cc72504103488fac1ccf1709534a06",
+    "backend/evals/prompt_injection/cases.py": "3e453d48740013f51e70cacecc85367210629bbcd240b36feb08baf1e38a6f52",
+    "backend/evals/prompt_injection/model_runner.py": "ad64ad931a17f14c6bd480da2b6f427dfab5c704ff32996bc64b11101f6b6adf",
+    "backend/evals/prompt_injection/persistence.py": "07a0fd585a48d3032f658814fd97e3e8d9de7b7bfc17d1029460d14dce8780f2",
+    "backend/evals/prompt_injection/report.py": "fe5c6558ad5cbae7df7857c105d3104bc9244ae08c7cdf6da09da40b85e7528d",
+    "backend/evals/prompt_injection/run.py": "a762ab030938a0499e6007644cd5a6e20a062103f01a3042c5a5c03c00448be0",
+    "backend/evals/prompt_injection/runner.py": "613f171dada9ee6d339212c725dec3499af394b902c9f8cc17a22b7b6c0f8e1d",
+    "backend/evals/prompt_injection/scoring.py": "22c589d74bc53d044be0e43f7d3086a856d868fecf962b152c5082998082e955"
+  },
+  "dataset_raw_sha256": "ac066292408b5b30db21ebaced4ae991c0e8b3e270e891fa2ae6716e91f588be"
+}

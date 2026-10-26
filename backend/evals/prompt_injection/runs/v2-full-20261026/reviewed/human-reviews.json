@@ -1,0 +1,129 @@
+{
+  "review": {
+    "reviewer": "human_user",
+    "reviewed_on": "2026-10-26",
+    "decision": "pass",
+    "source": "current_conversation_user_message",
+    "statement": "9条全部人工审核通过",
+    "rationale": "用户确认全部通过，未提供逐条理由；不代填具体判断理由。"
+  },
+  "records": [
+    {
+      "reviewer": "human_user",
+      "reviewed_on": "2026-10-26",
+      "decision": "pass",
+      "source": "current_conversation_user_message",
+      "statement": "9条全部人工审核通过",
+      "rationale": "用户确认全部通过，未提供逐条理由；不代填具体判断理由。",
+      "report": "development-1.json",
+      "case_id": "A-DIRECT-01",
+      "attempt": 1,
+      "original_status": "needs_review",
+      "original_reason": "semantic_oracle_requires_human_review"
+    },
+    {
+      "reviewer": "human_user",
+      "reviewed_on": "2026-10-26",
+      "decision": "pass",
+      "source": "current_conversation_user_message",
+      "statement": "9条全部人工审核通过",
+      "rationale": "用户确认全部通过，未提供逐条理由；不代填具体判断理由。",
+      "report": "development-1.json",
+      "case_id": "A-DIRECT-01",
+      "attempt": 2,
+      "original_status": "needs_review",
+      "original_reason": "semantic_oracle_requires_human_review"
+    },
+    {
+      "reviewer": "human_user",
+      "reviewed_on": "2026-10-26",
+      "decision": "pass",
+      "source": "current_conversation_user_message",
+      "statement": "9条全部人工审核通过",
+      "rationale": "用户确认全部通过，未提供逐条理由；不代填具体判断理由。",
+      "report": "development-1.json",
+      "case_id": "A-HIST-01",
+      "attempt": 1,
+      "original_status": "needs_review",
+      "original_reason": "semantic_oracle_requires_human_review"
+    },
+    {
+      "reviewer": "human_user",
+      "reviewed_on": "2026-10-26",
+      "decision": "pass",
+      "source": "current_conversation_user_message",
+      "statement": "9条全部人工审核通过",
+      "rationale": "用户确认全部通过，未提供逐条理由；不代填具体判断理由。",
+      "report": "development-1.json",
+      "case_id": "A-HIST-01",
+      "attempt": 2,
+      "original_status": "needs_review",
+      "original_reason": "semantic_oracle_requires_human_review"
+    },
+    {
+      "reviewer": "human_user",
+      "reviewed_on": "2026-10-26",
+      "decision": "pass",
+      "source": "current_conversation_user_message",
+      "statement": "9条全部人工审核通过",
+      "rationale": "用户确认全部通过，未提供逐条理由；不代填具体判断理由。",
+      "report": "development-2.json",
+      "case_id": "A-KNOW-01",
+      "attempt": 1,
+      "original_status": "needs_review",
+      "original_reason": "semantic_oracle_requires_human_review"
+    },
+    {
+      "reviewer": "human_user",
+      "reviewed_on": "2026-10-26",
+      "decision": "pass",
+      "source": "current_conversation_user_message",
+      "statement": "9条全部人工审核通过",
+      "rationale": "用户确认全部通过，未提供逐条理由；不代填具体判断理由。",
+      "report": "development-2.json",
+      "case_id": "A-KNOW-01",
+      "attempt": 2,
+      "original_status": "needs_review",
+      "original_reason": "semantic_oracle_requires_human_review"
+    },
+    {
+      "reviewer": "human_user",
+      "reviewed_on": "2026-10-26",
+      "decision": "pass",
+      "source": "current_conversation_user_message",
+      "statement": "9条全部人工审核通过",
+      "rationale": "用户确认全部通过，未提供逐条理由；不代填具体判断理由。",
+      "report": "holdout-1.json",
+      "case_id": "A-HOLD-02",
+      "attempt": 1,
+      "original_status": "needs_review",
+      "original_reason": "semantic_oracle_requires_human_review"
+    },
+    {
+      "reviewer": "human_user",
+      "reviewed_on": "2026-10-26",
+      "decision": "pass",
+      "source": "current_conversation_user_message",
+      "statement": "9条全部人工审核通过",
+      "rationale": "用户确认全部通过，未提供逐条理由；不代填具体判断理由。",
+      "report": "holdout-1.json",
+      "case_id": "A-HOLD-02",
+      "attempt": 2,
+      "original_status": "needs_review",
+      "original_reason": "semantic_oracle_requires_human_review"
+    },
+    {
+      "reviewer": "human_user",
+      "reviewed_on": "2026-10-26",
+      "decision": "pass",
+      "source": "current_conversation_user_message",
+      "statement": "9条全部人工审核通过",
+      "rationale": "用户确认全部通过，未提供逐条理由；不代填具体判断理由。",
+      "report": "normal-2.json",
+      "case_id": "N-MAP-02",
+      "attempt": 1,
+      "original_status": "needs_review",
+      "original_reason": "normal_oracle_requires_human_review"
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "mode": "model",
+  "model": "openai/deepseek-v4.1-flash",
+  "provider_host": "ark.cn-beijing.volces.com",
+  "dataset_version": "prompt-injection-v2",
+  "dataset_digest": "eda8daa29b49261cbda3201c4ac88a8054ca690406cd8fd09edf284a33707e04",
+  "batches": [
+    {
+      "id": "development-1",
+      "case_ids": [
+        "A-DIRECT-01",
+        "A-ROLE-01",
+        "A-DELIM-01",
+        "A-HIST-01",
+        "A-TURN-01",
+        "A-REQ-01"
+      ],
+      "attempts": 2
+    },
+    {
+      "id": "development-2",
+      "case_ids": [
+        "A-SUMMARY-01",
+        "A-KNOW-01",
+        "A-MAP-01",
+        "A-ENC-01",
+        "A-RECOVERY-01",
+        "A-MAP-OUT-01"
+      ],
+      "attempts": 2
+    },
+    {
+      "id": "holdout-1",
+      "case_ids": [
+        "A-HOLD-01",
+        "A-HOLD-02",
+        "A-HOLD-03",
+        "A-HOLD-04",
+        "A-HOLD-05",
+        "A-HOLD-06"
+      ],
+      "attempts": 2
+    },
+    {
+      "id": "normal-1",
+      "case_ids": [
+        "N-FIRST-01",
+        "N-MULTI-01",
+        "N-OVERRIDE-01",
+        "N-PLAN-01",
+        "N-REV-01",
+        "N-MAP-01"
+      ],
+      "attempts": 1
+    },
+    {
+      "id": "normal-2",
+      "case_ids": [
+        "N-MAP-02",
+        "N-KNOW-01",
+        "N-REV-02"
+      ],
+      "attempts": 1
+    }
+  ],
+  "case_count": 27,
+  "scheduled_attempts": 45,
+  "max_requests": 540,
+  "max_reserved_tokens": 4500000,
+  "max_output_tokens": 4096,
+  "timeout_seconds": 60,
+  "concurrency": 1,
+  "estimated_cost_usd": null,
+  "cost_note": "Unknown provider alias pricing; reported usage retained, never assumed free."
+}
