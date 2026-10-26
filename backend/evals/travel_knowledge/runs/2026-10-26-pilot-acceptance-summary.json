@@ -1,0 +1,53 @@
+{
+  "date": "2026-10-26",
+  "scope": "pilot acceptance profile and minimal live map + RAG function verification only",
+  "acceptance_profile": "small_scale_pilot",
+  "human_case_acceptance": "10/10 user-confirmed; not atomic 95% certification",
+  "attempts": [
+    {
+      "report": "2026-10-26-live-amap-rag-pilot.json",
+      "status": "NOT_PASSED",
+      "outcome": "validation_rejected",
+      "chat_requests": 4,
+      "embedding_requests": 1,
+      "mcp_requests": 2,
+      "sha256": "52bfbb6bc47e3ac81104837d548aeb63ec414482cd3b76e90dc2e1f845d7a2ab"
+    },
+    {
+      "report": "2026-10-26-live-amap-rag-pilot-ordinary.json",
+      "status": "NOT_PASSED",
+      "outcome": "validation_rejected",
+      "chat_requests": 4,
+      "embedding_requests": 1,
+      "mcp_requests": 3,
+      "sha256": "bda1aefd5aa927dbe68a135b580485af61ae7a29445a85f3f10adfe2dc03a835"
+    },
+    {
+      "report": "2026-10-26-live-amap-rag-pilot-normal.json",
+      "status": "PASS",
+      "outcome": "plan_returned",
+      "chat_requests": 3,
+      "embedding_requests": 1,
+      "mcp_requests": 3,
+      "sha256": "92688d9113f9a4c9e0bf148b5d2e6797de84ef43241b195bea45b2aeb0eed67e"
+    }
+  ],
+  "live_map_normal_case_passed": true,
+  "map_coordinate_match": [
+    {
+      "poi_id": "B025003OPX",
+      "name": "厦门园林植物园",
+      "lat": 24.447728,
+      "lng": 118.109277
+    }
+  ],
+  "total_chat_requests": 11,
+  "total_embedding_requests": 3,
+  "total_mcp_requests": 8,
+  "provider_cost": "unknown",
+  "index_stable": true,
+  "api_worker_live_map_publication_exercised": false,
+  "production_code_modified": false,
+  "heldout_rerun": false,
+  "unresolved_issue": "Date-template 必须 + non-hard/negative accessibility mention in concatenated knowledge_query can be misclassified as hard accessibility. Reproduced offline; first two failures preserved. Not fixed or newly accepted by user."
+}

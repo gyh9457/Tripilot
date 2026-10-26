@@ -1,0 +1,68 @@
+{
+  "status": "PASS",
+  "method": "Offline coordinate-field correction against unchanged real-service report; no additional external calls",
+  "original_report": "2026-10-26-live-amap-rag-accessibility-fixed.json",
+  "original_report_sha256": "e5771f80a851e6719d55981b74f359b087a2c3e3e9fd437fb7cf4f303b50d5e5",
+  "original_probe_status": "NOT_PASSED",
+  "original_probe_limitation": "Checker only understood lat/lng, but serialized Location uses latitude/longitude",
+  "checks": {
+    "plan_returned": true,
+    "actual_map_response": true,
+    "botanical_poi_observed": true,
+    "document_citation_attached": true,
+    "index_stable": true,
+    "map_plan_coordinate_matches": true
+  },
+  "coordinate_matches": [
+    {
+      "poi_id": "B025003OPX",
+      "name": "厦门园林植物园",
+      "longitude": 118.109277,
+      "latitude": 24.447728,
+      "location_fields": [
+        "longitude",
+        "latitude"
+      ]
+    }
+  ],
+  "chat_requests": 3,
+  "mcp_requests": 2,
+  "embedding_usage": {
+    "retrieval_calls": 4,
+    "provider_tokens": 250,
+    "provider_requests": 1,
+    "provider_cost": null,
+    "status": "observed_retriever_stats",
+    "observations": [
+      {
+        "provider_requests": 1,
+        "provider_tokens": 250,
+        "provider_cost": null,
+        "retrieval_mode": "hybrid"
+      },
+      {
+        "provider_requests": 0,
+        "provider_tokens": 0,
+        "provider_cost": 0,
+        "retrieval_mode": "hybrid"
+      },
+      {
+        "provider_requests": 0,
+        "provider_tokens": 0,
+        "provider_cost": 0,
+        "retrieval_mode": "hybrid"
+      },
+      {
+        "provider_requests": 0,
+        "provider_tokens": 0,
+        "provider_cost": 0,
+        "retrieval_mode": "hybrid"
+      }
+    ],
+    "omitted_observations": 0
+  },
+  "production_files_sha256": {
+    "backend/src/infrastructure/llm/graph.py": "313bd7455102b9986a8a54809a8b3fb201b8b88ef352cc8233b0f3063d21d24c",
+    "backend/src/infrastructure/llm/knowledge.py": "fcbed4ad524a062465792a65fcf30623ff9eb9dc21f9fe58da194c9b9b2e517a"
+  }
+}

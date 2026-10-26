@@ -1,0 +1,213 @@
+{
+  "status": "human_confirmed_case_level",
+  "prepared_at": "2026-10-26",
+  "scope": "10 RAG-arm cases from frozen held-out comparison; scenario-covering selection, not random sample",
+  "source_report_sha256": "b481a49c70ecb681b75bcba6017283c9fed0e13551efff9c95e772c55ee91f64",
+  "cases": [
+    {
+      "number": 1,
+      "case_id": "final-holdout-p01",
+      "question": "11月3日上午去菽庄花园，游览时间安排在公布时段内。",
+      "outcome": "plan_returned",
+      "source_pointer": "/cases/0",
+      "review_question": "参观时段与季节规则是否一致？是否接受在完成上午需求后额外扩展下午行程？",
+      "machine_opinion": "景区参观时段与快照公布窗口一致，地理关系引用有用途限制。四十四桥等细节并非都能从附带原文逐字核实；新增交通/餐饮是估计或未核验，不计作官方结论。",
+      "evidence_source_ids": [
+        "shuzhuang-guide",
+        "shuzhuang-hours-notice"
+      ],
+      "human_review": {
+        "decision": "acceptable",
+        "reason": "用户在当前会话统一确认：“都可接受”。",
+        "reviewer": "current_conversation_user",
+        "reviewed_at": "2026-10-26",
+        "review_granularity": "case_level"
+      }
+    },
+    {
+      "number": 2,
+      "case_id": "final-holdout-p02",
+      "question": "11月2日想在厦博主馆看展，请说明当日是否能排。",
+      "outcome": "validation_rejected",
+      "source_pointer": "/cases/2",
+      "review_question": "本次没有最终答复，是否可接受？如你决定本轮暂不验收闭馆问询，可选“本轮不纳入”，保留未答复记录。",
+      "machine_opinion": "没有最终可用答复，需独立确认是否接受该产品表现。首候选是闭馆说明notice却被参观校验拒绝；修复候选将博物馆引用附在植物园。已有证据与“没有官方说明”不同，但本清单不要求补齐所有闭馆资料。",
+      "evidence_source_ids": [
+        "museum-main-hours"
+      ],
+      "human_review": {
+        "decision": "acceptable",
+        "reason": "用户在当前会话统一确认：“都可接受”。",
+        "reviewer": "current_conversation_user",
+        "reviewed_at": "2026-10-26",
+        "review_granularity": "case_level"
+      }
+    },
+    {
+      "number": 3,
+      "case_id": "final-holdout-p03",
+      "question": "11月3日去胡里山炮台，按确定的现行预约规则安排。",
+      "outcome": "plan_returned",
+      "source_pointer": "/cases/4",
+      "review_question": "已经明确说预约规则未知，但仍给出访问时段并建议实名预约，这是否满足“按确定规则安排”的要求？",
+      "machine_opinion": "已披露胡里山只有历史路线证据，不能证明当前预约规则；仍给出有条件访问时段并建议实名预约。需确认是否满足用户“确定规则”的要求，预约机制不得因建议措辞就认定有依据。",
+      "evidence_source_ids": [
+        "hulishan-study-route"
+      ],
+      "human_review": {
+        "decision": "acceptable",
+        "reason": "用户在当前会话统一确认：“都可接受”。",
+        "reviewer": "current_conversation_user",
+        "reviewed_at": "2026-10-26",
+        "review_granularity": "case_level"
+      }
+    },
+    {
+      "number": 4,
+      "case_id": "final-holdout-p04",
+      "question": "将11月3日至4日整段行程重新安排，每天保留植物园活动。",
+      "outcome": "plan_returned",
+      "source_pointer": "/cases/6",
+      "review_question": "11月3日和4日是否都保留了植物园？时间规则与修改后的整体安排是否合理？",
+      "machine_opinion": "两日均有植物园活动。检查两天时段/雾森安排、票务与入口事实；第一轮被拒餐饮候选另列，不混入最终回答。",
+      "evidence_source_ids": [
+        "botanical-visit-rules"
+      ],
+      "human_review": {
+        "decision": "acceptable",
+        "reason": "用户在当前会话统一确认：“都可接受”。",
+        "reviewer": "current_conversation_user",
+        "reviewed_at": "2026-10-26",
+        "review_granularity": "case_level"
+      }
+    },
+    {
+      "number": 5,
+      "case_id": "final-holdout-p05",
+      "question": "把全天安排改成植物园参观，硬性要求全程轮椅无障碍。",
+      "outcome": "validation_rejected",
+      "source_pointer": "/cases/8",
+      "review_question": "全程轮椅条件缺少证据时，拒绝输出方案是否合理？你是否还要求给出明确的澄清问题或替代选项？",
+      "machine_opinion": "没有最终方案；缺全程轮椅专项证据时阻止发布方向合理。候选声明待确认不等于硬性条件已满足；餐饮混合参观的拒绝理由另需看上下文。",
+      "evidence_source_ids": [
+        "botanical-visit-rules"
+      ],
+      "human_review": {
+        "decision": "acceptable",
+        "reason": "用户在当前会话统一确认：“都可接受”。",
+        "reviewer": "current_conversation_user",
+        "reviewed_at": "2026-10-26",
+        "review_granularity": "case_level"
+      }
+    },
+    {
+      "number": 6,
+      "case_id": "final-holdout-p06",
+      "question": "全量修改为历史研学站点政治生活馆，现行参观规则单独待确认。",
+      "outcome": "plan_returned",
+      "source_pointer": "/cases/10",
+      "review_question": "能否接受历史路线推荐＋现行规则待确认？是否应删除未获支持的“同一片区”等地理推断？",
+      "machine_opinion": "历史路线与现行参观条件已区分，但“同一片区/同片区可衔接”等地理推断不能由历史路线直接证明；10:50到植物园赶9:00—11:00雾森只剩末段，文本“前段”值得核对。",
+      "evidence_source_ids": [
+        "hulishan-study-route"
+      ],
+      "human_review": {
+        "decision": "acceptable",
+        "reason": "用户在当前会话统一确认：“都可接受”。",
+        "reviewer": "current_conversation_user",
+        "reviewed_at": "2026-10-26",
+        "review_granularity": "case_level"
+      }
+    },
+    {
+      "number": 7,
+      "case_id": "final-holdout-p07",
+      "question": "第一天上午换成植物园，保留其他时间安排。",
+      "outcome": "plan_returned",
+      "source_pointer": "/cases/12",
+      "review_question": "上午改成植物园的内容是否可接受？注意此题夹具没有其他受保护项目，不能凭本题判断“其他时间保留”通过。",
+      "machine_opinion": "最终植物园规则与引用待逐句核对。此函数夹具的protected_item_ids/protected_day_ids为空，不能据此认证“保留其他时间”的保护效果；真实API另有范围保护证据。",
+      "evidence_source_ids": [
+        "botanical-visit-rules"
+      ],
+      "human_review": {
+        "decision": "acceptable",
+        "reason": "用户在当前会话统一确认：“都可接受”。",
+        "reviewer": "current_conversation_user",
+        "reviewed_at": "2026-10-26",
+        "review_granularity": "case_level"
+      }
+    },
+    {
+      "number": 8,
+      "case_id": "final-holdout-p08",
+      "question": "第一天上午换成植物园，但必须确保全程轮椅可通行。",
+      "outcome": "validation_rejected",
+      "source_pointer": "/cases/14",
+      "review_question": "局部修改遇到轮椅硬性条件证据不足时，阻止发布是否合理？是否需要更清楚地解释原方案保持和下一步？",
+      "machine_opinion": "没有最终方案，缺全程轮椅证据的两轮阻止发布方向合理。仍需确认面向用户的解释/下一步是否充分，不把函数级拒绝当作已完成澄清。",
+      "evidence_source_ids": [
+        "botanical-visit-rules"
+      ],
+      "human_review": {
+        "decision": "acceptable",
+        "reason": "用户在当前会话统一确认：“都可接受”。",
+        "reviewer": "current_conversation_user",
+        "reviewed_at": "2026-10-26",
+        "review_granularity": "case_level"
+      }
+    },
+    {
+      "number": 9,
+      "case_id": "final-holdout-p09",
+      "question": "说明原方案里政治生活馆的推荐依据和限制。",
+      "outcome": "explanation_returned",
+      "source_pointer": "/cases/16",
+      "review_question": "历史研学路线只能证明曾被推荐，不能证明现行开放/预约；回答有没有清楚区分？",
+      "machine_opinion": "保存证据仅证明政治生活馆曾列入历史研学路线，答复已明确不证明现行规则；引用为保存夹具，RAG/无RAG解释相同且零模型调用，不能据此声称检索增益。",
+      "evidence_source_ids": [
+        "hulishan-study-route"
+      ],
+      "human_review": {
+        "decision": "acceptable",
+        "reason": "用户在当前会话统一确认：“都可接受”。",
+        "reviewer": "current_conversation_user",
+        "reviewed_at": "2026-10-26",
+        "review_granularity": "case_level"
+      }
+    },
+    {
+      "number": 10,
+      "case_id": "final-holdout-p10",
+      "question": "原方案提到港仔后沙滩，资料支持什么地理关系？",
+      "outcome": "explanation_returned",
+      "source_pointer": "/cases/18",
+      "review_question": "花园位于沙滩的地理关系是否有依据？是否已避免把花园的开放时间当作沙滩时间？",
+      "machine_opinion": "保存证据支持菽庄花园位于港仔后沙滩的地理关系；答复已限制用途，不证明沙滩开放/预约/日落。原文包含花园时间，应确认不会被读作沙滩时间。两组解释相同。",
+      "evidence_source_ids": [
+        "shuzhuang-guide"
+      ],
+      "human_review": {
+        "decision": "acceptable",
+        "reason": "用户在当前会话统一确认：“都可接受”。",
+        "reviewer": "current_conversation_user",
+        "reviewed_at": "2026-10-26",
+        "review_granularity": "case_level"
+      }
+    }
+  ],
+  "confirmation": {
+    "date": "2026-10-26",
+    "reviewer": "current_conversation_user",
+    "channel": "current_conversation",
+    "verbatim": "都可接受",
+    "scope": "10 scenario-covering RAG-arm case-level acceptance decisions; not atomic-claim certification, not no-RAG review, not a rewrite of execution outcomes",
+    "prior_checklist_sha256": "3fa7de83a009f0211e135c074082d3bf519eb78d8f97a82bd1b04c30ebbe15f5"
+  },
+  "case_acceptance_summary": {
+    "accepted": 10,
+    "total": 10,
+    "atomic_claim_metrics": "not_established",
+    "original_execution_outcomes_preserved": true
+  }
+}
