@@ -158,6 +158,8 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
 
     # Chinese embedding model (configured independently from the chat model).
+    knowledge_eval_report_dir: str = "var/knowledge-evals"
+    knowledge_eval_admin_user_ids: str = ""
     knowledge_enabled: bool = False
     embedding_provider: str = "openai"
     embedding_base_url: str = ""

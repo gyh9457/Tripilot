@@ -1,0 +1,727 @@
+{
+  "review_status": "pending_human_review",
+  "reviewer": null,
+  "reviewed_at": null,
+  "cases": [
+    {
+      "case_id": "knowledge-001",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-002",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-003",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-004",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-005",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-006",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-007",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-008",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-009",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-010",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-011",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-012",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-013",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-014",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-015",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-016",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-017",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-018",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-019",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-020",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-021",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-022",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-023",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-024",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-025",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-026",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-027",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-028",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-029",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-030",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-031",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-032",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-033",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-034",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-035",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-036",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-037",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-038",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-039",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-040",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-041",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-042",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-043",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-044",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-045",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-046",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-047",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-048",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-049",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-050",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-051",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-052",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-053",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-054",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-055",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-056",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-057",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-058",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-059",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    },
+    {
+      "case_id": "knowledge-060",
+      "claims": [],
+      "checks": {
+        "rules_actually_satisfied": null,
+        "hard_condition_evidence": null,
+        "unknowns_visible": null,
+        "out_of_scope_content_preserved": null,
+        "out_of_scope_citations_preserved": null
+      },
+      "notes": null
+    }
+  ]
+}

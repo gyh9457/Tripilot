@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from typing import Annotated
 
 import redis.asyncio as aioredis
 from fastapi import Depends, Request
@@ -195,3 +196,30 @@ def get_planning_activity_use_cases():
     from src.application.use_cases.planning_activity_use_cases import PlanningActivityUseCases
     from src.infrastructure.persistence.planning_activity import SQLPlanningActivity
     return PlanningActivityUseCases(SQLPlanningActivity())
+
+
+def get_evaluation_access(user: Annotated[User, Depends(get_current_user)]) -> bool:
+    from uuid import UUID
+    try:
+        allowed = {UUID(value.strip()) for value in
+                   settings.knowledge_eval_admin_user_ids.split(',') if value.strip()}
+    except ValueError:
+        return False
+    return user.id in allowed
+
+
+def require_evaluation_admin(
+    user: Annotated[User, Depends(get_current_user)],
+    allowed: Annotated[bool, Depends(get_evaluation_access)],
+) -> User:
+    from fastapi import HTTPException
+    if not allowed:
+        raise HTTPException(status_code=403, detail='Evaluation access denied')
+    return user
+
+
+def get_evaluation_use_cases():
+    from src.application.use_cases.knowledge_evaluation_use_cases import KnowledgeEvaluationUseCases
+    from src.infrastructure.evaluations.repository import FileKnowledgeEvaluationRepository
+    return KnowledgeEvaluationUseCases(
+        FileKnowledgeEvaluationRepository(settings.knowledge_eval_report_dir))

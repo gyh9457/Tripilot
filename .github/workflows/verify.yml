@@ -72,12 +72,22 @@ jobs:
         run: ./scripts/verify-migrations.sh
       - name: Run all backend tests
         run: make verify-backend PYTEST_ARGS="--junitxml=test-results/pytest.xml"
+      - name: Verify knowledge planning contracts without paid providers
+        working-directory: backend
+        env:
+          KNOWLEDGE_ENABLED: "false"
+          LLM_API_KEY: ""
+          EMBEDDING_API_KEY: ""
+          AMAP_MCP_KEY: ""
+        run: uv run python -m evals.travel_knowledge.run --mode contract --split dev --knowledge compare --require-complete --output test-results/knowledge-contract.json
       - name: Upload backend test report
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: backend-test-report
-          path: backend/test-results/pytest.xml
+          path: |
+            backend/test-results/pytest.xml
+            backend/test-results/knowledge-contract.json
           retention-days: 7
           if-no-files-found: warn
 

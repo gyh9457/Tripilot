@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { api } from '@/lib/api';
 import { SettingsMenu } from '@/components/layout/settings-menu';
 
 // settings-menu 5：覆盖设置图标下拉菜单与系统设置弹窗的交互。
@@ -23,6 +24,25 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('SettingsMenu', () => {
+  it('仅对已授权用户展示内部评测入口', async () => {
+    const access = vi.spyOn(api.knowledgeEvals, 'access').mockResolvedValue({ allowed: true });
+    const user = userEvent.setup();
+    render(<SettingsMenu />);
+    await openMenu(user);
+    expect(await screen.findByRole('menuitem', { name: '旅行知识评测' })).toHaveAttribute('href', '/internal/knowledge-evals');
+    access.mockRestore();
+  });
+
+  it('未授权时隐藏内部评测入口', async () => {
+    const access = vi.spyOn(api.knowledgeEvals, 'access').mockResolvedValue({ allowed: false });
+    const user = userEvent.setup();
+    render(<SettingsMenu />);
+    await openMenu(user);
+    await waitFor(() => expect(access).toHaveBeenCalled());
+    expect(screen.queryByText('旅行知识评测')).not.toBeInTheDocument();
+    access.mockRestore();
+  });
+
   it('渲染设置触发按钮', () => {
     render(<SettingsMenu />);
     expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();

@@ -9,7 +9,7 @@ from src.infrastructure.observability.metrics import get_metrics_provider, shutd
 from src.infrastructure.observability.tracing import configure_observability, current_trace_id
 from src.presentation.access_boundary import AccessBoundaryMiddleware
 from src.presentation.error_handlers import register_exception_handlers
-from src.presentation.routes import auth, conversations, health, trips, usage, operations
+from src.presentation.routes import auth, conversations, health, trips, usage, operations, knowledge_evaluations
 
 
 @asynccontextmanager
@@ -55,6 +55,7 @@ def create_app() -> FastAPI:
     app.include_router(trips.router, prefix="/api/v1")
     app.include_router(usage.router, prefix="/api/v1")
     app.include_router(operations.router, prefix="/api/v1")
+    app.include_router(knowledge_evaluations.router, prefix="/api/v1")
 
     FastAPIInstrumentor.instrument_app(
         app,

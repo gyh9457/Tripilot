@@ -290,6 +290,13 @@ export interface ModelUsage {
 }
 
 export const api = {
+  knowledgeEvals: {
+    access: () => request<{ allowed: boolean }>('/internal/knowledge-evals/access'),
+    runs: () => request<{ runs: import('@/lib/knowledge-evals').EvalRunSummary[] }>('/internal/knowledge-evals/runs'),
+    run: (id: string) => request<import('@/lib/knowledge-evals').EvalRun>(`/internal/knowledge-evals/runs/${encodeURIComponent(id)}`),
+    compare: (id: string, baseline: string) => request<import('@/lib/knowledge-evals').EvalComparison>(`/internal/knowledge-evals/runs/${encodeURIComponent(id)}/compare/${encodeURIComponent(baseline)}`),
+    review: (id: string, row: number, data: { judgments: import('@/lib/knowledge-evals').Judgments; notes: string }) => request<import('@/lib/knowledge-evals').EvalReview>(`/internal/knowledge-evals/runs/${encodeURIComponent(id)}/reviews/${row}`, { method: 'PUT', body: JSON.stringify(data) }),
+  },
   operations: {
     get: (id: string, signal?: AbortSignal) => request<OperationStatus>(`/operations/${id}`, { signal }),
     cancel: (id: string) => request<OperationStatus>(`/operations/${id}/cancel`, { method: 'POST' }),
