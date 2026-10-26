@@ -1,6 +1,7 @@
-from src.domain.exceptions import ModelAdmissionError
-from src.application.planning_activity import phase, fallback, current_activity
 from uuid import uuid4
+
+from src.application.planning_activity import ActivityRecorder, current_activity, fallback, phase
+from src.domain.exceptions import ModelAdmissionError
 
 """行程生成的 LangGraph 编排。
 
@@ -16,6 +17,7 @@ from uuid import uuid4
 
 import json
 import logging
+from contextlib import AsyncExitStack
 from typing import Any, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
@@ -28,8 +30,14 @@ from src.domain.services.text_redaction import redact_sensitive
 from src.domain.value_objects.generation_progress import GenerationStage, ProgressCallback
 from src.domain.value_objects.planning_context import PlanningContext
 from src.infrastructure.llm import client
+from src.infrastructure.llm.knowledge import KnowledgeBundle, gather_knowledge, validate_knowledge
 from src.infrastructure.llm.mcp_bridge import McpSession, amap_bridge
-from src.infrastructure.llm.prompts import SYSTEM_PROMPT, build_context_messages, build_user_prompt
+from src.infrastructure.llm.prompts import (
+    SYSTEM_PROMPT,
+    build_context_messages,
+    build_date_requirements,
+    build_user_prompt,
+)
 from src.infrastructure.llm.schemas import TripPlan
 from src.infrastructure.observability.generation import record_retry
 
@@ -52,10 +60,16 @@ _MAX_ERRORS_IN_FEEDBACK = 10
 
 _FEEDBACK_HEADER = "\n\n上一次的输出未通过校验,请修正以下问题后重新输出完整的 JSON:\n"
 
+_MAP_EVIDENCE_NOTICE = (
+    "不得编造或声称已核验餐厅、线路耗时、船班、日落时刻或专项设施营业时间；"
+    "缺少实际证据时，只能给出明确标记为估计或待确认的建议。"
+)
+
 # 熔断后追加给模型的收尾指令：明确「不要再调用工具」。
 _TOOL_FAILURE_NOTICE = (
-    "地图查询工具当前不可用，连续的调用都没有返回有效结果。"
+    "地图查询工具当前不可用。"
     "请直接依据你已有的知识和上述对话中已获得的信息，输出完整的 JSON 行程，不要再调用任何工具。"
+    + _MAP_EVIDENCE_NOTICE
 )
 
 
@@ -70,6 +84,8 @@ class PlanState(TypedDict):
     messages: list[dict] | None
     context: PlanningContext | None
     progress: ProgressCallback | None
+    knowledge: KnowledgeBundle
+    knowledge_query: str
 
 
 class ItineraryPlanError(Exception):
@@ -78,6 +94,10 @@ class ItineraryPlanError(Exception):
     def __init__(self, errors: list[str]) -> None:
         super().__init__("; ".join(errors) or "行程生成结果未通过校验")
         self.errors = errors
+
+
+class _McpToolError(Exception):
+    """Only errors raised by a map tool can select the map fallback."""
 
 
 def _validation_messages(exc: ValidationError) -> list[str]:
@@ -149,6 +169,8 @@ async def _run_tool_loop(
     去掉工具后再问一次模型，让它基于已有信息直接收尾。
     循环发生在单次 `_generate` 内部，不消耗 trip-generation 的校验重试预算。
     """
+    # Ordinary MCP failures return empty text; the next model can already finalize.
+    messages.append({"role": "user", "content": _MAP_EVIDENCE_NOTICE})
     resp = await client.llm_chat(messages, tools=tool_schemas)
     steps = 0
     consecutive_failures = 0
@@ -159,11 +181,22 @@ async def _run_tool_loop(
             break
         messages.append(_assistant_toolcall_message(message))
         got_result = False
-        for tool_call in tool_calls:
+        for index, tool_call in enumerate(tool_calls):
             arguments = _redact_tool_arguments(_parse_tool_arguments(tool_call))
             if progress is not None:
                 await progress(GenerationStage.GATHERING_INFORMATION)
-            result, _ = redact_sensitive(await mcp.call_tool(tool_call.function.name, arguments))
+            try:
+                tool_result = await mcp.call_tool(tool_call.function.name, arguments)
+            except ModelAdmissionError:
+                raise
+            except Exception as exc:
+                # A chat fallback still needs a result for every pending tool_call.
+                messages.extend({
+                    "role": "tool", "tool_call_id": pending.id,
+                    "content": "地图查询失败或未执行，无可用结果。",
+                } for pending in tool_calls[index:])
+                raise _McpToolError from exc
+            result, _ = redact_sensitive(tool_result)
             if progress is not None:
                 await progress(GenerationStage.GENERATING)
             if result.strip():
@@ -225,14 +258,18 @@ async def _generate(state: PlanState) -> dict[str, Any]:
     prior = state["messages"]
     if prior is not None:
         repair_id = uuid4()
-        recorder = current_activity()
+        recorder = cast(ActivityRecorder | None, current_activity())
         if recorder:
             await recorder.emit(repair_id, 'repair', 'validation_repair', 'running')
         record_retry()
         trace.get_current_span().add_event(
             "retry", {"component": "langgraph", "reason": "validation"}
         )
-        feedback = (_FEEDBACK_HEADER + _format_errors(errors)) if errors else ""
+        feedback = (_FEEDBACK_HEADER + _format_errors(errors)
+                    + "\n" + build_date_requirements(state["trip"])) if errors else ""
+        knowledge = state.get('knowledge')
+        if feedback and knowledge and knowledge.enabled:
+            feedback += '\n' + knowledge.citation_guidance
         messages = list(prior)  # 复制，避免就地改 state
         if feedback:
             messages.append({"role": "user", "content": feedback})
@@ -252,52 +289,61 @@ async def _generate(state: PlanState) -> dict[str, Any]:
                     {"role": "user", "content": prompt},
                 ])
 
+    knowledge = state.get('knowledge')
+    if knowledge and knowledge.enabled:
+        messages.append({'role': 'user', 'content': knowledge.prompt})
+        prompt += knowledge.prompt
+
+    stack = AsyncExitStack()
+    content: str | None = None
+    map_error = False
+    reason = "unavailable"
     try:
         # 一次生成内复用同一条 MCP 连接：schema 拉取与所有工具调用走同一会话，
         # 避免每次 call_tool 都重新建连 + initialize（旧实现最大的无效开销）。
-        async with amap_bridge.open_session() as mcp:
-            if mcp is None:
-                await fallback()
-                # 未配置 key / 连接失败：保持原纯模型行为
-                trace.get_current_span().add_event(
-                    "degradation",
-                    {"from": "mcp", "to": "llm", "reason": "unavailable"},
-                )
-                raw = (await client.llm_chat(messages)).choices[0].message.content or "" if context is not None else await client.llm_complete(SYSTEM_PROMPT, prompt)
-                result = await _pack_result(raw, state["attempts"], progress)
-                result["messages"] = messages
-                return result
-            tool_schemas = await mcp.list_tools()
-            if not tool_schemas:
-                await fallback()
-                trace.get_current_span().add_event(
-                    "degradation",
-                    {"from": "mcp", "to": "llm", "reason": "no_tools"},
-                )
-                raw = (await client.llm_chat(messages)).choices[0].message.content or "" if context is not None else await client.llm_complete(SYSTEM_PROMPT, prompt)
-                result = await _pack_result(raw, state["attempts"], progress)
-                result["messages"] = messages
-                return result
-            content = await _run_tool_loop(messages, tool_schemas, mcp, progress)
-    except ModelAdmissionError:
-        raise
-    except Exception:  # noqa: BLE001 — supplier failures use the existing fallback
+        try:
+            mcp = await stack.enter_async_context(amap_bridge.open_session())
+            tool_schemas = await mcp.list_tools() if mcp is not None else None
+            reason = "no_tools" if mcp is not None else "unavailable"
+        except ModelAdmissionError:
+            raise
+        except Exception:  # noqa: BLE001 — only MCP session setup/schema failures
+            map_error = True
+            mcp, tool_schemas = None, None
+        if mcp is not None and tool_schemas:
+            try:
+                content = await _run_tool_loop(messages, tool_schemas, mcp, progress)
+            except _McpToolError:
+                map_error = True
+    finally:
+        # Close separately so a model failure never enters the map error handler.
+        # A simultaneous close failure must not replace the original model error.
+        try:
+            await stack.aclose()
+        except ModelAdmissionError:
+            raise
+        except Exception:  # noqa: BLE001 — only MCP session cleanup failures
+            map_error = True
+
+    if content is None or map_error:
         await fallback()
-        if progress is not None:
+        if progress is not None and map_error:
             await progress(GenerationStage.GENERATING)
-        logger.warning("高德 MCP 工具循环异常，降级纯模型")
+        if map_error:
+            reason = "tool_loop_error"
+            logger.warning("高德 MCP 工具循环异常，降级纯模型")
         trace.get_current_span().add_event(
             "degradation",
-            {"from": "mcp", "to": "llm", "reason": "tool_loop_error"},
+            {"from": "mcp", "to": "llm", "reason": reason},
         )
-        raw = (await client.llm_chat(messages)).choices[0].message.content or "" if context is not None else await client.llm_complete(SYSTEM_PROMPT, prompt)
-        result = await _pack_result(raw, state["attempts"], progress)
-        result["messages"] = messages
-        return result
+        messages.append({"role": "user", "content": _TOOL_FAILURE_NOTICE})
+        content = ((await client.llm_chat(messages)).choices[0].message.content or ""
+                   if context is not None else await client.llm_complete(
+                       SYSTEM_PROMPT, prompt + "\n" + _TOOL_FAILURE_NOTICE))
 
     result = await _pack_result(content, state["attempts"], progress)
     # 回写累计 messages（含工具结果），供校验失败重试复用，避免重跑工具循环。
-    result["messages"] = messages
+    result["messages"] = [*messages, {'role': 'assistant', 'content': redact_sensitive(content)[0]}]
     return result
 
 
@@ -317,6 +363,17 @@ async def _validate(state: PlanState) -> dict[str, Any]:
         if not day.items:
             errors.append(f"第 {idx} 天没有任何安排,请至少安排 1 个地点")
 
+    knowledge = state.get('knowledge')
+    if knowledge is not None:
+        if knowledge.enabled:
+            from datetime import timedelta
+            for idx, day in enumerate(plan.days):
+                expected = (trip.date_range.start_date + timedelta(days=idx)).isoformat()
+                if day.date is None:
+                    day.date = expected
+                elif day.date != expected:
+                    errors.append(f'第{idx + 1}天日期应为{expected}，不能改变日期绕过参观条件')
+        errors.extend(validate_knowledge(plan, knowledge, state.get('knowledge_query', '')))
     trace.get_current_span().set_attribute("tripilot.validation.error_count", len(errors))
     return {"errors": errors}
 
@@ -352,6 +409,13 @@ async def plan_itinerary(
     messages 一并返回,供上层(planner.generate)在持久化前抽取封面图复用——
     否则含工具结果的消息会被封死在 LangGraph 内部状态里,无法在 graph 之外访问。
     """
+    # Keep user requirements separate from system date/output instructions.
+    knowledge_query = ''
+    if context is not None:
+        knowledge_query = context.latest_user_text
+        if context.requirement:
+            knowledge_query += '\n' + '\n'.join(context.requirement.constraints + context.requirement.travelers)
+    knowledge = await gather_knowledge(trip, build_user_prompt(trip) + '\n' + knowledge_query)
     with tracer.start_as_current_span("langgraph.invoke", record_exception=False):
         state = await _GRAPH.ainvoke(
             {
@@ -363,6 +427,8 @@ async def plan_itinerary(
                 "messages": None,
                 "context": context,
                 "progress": progress,
+                "knowledge": knowledge,
+                "knowledge_query": knowledge_query,
             }
         )
     if state["plan"] is None or state["errors"]:

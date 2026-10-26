@@ -749,3 +749,28 @@ def test_ambiguous_short_place_name_does_not_choose_or_expand_targets(trip):
     assert (
         resolve_revision(trip, "修改第一天全天，移除鼓浪屿并换成其他活动").mode == "clarification"
     )
+
+
+def test_knowledge_evidence_roundtrip_and_replacement(trip):
+    evidence = [{"title": "官方指南", "url": "https://example.gov.cn/a", "publisher": "文旅局"}]
+    trip.days[0].items[0].knowledge_evidence = evidence
+    trip.days[0].items[0].knowledge_unknowns = ["开放时间未确认"]
+    restored = trip_from_snapshot(snapshot_trip(trip))
+    assert restored.days[0].items[0].knowledge_evidence == evidence
+    assert restored.days[0].items[0].knowledge_unknowns == ["开放时间未确认"]
+    result = merge_revision(trip, scope(trip), [candidate(trip, knowledge_evidence=evidence, knowledge_unknowns=["票价待确认"])])
+    replacement = next(i for i in result.trip.days[1].items if i.name == "博物馆")
+    assert replacement.knowledge_evidence == evidence
+    assert replacement.knowledge_unknowns == ["票价待确认"]
+    assert result.trip.days[0].items[0].knowledge_evidence == evidence
+
+
+def test_legacy_snapshot_defaults_knowledge_fields(trip):
+    snapshot = snapshot_trip(trip)
+    for day in snapshot["days"]:
+        for saved in day["items"]:
+            saved.pop("knowledge_evidence", None)
+            saved.pop("knowledge_unknowns", None)
+    restored = trip_from_snapshot(snapshot)
+    assert restored.days[0].items[0].knowledge_evidence == []
+    assert restored.days[0].items[0].knowledge_unknowns == []

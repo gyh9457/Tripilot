@@ -112,8 +112,9 @@ def get_status_publisher(redis: aioredis.Redis = Depends(get_redis)) -> StatusPu
 def get_planning_operation_use_cases(
     factory=Depends(get_session_factory), queue: JobQueue = Depends(get_job_queue),
 ) -> PlanningOperationUseCases:
+    from src.infrastructure.llm.knowledge import KnowledgeExplainer
     return PlanningOperationUseCases(SQLPlanningOperations(factory), SQLPlanningReads(factory),
-        LLMRequirementExtractor(), queue, parse_timeout_seconds=settings.planning_parse_timeout_seconds, events=RedisStatusPublisher())
+        LLMRequirementExtractor(), queue, parse_timeout_seconds=settings.planning_parse_timeout_seconds, events=RedisStatusPublisher(), knowledge_explainer=KnowledgeExplainer())
 
 
 def get_trip_use_cases(

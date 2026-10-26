@@ -1,0 +1,57 @@
+{
+  "source_id": "shuzhuang-guide",
+  "place_id": "shuzhuang_garden",
+  "title": "菽庄花园",
+  "url": "https://www.glyylq.cn/article.php?id=157",
+  "publisher": "厦门市鼓浪屿文化旅游发展中心",
+  "published_at": "2025-10-08",
+  "retrieved_at": "2026-10-21T07:52:14.479224Z",
+  "text": "菽庄花园坐落在鼓浪屿港仔后沙滩。后山的听涛轩建立了鼓浪屿钢琴博物馆。\n\n景区开放时间：8:30—17:30（17:30闭园、清场）（10月1日-次年5月31日）；8:30—18:00（18:00闭园、清场）（6月1日-9月30日）。钢琴博物馆开放时间同上。\n\n钢琴一馆每日9:30、10:30、14:30、15:30、16:30（每场讲解后自动钢琴演示）。钢琴二馆每日10:00、11:00、15:00、16:00、17:00（每场讲解后现场钢琴演奏）。如遇特殊情况，以现场调整时间为准。\n\n景区地址：港后路7号。",
+  "reviewed": true,
+  "version": "6d62c3bfda9e51fdb0a06ee32595ff764bbf49fe29acf9d90e3f3d942bfd0904",
+  "category": "游览指南",
+  "valid_from": null,
+  "valid_until": null,
+  "facts": {
+    "opening_time": "08:30",
+    "closing_time": "17:30",
+    "hours_condition": "10月1日至次年5月31日；夏季指南与调整公告需复核",
+    "hours_variants": [
+      {
+        "condition": "6月1日至9月30日，须与调整公告复核",
+        "opening_time": "08:30",
+        "closing_time": "18:00",
+        "start_month_day": "06-01",
+        "end_month_day": "09-30"
+      }
+    ],
+    "conflict": true,
+    "conflict_note": "季节指南夏季18:00与2025-10-09起17:30调整公告并存，未查明后续公告，不保证未来夏季关闭时间",
+    "citation_scopes": [
+      {
+        "target_name": "港仔后沙滩",
+        "purpose": "geographic_relation"
+      }
+    ]
+  },
+  "evidence_kind": "official_web_text_excerpt",
+  "review_note": "Agent directly inspected the current operator page through web open on 2026-10-21. Curated factual excerpt verified against the page; navigation and unrelated content omitted. Both season guide and open-ended 2025-10-09 adjustment still coexist; no winner or future-hours guarantee inferred. Human semantic review pending. Restricted citation scopes were agent-curated from the archived excerpt on 2026-10-22; they authorize only explicitly named historical route members or geographic relations, never current admission rules. Human semantic review pending.",
+  "verified_at": "2026-10-21T07:52:14.479224Z",
+  "reviewed_by": "agent",
+  "paragraph_facts": {
+    "2": {
+      "opening_time": "08:30",
+      "closing_time": "17:30",
+      "hours_condition": "10月1日至次年5月31日；夏季指南与调整公告需复核",
+      "hours_variants": [
+        {
+          "condition": "6月1日至9月30日，须与调整公告复核",
+          "opening_time": "08:30",
+          "closing_time": "18:00",
+          "start_month_day": "06-01",
+          "end_month_day": "09-30"
+        }
+      ]
+    }
+  }
+}

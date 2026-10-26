@@ -157,6 +157,17 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4o-mini"
     llm_api_key: str = ""
 
+    # Chinese embedding model (configured independently from the chat model).
+    knowledge_enabled: bool = False
+    embedding_provider: str = "openai"
+    embedding_base_url: str = ""
+    embedding_api_key: str = ""
+    embedding_model: str = "qwen3.7-text-embedding-flash"
+    embedding_dimensions: PositiveInt = 1024
+    embedding_index_version: str = "qwen3.7-text-embedding-flash-1024-v1"
+    embedding_timeout_seconds: PositiveInt = 15
+    embedding_batch_size: PositiveInt = 16
+
     # 高德 MCP（地图工具接入；仅 key，transport 固定为 Streamable HTTP）
     amap_mcp_key: str | None = None
 

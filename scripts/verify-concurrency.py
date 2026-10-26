@@ -240,7 +240,7 @@ def main(argv=None):
         for key, image, exposed, extra in (
             (
                 "pg",
-                "postgres:16",
+                "pgvector/pgvector:0.8.2-pg16",
                 5432,
                 [
                     "-e",

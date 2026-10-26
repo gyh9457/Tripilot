@@ -20,7 +20,9 @@ from src.domain.value_objects.generation_progress import GenerationStage
 from src.domain.value_objects.itinerary_revision import RevisionScope
 from src.infrastructure.llm import client
 from src.infrastructure.llm.graph import _run_tool_loop
+from src.infrastructure.llm.knowledge import gather_knowledge, validate_knowledge
 from src.infrastructure.llm.mcp_bridge import McpSession, amap_bridge
+from src.infrastructure.llm.schemas import TripPlan
 from src.infrastructure.observability.generation import record_retry
 
 
@@ -33,6 +35,7 @@ class RevisionItem(BaseModel):
     location: dict[str, float | str] | None = None
     start_time: str | None = None
     end_time: str | None = None
+    citation_ids: list[str] = Field(default_factory=list, max_length=20)
 
 
 class RevisionPlan(BaseModel):
@@ -134,11 +137,18 @@ async def generate_revision(trip, revision, context=None, *, progress=None) -> P
                 "destination": snapshot["destination"],
                 "scope": scope.to_dict(),
                 "target_day": target,
+                "constraints": revision.get("knowledge_constraints", []),
             },
             ensure_ascii=False,
         )
     )
+    knowledge_query = scope.instruction + '、'.join(revision.get('knowledge_constraints', []))
+    if context is not None and context.requirement:
+        knowledge_query += '、'.join(context.requirement.constraints + context.requirement.travelers)
+    knowledge = await gather_knowledge(trip, knowledge_query, dates=[scope.date])
     messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+    if knowledge.enabled:
+        messages.append({'role': 'user', 'content': knowledge.prompt})
     evidence = {}
     await phase("generating")
     if progress:
@@ -164,7 +174,18 @@ async def generate_revision(trip, revision, context=None, *, progress=None) -> P
             await progress(GenerationStage.VALIDATING)
         try:
             plan = RevisionPlan.model_validate_json(raw)
-            candidates = [item.model_dump(exclude_none=True) for item in plan.items]
+            checked = TripPlan.model_validate({'days': [{'date': scope.date.isoformat(),
+                'items': [item.model_dump(exclude={'replaces_item_id', 'location'}) for item in plan.items]}]})
+            knowledge_errors = validate_knowledge(checked, knowledge, knowledge_query)
+            if knowledge_errors:
+                raise RevisionValidationError('; '.join(knowledge_errors))
+            candidates = []
+            for original, verified in zip(plan.items, checked.days[0].items, strict=True):
+                candidate = original.model_dump(exclude_none=True, exclude={'citation_ids'})
+                if knowledge.enabled:
+                    candidate['knowledge_evidence'] = verified.knowledge_evidence
+                    candidate['knowledge_unknowns'] = verified.knowledge_unknowns
+                candidates.append(candidate)
             merged = merge_revision(trip, scope, candidates, indoor_evidence=evidence)
             return PlannedRevision(merged.trip, candidates, evidence)
         except (ValidationError, RevisionValidationError) as exc:
@@ -179,7 +200,9 @@ async def generate_revision(trip, revision, context=None, *, progress=None) -> P
             # Keep the original tool evidence and never run the tool loop again.
             messages.append({"role": "assistant", "content": raw[:20000]})
             messages.append(
-                {"role": "user", "content": "只修正目标items，校验错误：" + str(exc)[:2000]}
+                {"role": "user", "content": "只修正目标items，校验错误：" + str(exc)[:2000]
+                 + f'\n目标日期保持为{scope.date.isoformat()}，保留范围外项目及其历史证据。'
+                 + ('\n' + knowledge.citation_guidance if knowledge.enabled else '')}
             )
             raw = (await client.llm_chat(messages)).choices[0].message.content or ""
             if recorder:

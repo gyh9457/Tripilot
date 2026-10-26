@@ -1,0 +1,21 @@
+{
+  "source_id": "botanical-succulents",
+  "place_id": "xiamen_botanical_garden",
+  "title": "多肉植物区游览介绍",
+  "url": "https://xiamenbg.com/Home/csgxDetail?csgxId=8476&typeId=17",
+  "publisher": "厦门市园林植物园",
+  "published_at": null,
+  "retrieved_at": "2026-10-20T02:21:16Z",
+  "text": "进入植物园后有两种方式可以到达多肉植物区，一种是乘坐观光大巴，大概十分钟就到了；另一种则是步行，沿着万石路径直爬坡向上，途经雨林世界，大概二十五分钟左右的路程。\n\n园区一共有三个室内展馆，从左到右依次是多肉植物展馆、仙人掌科植物展馆以及森林性多肉植物展馆。\n\n如果是夏天游玩建议避开中午的高温时间段以防中暑。",
+  "reviewed": true,
+  "version": "d7a3f3d5c75f03546a6b299d05dd27ea726dda4d92baa79d5f53768b079678e4",
+  "category": "园区介绍",
+  "valid_from": null,
+  "valid_until": null,
+  "facts": {},
+  "evidence_kind": "official_search_index_excerpt",
+  "review_note": "Agent verified transcription against official-domain search-index excerpt on 2026-10-20. Full origin response unavailable. No human semantic quality review claimed.",
+  "verified_at": "2026-10-20T02:21:16Z",
+  "reviewed_by": "agent",
+  "paragraph_facts": {}
+}

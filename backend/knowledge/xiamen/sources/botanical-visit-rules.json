@@ -1,0 +1,34 @@
+{
+  "source_id": "botanical-visit-rules",
+  "place_id": "xiamen_botanical_garden",
+  "title": "厦门园林植物园开放时间、入口及入园须知",
+  "url": "https://www.xiamenbg.cn/Home/yyzn2",
+  "publisher": "厦门市园林植物园",
+  "published_at": null,
+  "retrieved_at": "2026-10-21T07:52:14.479224Z",
+  "text": "植物园开放时间 ： 5月1日-10月7日 6:30——18:00 10月8日-次年4月30日 6：30——17：30\n\n主要入口：虎园路西大门（包括步行通道、车行通道）、南门。\n其他入口：文曾路东大门、阳台山门、万寿北山门(因靠近老旧居民区，道路狭小且周边停车场较远，建议步行前往）、南山门(因厦门大学思明校区实行校园封闭管理，我园南山门无法前往厦门大学思明校区)。\n\n特别提醒：其他入口离主景区较远，交通不便，步行时间较长（平均需要一个小时），为了更便捷有效率地游览，游客出入请走虎园路25号西大门或南门。\n\n入园须知\n1、游客入园请自觉购票，并按人、车分道有序入园；\n2、注意开闭园时间，合理安排游览路线，闭园后请勿在园内逗留；\n3、未经许可，车辆不得入园；\n4、严禁在园内骑自行车、电动车、摩托车（工作用车按相关规定执行）；\n5、不得违反规定携带犬只入园；",
+  "reviewed": true,
+  "category": "开放时间与入园规则",
+  "valid_from": null,
+  "valid_until": null,
+  "facts": {
+    "opening_time": "06:30",
+    "closing_time": "17:30",
+    "hours_condition": "10月8日至次年4月30日；5月1日至10月7日按明确季节时段开放",
+    "hours_variants": [
+      {
+        "condition": "5月1日至10月7日",
+        "start_month_day": "05-01",
+        "end_month_day": "10-07",
+        "opening_time": "06:30",
+        "closing_time": "18:00"
+      }
+    ]
+  },
+  "evidence_kind": "official_web_text_excerpt",
+  "review_note": "Agent inspected the current operator page through web open on 2026-10-21. Selected factual rule text is preserved; surrounding navigation and unrelated page content are omitted. No human semantic quality review claimed. Publication/effective date is not displayed.",
+  "verified_at": "2026-10-21T07:52:14.479224Z",
+  "reviewed_by": "agent",
+  "paragraph_facts": {},
+  "version": "0de390333f2d63a0715674c82e8a23ba6f16920a72d54cfac7893d21f08472a6"
+}

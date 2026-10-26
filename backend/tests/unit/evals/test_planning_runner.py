@@ -244,6 +244,14 @@ async def test_model_run_overrides_request_timeout_and_records_effective_config(
 
     from src.application.model_actor import model_actor
     monkeypatch.setattr(client, "get_model_quota", lambda: AsyncMock())
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def permit(_kind):
+        yield
+
+    monkeypatch.setattr(client, "external_permit", permit)
+    monkeypatch.setattr(client, "get_model_client", lambda: None)
     with model_actor(uuid4()):
         report = await run_suite([case], mode="model", request_timeout_seconds=45)
     assert captured == [45, 45, 45, 45]

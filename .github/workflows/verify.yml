@@ -34,7 +34,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       postgres:
-        image: postgres:16
+        image: pgvector/pgvector:0.8.2-pg16
         env:
           POSTGRES_USER: tripilot
           POSTGRES_PASSWORD: tripilot

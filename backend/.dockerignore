@@ -9,6 +9,8 @@
 !src/**
 !migrations/
 !migrations/**
+!knowledge/
+!knowledge/**
 **/.env*
 **/__pycache__/
 **/*.pyc

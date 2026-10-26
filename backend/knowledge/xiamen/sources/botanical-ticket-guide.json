@@ -1,0 +1,25 @@
+{
+  "source_id": "botanical-ticket-guide",
+  "place_id": "xiamen_botanical_garden",
+  "title": "厦门园林植物园购票指南与门票优惠",
+  "url": "https://www.xiamenbg.cn/Dp/gpzn",
+  "publisher": "厦门市园林植物园",
+  "published_at": null,
+  "retrieved_at": "2026-10-21T07:52:14.479224Z",
+  "text": "阳光价费公示牌\n收费单位：厦门市园林植物园\n景区门票：30元/人·次。政策依据：厦发改收费〔2023〕354号。\n\n享受半价门票优惠（15元/人·次）：60周岁（含60周岁）至64周岁的老年人；全日制大学本科及以下学历在校学生凭有效学生证件；6周岁～18周岁（含18周岁）未成年人。\n享受免票优惠：6周岁（含6周岁）以下或身高1.40米（含1.40米）以下的儿童；年满65周岁（含65周岁）以上老人；现役军人、消防救援人员（含在职、退休、残疾和消防救援院校学员）、武警官兵、离休干部、残障人士、市级以上劳模。\n特别提示：免票对象和优惠对象须凭本人有效实体证件。\n\n门票购买方式\n1. 现场购买。可使用现金及微信、支付宝扫码支付。\n2. 搜索并关注票务小程序“智游厦门园林植物园”，根据提示购票。购票后凭二维码或持票人的二代身份证在闸机上验证入园，购买了优惠票的游客请务必在入园时出示相关证件。",
+  "reviewed": true,
+  "category": "购票与优惠",
+  "valid_from": null,
+  "valid_until": null,
+  "facts": {
+    "ticket_price_cny": 30,
+    "concession_price_cny": 15,
+    "physical_concession_identity_required": true
+  },
+  "evidence_kind": "official_web_text_excerpt",
+  "review_note": "Agent inspected the current operator page through web open on 2026-10-21. Selected factual rule text is preserved; surrounding navigation and unrelated page content are omitted. No human semantic quality review claimed. Publication/effective date is not displayed.",
+  "verified_at": "2026-10-21T07:52:14.479224Z",
+  "reviewed_by": "agent",
+  "paragraph_facts": {},
+  "version": "e09b265eb3b00cef7739579cc35c307eb97206d13214aa540ec07dce6401f30c"
+}

@@ -161,6 +161,8 @@ class TripItemOut(BaseModel):
     type: str
     name: str
     description: str = ""
+    knowledge_evidence: list[dict] = Field(default_factory=list)
+    knowledge_unknowns: list[str] = Field(default_factory=list)
     location: dict | None = None
     start_time: time | None = None
     end_time: time | None = None
@@ -209,6 +211,8 @@ class TripOut(BaseModel):
                         name=it.name,
                         description=it.description,
                         location=it.location,
+                        knowledge_evidence=it.knowledge_evidence,
+                        knowledge_unknowns=it.knowledge_unknowns,
                         start_time=it.time_slot.start if it.time_slot else None,
                         end_time=it.time_slot.end if it.time_slot else None,
                         order=it.order,

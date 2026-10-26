@@ -1,3 +1,4 @@
+import { KnowledgeEvidenceDetails } from '@/components/trips/knowledge-evidence-details';
 import { TripItem } from '@/types';
 
 const typeIcons: Record<string, string> = {
@@ -20,6 +21,7 @@ export function TripItemCard({ item }: { item: TripItem }) {
           {item.description && (
             <p className="mt-0.5 text-sm text-muted-foreground">{item.description}</p>
           )}
+          <KnowledgeEvidenceDetails item={item} />
           {item.location && (
             <p className="mt-1 text-xs text-muted-foreground">
               📍{' '}

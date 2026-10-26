@@ -1,0 +1,53 @@
+{
+  "source_id": "botanical-rainforest-mist",
+  "place_id": "xiamen_botanical_garden",
+  "title": "雨林世界雾森开放时间",
+  "url": "https://www.xiamenbg.cn/Home/yyzn2",
+  "publisher": "厦门市园林植物园",
+  "published_at": null,
+  "retrieved_at": "2026-10-21T07:52:14.479224Z",
+  "text": "雨林世界雾森开放时间：\n每年10月8日——次年4月30日 9:00—11:00 14:00—16:00\n每年5月1日——10月7日 9:30—11:30 14:30—16:30",
+  "reviewed": true,
+  "category": "雨林雾森时段",
+  "valid_from": null,
+  "valid_until": null,
+  "facts": {
+    "facility": "雨林世界雾森",
+    "facility_hours": [
+      {
+        "start_month_day": "10-08",
+        "end_month_day": "04-30",
+        "periods": [
+          [
+            "09:00",
+            "11:00"
+          ],
+          [
+            "14:00",
+            "16:00"
+          ]
+        ]
+      },
+      {
+        "start_month_day": "05-01",
+        "end_month_day": "10-07",
+        "periods": [
+          [
+            "09:30",
+            "11:30"
+          ],
+          [
+            "14:30",
+            "16:30"
+          ]
+        ]
+      }
+    ]
+  },
+  "evidence_kind": "official_web_text_excerpt",
+  "review_note": "Agent inspected the current operator page through web open on 2026-10-21. Selected factual rule text is preserved; surrounding navigation and unrelated page content are omitted. No human semantic quality review claimed. Publication/effective date is not displayed.",
+  "verified_at": "2026-10-21T07:52:14.479224Z",
+  "reviewed_by": "agent",
+  "paragraph_facts": {},
+  "version": "c06d66b4e0d5bdeeef54c2f90ffaee01563ee25c5932e71eff749f5f8476d79e"
+}

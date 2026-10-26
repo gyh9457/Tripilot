@@ -68,3 +68,12 @@ describe('saved itinerary revision comparison', () => {
     expect(screen.queryByText(/迟到旧结果/)).not.toBeInTheDocument();
   });
 });
+
+it('renders saved before and after source evidence as safe links', async () => {
+  vi.mocked(api.trips.versionDiff).mockResolvedValue({ changes: [{ kind: 'modified', before: { name: '鼓浪屿', knowledge_evidence: [{ title: '旧指南', url: 'https://example.gov.cn/old' }] }, after: { name: '鼓浪屿', knowledge_evidence: [{ title: '新指南', url: 'https://example.gov.cn/new', publisher: '厦门文旅', excerpt: '须预约', version: 'v2' }], knowledge_unknowns: ['票价待确认'] }, changed_fields: ['knowledge_evidence', 'knowledge_unknowns'] }], derived_changes: [] } as never);
+  render(<ItineraryRevisionDiff tripId="trip" versionId="v2" />);
+  await userEvent.setup().click(screen.getByRole('button', { name: '查看本次差异' }));
+  expect(await screen.findByRole('link', { name: '旧指南' })).toHaveAttribute('href', 'https://example.gov.cn/old');
+  expect(screen.getByRole('link', { name: '新指南' })).toHaveAttribute('href', 'https://example.gov.cn/new');
+  expect(screen.getByText('票价待确认')).toBeInTheDocument();
+});

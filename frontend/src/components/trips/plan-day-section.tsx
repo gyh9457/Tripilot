@@ -1,5 +1,7 @@
 'use client';
 
+import { KnowledgeEvidenceDetails } from '@/components/trips/knowledge-evidence-details';
+
 import { useState } from 'react';
 import type { Day } from '@/types';
 import { formatFullDate } from '@/lib/utils';
@@ -64,6 +66,7 @@ export function PlanDaySection({
               {item.description && (
                 <span className="ml-2 text-muted-foreground">{item.description}</span>
               )}
+              <KnowledgeEvidenceDetails item={item} />
             </li>
           );
         })}

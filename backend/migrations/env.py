@@ -8,6 +8,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 from sqlmodel import SQLModel
 
+import src.infrastructure.knowledge.models  # noqa: F401
 import src.infrastructure.persistence.models  # noqa: F401  注册表
 from src.infrastructure.persistence.database import DEFAULT_URL
 

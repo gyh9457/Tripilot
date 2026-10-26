@@ -34,6 +34,8 @@ class TripItem:
     location: dict | None = None
     time_slot: TimeSlot | None = None
     order: int = 0
+    knowledge_evidence: list[dict] = field(default_factory=list)
+    knowledge_unknowns: list[str] = field(default_factory=list)
 
 
 @dataclass

@@ -142,3 +142,34 @@ describe('PlanningActivityBlock', () => {
     expect(screen.getAllByText('同类活动 2 次')).toHaveLength(1);
   });
 });
+
+it('shows map source and persisted query time only for real tool activities', async () => {
+  const { container } = render(
+    <PlanningActivityBlock
+      run={{ ...run, state: 'succeeded' }}
+      entries={[
+        { ...entry, kind: 'tool', activity_id: 'tool' },
+        { ...entry, kind: 'fallback', code: 'map_unavailable', activity_id: 'fallback', seq: 3 },
+      ]}
+    />,
+  );
+  await userEvent.setup().click(screen.getByRole('button', { name: /规划已完成/ }));
+  const source = screen.getByText('来源：高德地图');
+  const toolRow = source.closest('li')!;
+  expect(toolRow.querySelector('time')).toHaveAttribute('datetime', entry.started_at);
+  expect(toolRow).toHaveTextContent(`查询时间：${entry.started_at}`);
+  const fallbackRow = screen.getByText(/地图信息查询不可用/).closest('li')!;
+  expect(fallbackRow).not.toHaveTextContent('高德地图');
+  expect(fallbackRow.querySelector('time')).toBeNull();
+  expect(container.querySelectorAll('time')).toHaveLength(1);
+});
+
+it('uses occurred_at when a tool has no separate start timestamp', () => {
+  const { container } = render(
+    <PlanningActivityBlock
+      run={run}
+      entries={[{ ...entry, kind: 'tool', started_at: undefined }]}
+    />,
+  );
+  expect(container.querySelector('time')).toHaveAttribute('datetime', entry.occurred_at);
+});

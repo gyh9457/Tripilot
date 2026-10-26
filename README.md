@@ -226,7 +226,7 @@ cd ..
 docker run --name tripilot-verify-db --rm -d \
   -p 127.0.0.1:55432:5432 \
   -e POSTGRES_USER=tripilot -e POSTGRES_PASSWORD=tripilot \
-  -e POSTGRES_DB=tripilot_test postgres:16
+  -e POSTGRES_DB=tripilot_test pgvector/pgvector:0.8.2-pg16
 docker run --name tripilot-verify-redis --rm -d \
   -p 127.0.0.1:56379:6379 redis:7-alpine
 

@@ -232,7 +232,7 @@ async def test_context_pure_model_fallback_retains_history_and_trip(monkeypatch:
     result = await _generate(state)
     assert result["plan"] is not None
     assert calls[0]["tools"] is None
-    assert [m["role"] for m in calls[0]["messages"]] == ["system", "system", "system", "user", "user"]
+    assert [m["role"] for m in calls[0]["messages"]] == ["system", "system", "system", "user", "user", "user"]
     assert "高尾山" in calls[0]["messages"][1]["content"]
 
 
