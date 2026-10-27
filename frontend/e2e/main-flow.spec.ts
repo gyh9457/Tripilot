@@ -473,7 +473,11 @@ test('局部修改保留原方案并展示与持久化一致的版本差异，�
   expect(difference.changes).toHaveLength(1);
   expect(difference.changes[0]).toMatchObject({ kind: 'replaced', day_number: 2, period: 'afternoon', before: { name: '海边散步' }, after: { name: '厦门博物馆' } });
   const originalSnapshot = await (await api.get(tripURL + `/versions/${original.current_version_id}`)).json();
-  expect(originalSnapshot.snapshot.days).toEqual(original.days);
+  const snapshotDays = originalSnapshot.snapshot.days.map((day: { items: Record<string, unknown>[] }) => ({
+    ...day,
+    items: day.items.map(item => ({ knowledge_evidence: [], knowledge_unknowns: [], ...item })),
+  }));
+  expect(snapshotDays).toEqual(original.days);
   await page.screenshot({ path: path.join(results, 'partial-revision-diff.png'), fullPage: true });
   await page.reload();
   await page.getByRole('button', { name: '查看本次差异' }).click();

@@ -4,7 +4,8 @@ import pytest
 
 
 @pytest.mark.parametrize("day,period,start", [(2, "afternoon", "14:00"), (1, "day", "09:00")])
-def test_browser_supplier_proposes_only_target_afternoon_after_place_evidence(day, period, start):
+@pytest.mark.parametrize("labelled", [False, True])
+def test_browser_supplier_proposes_only_target_afternoon_after_place_evidence(day, period, start, labelled):
     from src.infrastructure.llm.revision_planner import RevisionPlan
     from tests.browser_support.scenarios import classify_request, response_message
 
@@ -35,6 +36,12 @@ def test_browser_supplier_proposes_only_target_afternoon_after_place_evidence(da
         ],
         "tools": [{"type": "function", "function": {"name": "maps_text_search"}}],
     }
+    if labelled:
+        from src.infrastructure.llm.prompts import build_data_message
+
+        payload["messages"][1] = build_data_message(
+            "本轮局部修改意图、接纳范围及目标日基线", payload["messages"][1]["content"]
+        )
     assert classify_request(payload) == "revision_tools"
     message = response_message(payload)
     assert json.loads(message["tool_calls"][0]["function"]["arguments"])["keywords"] == "厦门博物馆"

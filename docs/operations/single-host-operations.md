@@ -4,7 +4,7 @@
 
 ## 版本与私有输入
 
-在匹配版本的 checkout 执行。需要系统 Python3.10+、Docker/Compose，以及 `build-release.py` 生成的干净 `release.json` 和对应不可变镜像。PG客户端在固定PG16.13镜像内运行，宿主不安装PG客户端。API/Worker/migrate必须使用同一后端制品。
+在匹配版本的 checkout 执行。需要系统 Python3.10+、Docker/Compose，以及 `build-release.py` 生成的干净 `release.json` 和对应不可变镜像。PG客户端在固定PG16.14镜像内运行，宿主不安装PG客户端。API/Worker/migrate必须使用同一后端制品。
 
 ```bash
 export TRIPILOT_PROJECT=tripilot-production
@@ -29,7 +29,7 @@ ops() {
 
 PG备份包含一个明确应用库的全部schema/data/序列/约束/索引：账号与安全状态、会话消息、行程日程项目、每日额度、操作运行与permit和alembic_version。`postgres/template0/template1`不在应用范围。当前自动支持单一owner、默认授权、无自定义tablespace/DB设置的生产基线；发现额外角色/授权/设置时拒绝，需先明确重建规则。不导出口令哈希型全局角色SQL。
 
-manifest记录原release、实际heads、PG/工具/image版本、角色与locale/扩展元信息、备份窗口、大小和SHA256。恢复先用同PG16.13、同编码/locale/扩展及原应用版本；跨PG主版本不属于已验证路径。
+manifest记录原release、实际heads、PG/工具/image版本、角色与locale/扩展元信息、备份窗口、大小和SHA256。恢复先用同PG16.14、同编码/locale/扩展及原应用版本；跨PG主版本不属于已验证路径。
 
 ```bash
 # 300秒dump预算；每次使用独立目录名，不覆盖旧文件。

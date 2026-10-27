@@ -17,9 +17,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      DATABASE_URL_TEST: postgresql+asyncpg://tripilot:tripilot@127.0.0.1:5432/tripilot_test
-      REDIS_URL_TEST: redis://127.0.0.1:6379/15
-      MIGRATION_DATABASE_URL: postgresql+asyncpg://tripilot:tripilot@127.0.0.1:5432/tripilot_migration_check
+      DATABASE_URL_TEST: postgresql+asyncpg://tripilot:tripilot@127.0.0.1:26544/tripilot_test
+      REDIS_URL_TEST: redis://127.0.0.1:26380/15
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://tripilot:tripilot@127.0.0.1:26544/tripilot_migration_check
       LITELLM_LOCAL_MODEL_COST_MAP: "True"
       OTEL_ENABLED: "false"
       OTEL_METRICS_ENABLED: "false"
@@ -27,7 +27,7 @@ jobs:
       redis:
         image: redis:7-alpine
         ports:
-          - 6379:6379
+          - 26380:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s
@@ -40,7 +40,7 @@ jobs:
           POSTGRES_PASSWORD: tripilot
           POSTGRES_DB: tripilot_test
         ports:
-          - 5432:5432
+          - 26544:5432
         options: >-
           --health-cmd "pg_isready -U tripilot -d tripilot_test"
           --health-interval 5s

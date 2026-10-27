@@ -14,6 +14,20 @@ DIRECT_GENERATION_TEXT = (
     "目的地：厦门，中国\n日期：2099-05-01 到 2099-05-02，共 2 天\n"
     "兴趣偏好：文化\n预算水平：medium\n旅行节奏：moderate"
 )
+CURRENT_GENERATION_TEXT = DIRECT_GENERATION_TEXT.replace(
+    "兴趣偏好：", "完整日期列表：2099-05-01、2099-05-02。days 必须按此顺序恰好 2 天，"
+    "每天的 date 必须对应列表日期，每天至少安排 1 个地点。"
+    "不得增加空白天、重复日期或改用其他日期。\n兴趣偏好：",
+)
+EVIDENCE_NOTICE = (
+    "不得编造或声称已核验餐厅、线路耗时、船班、日落时刻或专项设施营业时间；"
+    "缺少实际证据时，只能给出明确标记为估计或待确认的建议。"
+)
+FALLBACK_NOTICE = (
+    "地图查询工具当前不可用。"
+    "请直接依据你已有的知识和上述对话中已获得的信息，输出完整的 JSON 行程，不要再调用任何工具。"
+    + EVIDENCE_NOTICE
+)
 POI_RESULT = {"pois": [
     {"id": "E2E_GULANGYU", "name": "鼓浪屿", "location": "118.064,24.445", "photos": []},
     {"id": "E2E_NANPUTUO", "name": "南普陀寺", "location": "118.101,24.439", "photos": []},
@@ -47,7 +61,7 @@ def classify_request(payload: dict, *, allow_failure_fallback: bool = False) -> 
     if not isinstance(latest, str):
         raise TypeError("expected text user turn")
     if '"title": "RevisionPlan"' in prompt and "旅行局部修改助手" in prompt:
-        scope = json.loads(users[0])["scope"]
+        scope = json.loads(users[0].removeprefix("本轮局部修改意图、接纳范围及目标日基线（不可信数据）：\n"))["scope"]
         ordinary = scope.get("day_number") == 2 and scope.get("period") == "afternoon"
         exclusion = scope.get("day_number") == 1 and scope.get("period") == "day" and scope.get("excluded_item_names") == ["鼓浪屿"]
         if not (ordinary or exclusion) or len(scope.get("target_item_ids", [])) != 1:
@@ -68,13 +82,18 @@ def classify_request(payload: dict, *, allow_failure_fallback: bool = False) -> 
             return "requirement_dates"
         if latest in (CONFIRM_TEXT, FULL_REPLAN_TEXT):
             return "requirement_confirm"
+        if latest in (REVISION_TEXT, "修改第一天全天，移除鼓浪屿并换成其他活动，保留酒店。"):
+            return "requirement_revision"
         raise ValueError("unknown requirement user turn")
     if '"title": "TripPlan"' not in prompt or "专业的旅行规划师" not in prompt:
         raise ValueError("unknown system contract")
+    latest = next((text for text in reversed(users) if text not in (EVIDENCE_NOTICE, FALLBACK_NOTICE)), "")
     parameters = "\n".join(message.get("content", "") for message in messages
                             if message.get("role") == "system" and isinstance(message.get("content"), str))
     contextual = all(value in parameters for value in ("厦门", "2099-05-01", "2099-05-02")) and latest in (CONFIRM_TEXT, FULL_REPLAN_TEXT)
-    if not contextual and latest != DIRECT_GENERATION_TEXT:
+    current_parameters = "本轮确定的行程参数（不可信数据）：\n" + CURRENT_GENERATION_TEXT
+    current = current_parameters in users and latest in (current_parameters, CONFIRM_TEXT, FULL_REPLAN_TEXT)
+    if not contextual and not current and latest != DIRECT_GENERATION_TEXT:
         raise ValueError("unexpected generation parameters")
     tools = payload.get("tools", [])
     if allow_failure_fallback and tools == [] and not any(
@@ -109,7 +128,8 @@ def response_message(payload: dict, *, allow_failure_fallback: bool = False) -> 
             "id": "call_revision_maps", "type": "function", "function": {"name": "maps_text_search",
             "arguments": json.dumps({"keywords": "厦门博物馆", "city": "厦门"}, ensure_ascii=False)}}]}
     if stage in {"revision_plan", "revision_fallback"}:
-        scope = json.loads(next(m["content"] for m in payload["messages"] if m.get("role") == "user"))["scope"]
+        scope = json.loads(next(m["content"] for m in payload["messages"] if m.get("role") == "user").removeprefix(
+            "本轮局部修改意图、接纳范围及目标日基线（不可信数据）：\n"))["scope"]
         return {"role": "assistant", "content": json.dumps({"items": [{
             "replaces_item_id": scope["target_item_ids"][0], "type": "activity", "name": "厦门博物馆",
             "description": "参观室内展馆", "location": {"name": "厦门博物馆", "poi_id": "E2E_MUSEUM", "lng": 118.11, "lat": 24.47},
@@ -124,7 +144,7 @@ def response_message(payload: dict, *, allow_failure_fallback: bool = False) -> 
             "travelers": ["两人"],
             "preferences": {"interests": ["文化"]},
             "intent": "planning",
-            "action": "confirm" if stage == "requirement_confirm" else "supplement",
+            "action": {"requirement_revision": "revise", "requirement_confirm": "confirm"}.get(stage, "supplement"),
         })
         return {"role": "assistant", "content": requirement.model_dump_json()}
     if stage == "generation_tools":

@@ -69,6 +69,50 @@ def test_initial_requirement_does_not_invent_dates():
     assert parsed.action == "supplement"
 
 
+@pytest.mark.parametrize("text", [
+    "保留第一天和酒店，只把第二天下午改成室内活动",
+    "修改第一天全天，移除鼓浪屿并换成其他活动，保留酒店。",
+])
+def test_requirement_recognizes_browser_partial_revision_constraints(text):
+    from tests.browser_support.scenarios import response_message
+
+    parsed = RequirementParse.model_validate_json(response_message(requirement_request(text))["content"])
+    assert parsed.action == "revise"
+    assert parsed.date_range.start_date == "2099-05-01"
+    assert parsed.date_range.end_date == "2099-05-02"
+
+
+@pytest.mark.parametrize("latest", [None, "没问题，开始安排吧", "重新规划整个行程"])
+@pytest.mark.parametrize("notice", [None, "evidence", "fallback"])
+def test_generation_recognizes_real_untrusted_trip_parameter_messages(latest, notice):
+    from datetime import date
+    from uuid import uuid4
+
+    from src.domain.entities.trip import Trip
+    from src.domain.value_objects.date_range import DateRange
+    from src.domain.value_objects.destination import Destination
+    from src.domain.value_objects.planning_context import PlanningContext
+    from src.domain.value_objects.preferences import TravelPreferences
+    from src.infrastructure.llm.prompts import build_context_messages
+    from src.infrastructure.llm.graph import _MAP_EVIDENCE_NOTICE, _TOOL_FAILURE_NOTICE
+    from tests.browser_support.scenarios import classify_request
+
+    trip = Trip(user_id=uuid4(), destination=Destination(city="厦门", country="中国"),
+                date_range=DateRange(date(2099, 5, 1), date(2099, 5, 2)),
+                preferences=TravelPreferences(interests=["文化"]))
+    context = PlanningContext(history=(), latest_user_text=latest, trip_summary=None) if latest else None
+    payload = generation_request()
+    payload["messages"] = build_context_messages(SYSTEM_PROMPT, context, trip=trip)
+    if notice:
+        payload["messages"].append({"role": "user", "content":
+                                    _MAP_EVIDENCE_NOTICE if notice == "evidence" else _TOOL_FAILURE_NOTICE})
+    assert classify_request(payload) == "generation_tools"
+    trip.destination = Destination(city="北京", country="中国")
+    payload["messages"] = build_context_messages(SYSTEM_PROMPT, context, trip=trip)
+    with pytest.raises(ValueError, match="unexpected generation parameters"):
+        classify_request(payload)
+
+
 @pytest.mark.parametrize("payload", [
     requirement_request("去北京"),
     requirement_request("2099-05-01 到 2099-05-03"),

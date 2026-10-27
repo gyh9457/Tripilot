@@ -72,7 +72,7 @@ elif args[:2]==['context','inspect']: print('unix:///synthetic.sock')
 elif args[:2]==['container','inspect']:
     project=args[-1].removesuffix('-db')
     print(json.dumps({'id':project+'-db','created':('2020-01-01T00:00:00Z' if mode=='old' else time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())),
-        'image':'sha256:'+'d'*64, 'image_ref':'postgres:16.13@sha256:'+'d'*64,
+        'image':'sha256:'+'d'*64, 'image_ref':'postgres:16.14@sha256:'+'d'*64,
         'project':project,'service':'db','running':True,
         'mounts':[{'Type':'volume','Name':('source' if mode=='shared' else project)+'_postgres_data','Destination':'/var/lib/postgresql/data'}]}))
 elif args[:2]==['volume','inspect']:
@@ -94,15 +94,15 @@ elif 'run' in args:
     elif 'pg_restore --list' in script:
         print('TABLE public users owner\\nTABLE public conversations owner\\nTABLE public messages owner\\nTABLE public trips owner\\nTABLE public days owner\\nTABLE public trip_items owner\\nTABLE public model_daily_quotas owner\\nTABLE public planning_operations owner\\nTABLE public planning_runs owner\\nTABLE public planning_external_permits owner\\nTABLE public planning_capacity_guard owner\\nTABLE public alembic_version owner')
     elif 'operations:metadata' in script:
-        print(json.dumps({'server_version_num':(170001 if mode=='pgversion' else 160013),'server_version':'16.13','database':'tripilot',
+        print(json.dumps({'server_version_num':(170001 if mode=='pgversion' else 160013 if mode=='pgpatch' else 160014),'server_version':'16.14','database':'tripilot',
             'owner':'owner','encoding':'UTF8','collate':'C.UTF-8','ctype':'C.UTF-8','locale_provider':'c','icu_locale':None,
             'extensions':[{'name':'plpgsql','version':'1.0'}], 'roles':[{'name':'owner','superuser':True,'createdb':True,'createrole':True,'inherit':True,'login':True,'replication':True,'bypassrls':True}],
             'memberships':(['unhandled-role'] if mode=='roles' else []), 'tablespaces':[], 'unsupported_acl':False,'settings':[], 'database_bytes':1024,
             'heads':['head1'] if project=='source' or os.environ.get('RESTORED') else [],
             'objects':1 if project=='source' or mode in ('nonempty','schema','function','type') else 0}))
     elif 'operations:heads' in script: print('["head1"]')
-    elif 'pg_dump --version' in script: print('pg_dump (PostgreSQL) 16.13')
-    elif 'pg_restore --version' in script: print('pg_restore (PostgreSQL) 16.13')
+    elif 'pg_dump --version' in script: print('pg_dump (PostgreSQL) 16.14')
+    elif 'pg_restore --version' in script: print('pg_restore (PostgreSQL) 16.14')
 elif args and args[0]=='stop':
     pathlib.Path(os.environ['ACTIVE']).unlink(missing_ok=True)
 elif args[:2]==['inspect','--format']: print('false')
@@ -362,10 +362,27 @@ elif args[:2]==['inspect','--format']: print('false')
         self.assertGreaterEqual(self.ops.disk(self.backups)['latest_verified_age_seconds'],0)
 
     def test_existing_custom_roles_and_mismatched_pg_versions_are_rejected(self):
-        for mode in ('roles','pgversion'):
+        for mode in ('roles','pgversion','pgpatch'):
             os.environ['MODE']=mode
             with self.assertRaises(self.module.OperationError): self.backup()
         self.assertFalse(any('pg_dump --format' in str(c) for c in self.recorded()))
+
+    def test_restore_recreates_source_extensions_and_verifies_their_versions(self):
+        original = self.ops._metadata()
+        original['extensions'].append({'name': 'vector', 'version': '0.8.2'})
+        with patch.object(self.ops, '_metadata', return_value=original):
+            backup = self.backup()
+        target = self.module.Operations('target', self.runtime, self.release)
+        empty = target._metadata()
+        wrong_version = [empty['extensions'][0], {'name': 'vector', 'version': '0.8.3'}]
+        for restored_extensions in (original['extensions'], empty['extensions'], wrong_version):
+            restored = {**original, 'extensions': restored_extensions}
+            with patch.object(target, '_metadata', side_effect=[empty, restored]):
+                if restored_extensions == original['extensions']:
+                    self.assertEqual(target.restore(backup, 'source')['state'], 'database_restored')
+                else:
+                    with self.assertRaises(self.module.OperationError):
+                        target.restore(backup, 'source')
 
     def test_receipt_with_source_target_identity_is_rejected_on_reuse(self):
         backup=self.backup()

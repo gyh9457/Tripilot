@@ -202,8 +202,8 @@ class Operations:
     def _metadata(self):
         try:
             metadata = json.loads(self._sql(METADATA, 'metadata'))
-            if metadata['server_version_num'] != 160013:
-                raise OperationError('Only the recorded PostgreSQL 16.13 baseline is supported')
+            if metadata['server_version_num'] != 160014:
+                raise OperationError('Only the recorded PostgreSQL 16.14 baseline is supported')
             if metadata['database'] in ('postgres','template0','template1'):
                 raise OperationError('System databases are outside the application backup scope')
             roles = metadata['roles']
@@ -298,7 +298,7 @@ class Operations:
 
     def _tools(self):
         tools = {tool: self._oneoff(f'{tool} --version') for tool in ('pg_dump', 'pg_restore')}
-        if any(not re.search(r'\b16\.13\b', version) for version in tools.values()):
+        if any(not re.search(r'\b16\.14\b', version) for version in tools.values()):
             raise OperationError('PostgreSQL tool version does not match baseline')
         return tools
 
@@ -382,8 +382,9 @@ class Operations:
                 raise OperationError('Target API and Worker must be confirmed stopped')
             metadata = self._metadata()
             original = manifest['postgres']
-            fields = ('server_version_num', 'encoding', 'collate', 'ctype', 'locale_provider', 'icu_locale', 'extensions')
-            if any(metadata[key] != original[key] for key in fields) or target['image_id'] != source['image_id']:
+            fields = ('server_version_num', 'encoding', 'collate', 'ctype', 'locale_provider', 'icu_locale')
+            if (any(metadata[key] != original[key] for key in fields) or target['image_id'] != source['image_id']
+                    or any(extension not in original['extensions'] for extension in metadata['extensions'])):
                 raise OperationError('Target PostgreSQL image, locale or extensions do not match backup')
             if ({key:value for key,value in metadata['roles'][0].items() if key != 'name'}
                     != {key:value for key,value in original['roles'][0].items() if key != 'name'}):
@@ -395,6 +396,8 @@ class Operations:
             self._toc(backup)
             self._oneoff('pg_restore --exit-on-error --single-transaction --no-owner --no-privileges -w -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" /backup/archive.dump',
                          backup, timeout=self.restore_timeout)
+            if self._metadata()['extensions'] != original['extensions']:
+                raise OperationError('Restored PostgreSQL extensions do not match backup; keep maintenance')
             heads = self._heads()
             if heads != manifest['heads']:
                 raise OperationError('Restored database heads do not match the original release; keep maintenance')
