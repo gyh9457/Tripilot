@@ -6,7 +6,7 @@
 
 ## 前置条件与验证口径
 
-首次支持基线为 Ubuntu 24.04 LTS、linux/amd64、Docker Engine 和 Compose 插件（至少支持 `env_file.required`、`up --wait`，建议 Compose v2.24.4+；隔离验证还要求支持 `!reset/!override`）。Mac 只用于开发/辅助验证；Apple Silicon 构建时显式指定 linux/amd64，不能将 linux/arm64 制品装到 amd64 主机。CentOS Stream 的 SELinux、安装和防火墙边界需要额外目标主机验证，此版本未承诺兼容。
+目标服务器为 Ubuntu 26.04 LTS、linux/amd64，使用 Docker Engine 和 Compose 插件（至少支持 `env_file.required`、`up --wait`，建议 Compose v2.24.4+；隔离验证还要求支持 `!reset/!override`）。CI 配置使用 Ubuntu 26.04，目标主机尚待实机验收；CI 结果不能替代该主机上的部署、网络与业务验证。Mac 只用于开发/辅助验证；Apple Silicon 构建时显式指定 linux/amd64，不能将 linux/arm64 制品装到 amd64 主机。CentOS Stream 的 SELinux、安装和防火墙边界需要额外目标主机验证，此版本未承诺兼容。
 
 服务器可从 2核/4GB 起做资源验证；同时运行完整观测服务或在服务器构建时可优先考虑8GB。尚未容量压测，不承诺并发数。默认生产 Compose 不启动开发观测栈；监控告警与观测保留策略后续处理。
 
@@ -199,7 +199,7 @@ python3 scripts/build-release.py --platform linux/amd64 --output /tmp/tripilot-v
 
 开放真实用户访问前逐项记录 B：
 
-1. 实际 Linux OS/架构、Docker/Compose、Git SHA/image ID、DB heads 和重启后数据。
+1. 实际 Ubuntu 26.04 LTS 版本和 linux/amd64 架构、Docker/Compose、Git SHA/image ID、DB heads 和重启后数据。
 2. 外部浏览器公共可信证书、HTTPS 跳转及安全 Cookie；IPv4/已启用 IPv6 实际端口与代理身份，伪造头不能改变限流身份。
 3. 可信 CLI 开通账号后真实登录；真实模型/MCP DNS/TLS/协议可用，并有地图工具参与，不将降级算通过。
 4. 一次实际完整规划，SSE 进度到终态；刷新/侧栏重新进入读取同一结果，不重复生成。真实验证计入1000/5000额度。
