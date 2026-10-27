@@ -73,6 +73,7 @@ def configure_metrics(service_name: str) -> MeterProvider | None:
         _provider = MeterProvider(
             resource=Resource.create({
                 "service.name": service_name,
+                "service.version": settings.service_version,
                 "deployment.environment.name": settings.otel_environment,
             }),
             metric_readers=[reader],

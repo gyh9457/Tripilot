@@ -33,6 +33,7 @@ def configure_observability(service_name: str) -> TracerProvider | None:
         resource=Resource.create(
             {
                 "service.name": service_name,
+                "service.version": settings.service_version,
                 "deployment.environment.name": settings.otel_environment,
             }
         ),

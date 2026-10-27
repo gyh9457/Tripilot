@@ -10,6 +10,8 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-default-groups --no-install-project
 
 FROM ${PYTHON_IMAGE} AS runtime
+ARG SERVICE_VERSION=unknown
+ENV SERVICE_VERSION=${SERVICE_VERSION}
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -21,6 +23,7 @@ COPY --chown=tripilot:tripilot src ./src
 COPY --chown=tripilot:tripilot migrations ./migrations
 COPY --chown=tripilot:tripilot alembic.ini ./alembic.ini
 COPY --chown=tripilot:tripilot evals/travel_knowledge ./evals/travel_knowledge
+COPY --chown=tripilot:tripilot evals/prompt_tracking.py ./evals/prompt_tracking.py
 COPY --chown=tripilot:tripilot knowledge ./knowledge
 RUN mkdir -p /app/var/knowledge-evals && chown -R tripilot:tripilot /app/var
 USER 10001:10001

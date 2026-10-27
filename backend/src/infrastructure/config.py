@@ -186,6 +186,7 @@ class Settings(BaseSettings):
     progress_terminal_ttl_seconds: PositiveInt = 60 * 60
 
     # OpenTelemetry（默认关闭；启用后通过 OTLP/HTTP 导出）
+    service_version: str = "unknown"
     otel_enabled: bool = False
     otel_exporter_otlp_endpoint: str = "http://localhost:4318/v1/traces"
     otel_environment: str = "development"

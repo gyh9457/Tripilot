@@ -71,6 +71,8 @@ def build(platform, output, *, allow_dirty=False, save=False):
                     '--label', f'org.opencontainers.image.revision={metadata["revision"]}',
                     '--label', f'io.tripilot.source-hash={metadata["source_hash"]}',
                     '--label', f'io.tripilot.dirty={str(metadata["dirty"]).lower()}']
+            if service == 'backend':
+                args += ['--build-arg', f'SERVICE_VERSION={version}']
             if service == 'frontend':
                 args += ['--build-arg', 'NEXT_PUBLIC_API_URL=/api/v1',
                          '--build-arg', 'NEXT_PUBLIC_REGISTRATION_ENABLED=false']
@@ -78,7 +80,7 @@ def build(platform, output, *, allow_dirty=False, save=False):
             images[service] = {'ref': ref, 'image_id': command('docker', 'image', 'inspect', '--format', '{{.Id}}', ref, capture=True)}
         heads = command('docker', 'run', '--rm', '--platform', platform, '--network', 'none', images['backend']['image_id'],
                         'python', '-c', 'from alembic.config import Config; from alembic.script import ScriptDirectory; print(",".join(sorted(ScriptDirectory.from_config(Config("alembic.ini")).get_heads())))', capture=True)
-        manifest = {**metadata, 'platform': platform, 'images': images,
+        manifest = {**metadata, 'service_version': version, 'platform': platform, 'images': images,
                     'public_build_config': {'NEXT_PUBLIC_API_URL': '/api/v1', 'NEXT_PUBLIC_REGISTRATION_ENABLED': 'false'},
                     'migration_heads': heads.split(','),
                     'lock_files': {name: hashlib.sha256((context / name).read_bytes()).hexdigest() for name in ('backend/uv.lock', 'frontend/package-lock.json')},

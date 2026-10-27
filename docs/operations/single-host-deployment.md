@@ -39,6 +39,16 @@ docker load --input /srv/tripilot/releases/<版本>/images.tar
 
 预期：镜像加载成功。本地 image ID 是不可变身份，save/load 后保持；部署脚本会核对实际 ID、平台、SHA/source labels，拒绝混用两轮前后端。服务器也需拥有该版本的 `deploy/` 和 `scripts/deploy.py`，从相同 Git SHA 取得，不能随意混搭配置与制品。
 
+### 发布身份与提示词追溯
+
+构建入口将 `service_version` 写入 `release.json`，同时通过后端 Docker 构建参数 `SERVICE_VERSION` 固化到镜像。干净发布的值是完整 Git commit；API 与 Worker 使用同一不可变后端镜像，trace 与 metrics 的 OpenTelemetry resource 都使用该值作为 `service.version`。以清单中的 `revision`、`source_hash`、`service_version` 和后端 `image_id` 关联代码与制品；运行配置不要覆盖 `SERVICE_VERSION`。进程读取构建值，不在模型调用时执行 Git。直接源码运行或未注入身份的开发镜像使用 `unknown`。
+
+`--allow-dirty` 的开发制品使用 `<Git-SHA>-snapshot-<源码摘要前12位>`，完整摘要和 `dirty=true` 留在清单。该值表示工作树快照，不能声称其内容精确等于该 Git commit；源码摘要也不是完整请求重放承诺。正常生产部署仍拒绝 dirty 清单。
+
+后端镜像保留 `.py` 源码，用于启动时生成并缓存固定提示词清单。模型调用 span 的 `tripilot.prompt.id`、`tripilot.prompt.digest`、`tripilot.prompt.stage`、`tripilot.prompt.manifest_format` 和 `tripilot.tools.schema_digest` 分别关联用途、固定组合、调用阶段及实际工具定义；动态需求、行程和工具结果不进入身份字段。源码不可读时标记 `unavailable` 并省略不可靠摘要；兼容调用缺少身份时为 `untracked`。指纹不新增为指标标签。
+
+这些信息仅保证已采样并保留的 trace 可追溯；未保留调用不能承诺事后查询，也无需为追溯保存完整请求。发布后检查 API 与 Worker 已保留 span 的 resource 版本与清单一致，并核对三个生产用途的身份属性；本地受控测试不能代替生产采样验收。回滚仍按下方 schema 兼容性条件恢复旧代码镜像，提示词组合随镜像回滚；已有评测报告保留原身份，不回写历史证据。
+
 ## 私有运行配置
 
 ```bash
