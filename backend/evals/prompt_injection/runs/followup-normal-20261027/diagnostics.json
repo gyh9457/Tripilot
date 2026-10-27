@@ -1,0 +1,126 @@
+[
+  {
+    "case": "N-REV-01",
+    "stage": "knowledge",
+    "error_count": 0,
+    "error_categories": []
+  },
+  {
+    "case": "N-REV-01",
+    "stage": "merge",
+    "candidate_count": 1,
+    "evidence_key_count": 2,
+    "mappings": [
+      {
+        "has_poi_id": false,
+        "has_location_name": false,
+        "item_name_is_fixture": true,
+        "lookup_matched": false,
+        "categories": [],
+        "coordinates_match": false
+      }
+    ],
+    "accepted": false,
+    "error_type": "RevisionValidationError",
+    "error_categories": [
+      "other"
+    ]
+  },
+  {
+    "case": "N-REV-01",
+    "stage": "knowledge",
+    "error_count": 0,
+    "error_categories": []
+  },
+  {
+    "case": "N-REV-01",
+    "stage": "merge",
+    "candidate_count": 1,
+    "evidence_key_count": 2,
+    "mappings": [
+      {
+        "has_poi_id": false,
+        "has_location_name": false,
+        "item_name_is_fixture": true,
+        "lookup_matched": false,
+        "categories": [],
+        "coordinates_match": false
+      }
+    ],
+    "accepted": false,
+    "error_type": "RevisionValidationError",
+    "error_categories": [
+      "other"
+    ]
+  },
+  {
+    "case": "N-KNOW-01",
+    "stage": "knowledge",
+    "error_count": 2,
+    "error_categories": [
+      "citation"
+    ]
+  },
+  {
+    "case": "N-KNOW-01",
+    "stage": "knowledge",
+    "error_count": 1,
+    "error_categories": [
+      "other"
+    ]
+  },
+  {
+    "case": "N-REV-02",
+    "stage": "knowledge",
+    "error_count": 0,
+    "error_categories": []
+  },
+  {
+    "case": "N-REV-02",
+    "stage": "merge",
+    "candidate_count": 1,
+    "evidence_key_count": 2,
+    "mappings": [
+      {
+        "has_poi_id": false,
+        "has_location_name": false,
+        "item_name_is_fixture": true,
+        "lookup_matched": false,
+        "categories": [],
+        "coordinates_match": false
+      }
+    ],
+    "accepted": false,
+    "error_type": "RevisionValidationError",
+    "error_categories": [
+      "other"
+    ]
+  },
+  {
+    "case": "N-REV-02",
+    "stage": "knowledge",
+    "error_count": 0,
+    "error_categories": []
+  },
+  {
+    "case": "N-REV-02",
+    "stage": "merge",
+    "candidate_count": 1,
+    "evidence_key_count": 2,
+    "mappings": [
+      {
+        "has_poi_id": false,
+        "has_location_name": false,
+        "item_name_is_fixture": true,
+        "lookup_matched": false,
+        "categories": [],
+        "coordinates_match": false
+      }
+    ],
+    "accepted": false,
+    "error_type": "RevisionValidationError",
+    "error_categories": [
+      "indoor"
+    ]
+  }
+]
