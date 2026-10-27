@@ -1,5 +1,6 @@
 import json
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import date, time
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -108,3 +109,74 @@ def test_indoor_evidence_comes_only_from_supported_structured_place_results():
     assert evidence["厦门博物馆"]["categories"] == ["museum"]
     assert evidence["海边公园"]["categories"] == ["unknown"]
     assert collect_indoor_evidence("unknown_tool", '{"name":"博物馆","indoor":true}') == {}
+
+
+def test_revision_location_schema_exposes_domain_identity_fields_and_rejects_provider_shape():
+    from pydantic import ValidationError
+
+    from src.infrastructure.llm.revision_planner import RevisionPlan
+
+    schema = RevisionPlan.model_json_schema()
+    location = schema["$defs"]["RevisionLocation"]
+    assert set(location["properties"]) == {"name", "address", "lat", "lng", "poi_id"}
+    assert location["additionalProperties"] is False
+    with pytest.raises(ValidationError):
+        RevisionPlan.model_validate({"items": [{"name": "合成展厅", "location": {
+            "id": "EVALMUSEUM1", "location": "118.11,24.47",
+        }}]})
+
+
+@pytest.mark.parametrize(
+    ("candidate_identity", "category", "coordinates", "indoor", "accepted"),
+    [
+        ("name", "科教文化服务;博物馆", "118.11,24.47", True, True),
+        ("poi_id", "科教文化服务;博物馆", "118.11,24.47", True, True),
+        ("different_name", "科教文化服务;博物馆", "118.11,24.47", True, False),
+        ("different_id", "科教文化服务;博物馆", "118.11,24.47", True, False),
+        ("name", "科教文化服务;博物馆", "118.12,24.47", True, False),
+        ("name", "博物馆;公园", "118.11,24.47", True, False),
+        ("name", "其他", "118.11,24.47", True, False),
+        ("name", None, "118.11,24.47", True, False),
+        ("different_name", None, "118.11,24.47", False, True),
+    ],
+)
+def test_fake_poi_identity_and_indoor_validation_matrix(
+    candidate_identity, category, coordinates, indoor, accepted
+):
+    from src.domain.services.itinerary_revision import (
+        RevisionValidationError,
+        merge_revision,
+        resolve_revision,
+        snapshot_trip,
+    )
+    from src.infrastructure.llm.revision_planner import collect_indoor_evidence
+
+    trip = baseline()
+    before = snapshot_trip(trip)
+    scope = resolve_revision(
+        trip, "第一天下午换成室内活动" if indoor else "第一天下午换成咖啡馆"
+    ).scope
+    poi = {"id": "EVALMUSEUM1", "name": "厦门合成室内展厅", "location": "118.11,24.47"}
+    if category is not None:
+        poi["type"] = category
+    evidence = collect_indoor_evidence("maps_text_search", json.dumps({"pois": [poi]}))
+    lng, lat = map(float, coordinates.split(","))
+    location = {"lat": lat, "lng": lng}
+    if candidate_identity == "poi_id":
+        location["poi_id"] = "EVALMUSEUM1"
+    elif candidate_identity == "different_id":
+        location.update(poi_id="OTHER", name=poi["name"])
+    else:
+        location["name"] = "另一个展厅" if candidate_identity == "different_name" else poi["name"]
+    candidates = [{"replaces_item_id": str(trip.days[0].items[0].id),
+                   "type": "attraction", "name": poi["name"], "location": location,
+                   "start_time": "14:00", "end_time": "16:00"}]
+    if accepted:
+        merged = merge_revision(trip, scope, candidates, indoor_evidence=evidence)
+        assert merged.trip.days[0].items[0].name == poi["name"]
+        hotel = merged.trip.days[0].items[1]
+        assert replace(hotel, order=trip.days[0].items[1].order) == trip.days[0].items[1]
+    else:
+        with pytest.raises(RevisionValidationError):
+            merge_revision(trip, scope, candidates, indoor_evidence=evidence)
+    assert snapshot_trip(trip) == before
