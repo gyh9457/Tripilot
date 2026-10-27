@@ -95,6 +95,10 @@ test('后台生成停止不追加提示，清理完成后可以续聊', async ({
     const turn = page.waitForResponse(r => r.url().endsWith('/turns') && r.request().method() === 'POST');
     await submit(page, text);
     expect((await turn).ok()).toBe(true);
+    if (text === initial) {
+      await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]+$/);
+      await expect(page.getByText('打算什么时候出发、玩几天？', { exact: false })).toBeVisible();
+    }
   }
   await waitCall(request, 'llm.generation_tools');
   await expect(page.getByTestId('planning-activity-block')).toBeVisible();
@@ -161,6 +165,10 @@ test('切页断开订阅不隐式取消后台任务', async ({ page, context, re
     const response = await turn;
     expect(response.ok()).toBe(true);
     operation = response.request().postDataJSON().message_id;
+    if (text === initial) {
+      await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]+$/);
+      await expect(page.getByText('打算什么时候出发、玩几天？', { exact: false })).toBeVisible();
+    }
   }
   await waitCall(request, 'llm.generation_tools');
   let cancels = 0;
