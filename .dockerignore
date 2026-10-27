@@ -5,6 +5,9 @@
 !frontend/package-lock.json
 !backend/
 !backend/tests/
+!backend/tests/map_tools.py
+!backend/tests/fixtures/
+!backend/tests/fixtures/amap_tools_0_0_8.json
 !backend/tests/browser_support/
 !backend/tests/browser_support/**
 !backend/tests/deployment_support/
