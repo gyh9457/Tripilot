@@ -39,6 +39,8 @@ from src.infrastructure.llm.knowledge import (
 )
 from src.infrastructure.llm.map_tool_policy import PolicyError, available_tools, validate_arguments
 from src.infrastructure.llm.mcp_bridge import amap_bridge, reject_tool_request
+from src.infrastructure.llm.prompt_tracking import PromptCall
+from src.infrastructure.llm.prompt_versions import get_prompt_identity
 from src.infrastructure.llm.prompts import (
     SYSTEM_PROMPT,
     build_context_messages,
@@ -124,6 +126,14 @@ def _format_errors(errors: list[str]) -> str:
     return "\n".join(f"{idx}. {msg}" for idx, msg in enumerate(errors[:_MAX_ERRORS_IN_FEEDBACK], 1))
 
 
+def build_validation_feedback(errors: list[str], trip: Trip, knowledge=None) -> str:
+    feedback = (_FEEDBACK_HEADER + _format_errors(errors)
+                + "\n" + build_date_requirements(trip)) if errors else ""
+    if feedback and knowledge and knowledge.enabled:
+        feedback += '\n' + knowledge.citation_guidance
+    return feedback
+
+
 def _replay_tool_arguments(name: str, raw: Any) -> str:
     # Invalid input is represented by a fixed invalid value only in the transcript.
     # Execution always validates the original raw payload separately.
@@ -155,6 +165,7 @@ def _assistant_toolcall_message(message: Any) -> dict:
 async def _run_tool_loop(
     messages: list[dict], tool_schemas: list[dict], mcp: McpToolProvider,
     progress: ProgressCallback | None = None,
+    *, prompt_tracking: PromptCall | None = None,
 ) -> str:
     """驱动「模型 → 工具 → 回填」循环，返回最终模型文本。
 
@@ -167,7 +178,7 @@ async def _run_tool_loop(
     offered = {t["function"]["name"]: t["function"]["parameters"] for t in tool_schemas}
     # Ordinary MCP failures return empty text; the next model can already finalize.
     messages.append({"role": "user", "content": _MAP_EVIDENCE_NOTICE})
-    resp = await client.llm_chat(messages, tools=tool_schemas)
+    resp = await client.llm_chat(messages, tools=tool_schemas, prompt_tracking=prompt_tracking)
     steps = 0
     consecutive_failures = 0
     while steps < MAX_TOOL_STEPS:
@@ -233,9 +244,11 @@ async def _run_tool_loop(
             await fallback()
             messages.append({"role": "user", "content": _TOOL_FAILURE_NOTICE})
             # 不再传 tools，模型无法继续调用工具，只能直接输出
-            resp = await client.llm_chat(messages)
+            resp = await client.llm_chat(messages, prompt_tracking=(
+                PromptCall(prompt_tracking.identity, 'tool_fallback') if prompt_tracking else None))
             break
-        resp = await client.llm_chat(messages, tools=tool_schemas)
+        resp = await client.llm_chat(messages, tools=tool_schemas, prompt_tracking=(
+            PromptCall(prompt_tracking.identity, 'tool_continuation') if prompt_tracking else None))
         steps += 1
     return resp.choices[0].message.content or ""
 
@@ -262,6 +275,8 @@ async def _generate(state: PlanState) -> dict[str, Any]:
     if progress is not None:
         await progress(GenerationStage.GENERATING)
     errors = state["errors"]
+    knowledge = state.get('knowledge')
+    identity = get_prompt_identity('trip_plan', knowledge_enabled=bool(knowledge and knowledge.enabled))
 
     # generation-hardening D2：校验失败重试路径。
     # 复用上一轮已采集的上下文（state["messages"] 含工具结果），仅追加校验错误、
@@ -277,15 +292,12 @@ async def _generate(state: PlanState) -> dict[str, Any]:
         trace.get_current_span().add_event(
             "retry", {"component": "langgraph", "reason": "validation"}
         )
-        feedback = (_FEEDBACK_HEADER + _format_errors(errors)
-                    + "\n" + build_date_requirements(state["trip"])) if errors else ""
         knowledge = state.get('knowledge')
-        if feedback and knowledge and knowledge.enabled:
-            feedback += '\n' + knowledge.citation_guidance
+        feedback = build_validation_feedback(errors, state["trip"], knowledge)
         messages = list(prior)  # 复制，避免就地改 state
         if feedback:
             messages.append(build_data_message("本轮校验反馈（修复参考）", feedback))
-        resp = await client.llm_chat(messages)  # 不带 tools → 模型无法再调用工具
+        resp = await client.llm_chat(messages, prompt_tracking=PromptCall(identity, 'validation_repair'))  # 不带 tools → 模型无法再调用工具
         if recorder:
             await recorder.emit(repair_id, 'repair', 'validation_repair', 'succeeded')
         content = resp.choices[0].message.content or ""
@@ -323,7 +335,8 @@ async def _generate(state: PlanState) -> dict[str, Any]:
             try:
                 authorization = build_tool_data_authorization(context, state["trip"])
                 with tool_data_authorization_scope(authorization):
-                    content = await _run_tool_loop(messages, tool_schemas, mcp, progress)
+                    content = await _run_tool_loop(messages, tool_schemas, mcp, progress,
+                                                   prompt_tracking=PromptCall(identity))
             except _McpToolError:
                 map_error = True
     finally:
@@ -348,7 +361,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
             {"from": "mcp", "to": "llm", "reason": reason},
         )
         messages.append({"role": "user", "content": _TOOL_FAILURE_NOTICE})
-        content = (await client.llm_chat(messages)).choices[0].message.content or ""
+        content = (await client.llm_chat(messages, prompt_tracking=PromptCall(identity, 'tool_fallback'))).choices[0].message.content or ""
 
     result = await _pack_result(content, state["attempts"], progress)
     # 回写累计 messages（含工具结果），供校验失败重试复用，避免重跑工具循环。

@@ -11,6 +11,7 @@ from src.application.model_actor import current_model_actor
 from src.domain.exceptions import ModelUnavailableError
 from src.infrastructure.config import settings
 from src.infrastructure.external_capacity import external_permit
+from src.infrastructure.llm.prompt_tracking import PromptCall, observe_prompt_call
 from src.infrastructure.model_quota import get_model_quota
 from src.infrastructure.observability.diagnostics import configure_diagnostics
 from src.infrastructure.observability.generation import record_llm_usage
@@ -114,11 +115,17 @@ async def _admit(model: str | None) -> str:
     return _resolve_model(None)
 
 
-async def _request(**kwargs):
+async def _request(*, prompt_tracking: PromptCall | None = None, **kwargs):
     # Kimi K3 fixes sampling parameters; let its provider supply the supported default.
     if kwargs.get("model", "").rsplit("/", 1)[-1] == "kimi-k3":
         kwargs.pop("temperature", None)
     kwargs["client"] = get_model_client()
+    observe_prompt_call(
+        trace.get_current_span(), prompt_tracking.identity if prompt_tracking else None,
+        prompt_tracking.stage if prompt_tracking else 'initial',
+        kwargs.get('tools'), kwargs['model'], timeout_seconds=kwargs.get('timeout'),
+        temperature=kwargs.get('temperature'), max_tokens=kwargs.get('max_tokens'),
+    )
     # Bound the entire supplier operation as well as each SDK network timeout.
     async with asyncio.timeout(settings.model_timeout_seconds):
         return await acompletion(**kwargs)
@@ -129,6 +136,7 @@ async def _llm_complete(
     user_prompt: str,
     *,
     model: str | None = None,
+    prompt_tracking: PromptCall | None = None,
 ) -> str:
     messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
     resolved_model = await _admit(model)
@@ -139,6 +147,7 @@ async def _llm_complete(
             response = cast(
                 ModelResponse,
                 await _request(
+                    prompt_tracking=prompt_tracking,
                     model=resolved_model,
                     api_base=settings.llm_base_url or None,
                     api_key=settings.llm_api_key or None,
@@ -168,6 +177,7 @@ async def _llm_chat(
     *,
     tools: list[dict] | None = None,
     model: str | None = None,
+    prompt_tracking: PromptCall | None = None,
 ) -> ModelResponse:
     """带工具调用的模型对话，返回完整 `ModelResponse`（含 `tool_calls`）。
 
@@ -181,6 +191,7 @@ async def _llm_chat(
             response = cast(
                 ModelResponse,
                 await _request(
+                    prompt_tracking=prompt_tracking,
                     model=resolved_model,
                     api_base=settings.llm_base_url or None,
                     api_key=settings.llm_api_key or None,
@@ -204,11 +215,13 @@ async def _llm_chat(
         return response
 
 
-async def llm_complete(system_prompt: str, user_prompt: str, *, model: str | None = None) -> str:
+async def llm_complete(system_prompt: str, user_prompt: str, *, model: str | None = None,
+                       prompt_tracking: PromptCall | None = None) -> str:
     async with external_permit("model"):
-        return await _llm_complete(system_prompt, user_prompt, model=model)
+        return await _llm_complete(system_prompt, user_prompt, model=model, prompt_tracking=prompt_tracking)
 
 
-async def llm_chat(messages: list[dict], *, tools: list[dict] | None = None, model: str | None = None) -> ModelResponse:
+async def llm_chat(messages: list[dict], *, tools: list[dict] | None = None, model: str | None = None,
+                   prompt_tracking: PromptCall | None = None) -> ModelResponse:
     async with external_permit("model"):
-        return await _llm_chat(messages, tools=tools, model=model)
+        return await _llm_chat(messages, tools=tools, model=model, prompt_tracking=prompt_tracking)

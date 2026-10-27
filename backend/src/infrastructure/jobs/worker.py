@@ -18,6 +18,8 @@ protect_arq_job_arguments()
 
 
 async def on_startup(ctx):
+    from src.infrastructure.llm.prompt_versions import definitions
+    definitions()
     from src.infrastructure.jobs.maintenance import start_maintenance
     from src.infrastructure.runtime_resources import get_business_redis
     get_business_redis(worker=True)

@@ -66,7 +66,7 @@ async def test_malformed_date_uses_bounded_graph_feedback_without_losing_context
     malformed = _candidate([{'date': '2026/10/26', 'items': [{'name': '海边散步'}]}])
     supplied = []
 
-    async def chat(messages):
+    async def chat(messages, *, prompt_tracking=None):
         supplied.append([dict(message) for message in messages])
         return _response(_candidate() if repaired and len(supplied) == 2 else malformed)
 
@@ -102,7 +102,7 @@ async def test_extra_empty_day_is_candidate_error_and_repair_keeps_request_and_e
                               execute_tool=AsyncMock(return_value=execution('真实地图结果')))
     _map(monkeypatch, session)
 
-    async def chat(messages, *, tools=None):
+    async def chat(messages, *, tools=None, prompt_tracking=None):
         supplied.append([dict(message) for message in messages])
         return [_response(tools=[_tool()]), _response(invalid),
                 _response(_candidate())][len(supplied) - 1]
@@ -136,7 +136,7 @@ async def test_multiday_first_and_repair_prompts_list_every_required_date(monkey
         supplied.append(prompt)
         return 'not json'
 
-    async def chat(messages):
+    async def chat(messages, *, prompt_tracking=None):
         supplied.append('\n'.join(m['content'] for m in messages))
         return _response('not json')
 
@@ -186,7 +186,7 @@ async def test_model_timeout_escapes_once_without_map_misclassification(
     complete = AsyncMock(side_effect=failure)
     calls = 0
 
-    async def chat(messages, *, tools=None):
+    async def chat(messages, *, tools=None, prompt_tracking=None):
         nonlocal calls
         calls += 1
         if phase == 'after_tool' and calls == 1:
@@ -262,7 +262,7 @@ async def test_no_map_supplier_prompt_marks_unverified_suggestions(monkeypatch, 
         supplied.append(system + prompt)
         return _candidate()
 
-    async def chat(messages):
+    async def chat(messages, *, prompt_tracking=None):
         supplied.append(str(messages))
         return _response(_candidate())
 
@@ -309,7 +309,7 @@ async def test_map_tool_exception_fallback_completes_pending_tool_messages(monke
     calls = [_tool(), SimpleNamespace(id='map-2', function=SimpleNamespace(
         name='maps_text_search', arguments='{"keywords":"公园"}'))]
 
-    async def chat(messages, *, tools=None):
+    async def chat(messages, *, tools=None, prompt_tracking=None):
         supplied.append([dict(message) for message in messages])
         if len(supplied) == 1:
             return _response(tools=calls)
@@ -346,7 +346,7 @@ async def test_first_empty_tool_result_requires_uncertainty_before_final_and_rep
         for index in range(len(tool_results))]
     supplied = []
 
-    async def chat(messages, *, tools=None):
+    async def chat(messages, *, tools=None, prompt_tracking=None):
         supplied.append({'messages': [dict(message) for message in messages], 'tools': tools})
         if len(supplied) == 1:
             return _response(tools=tool_calls)

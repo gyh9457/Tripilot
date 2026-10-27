@@ -14,6 +14,8 @@ from src.presentation.routes import auth, conversations, health, trips, usage, o
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from src.infrastructure.llm.prompt_versions import definitions
+    definitions()
     from src.infrastructure.jobs.maintenance import start_maintenance, stop_maintenance
     from src.infrastructure.runtime_resources import close_resources
     from src.infrastructure.jobs.queue import close_queue_pool

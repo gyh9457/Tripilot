@@ -130,8 +130,10 @@ def patch_llm_chat(monkeypatch: pytest.MonkeyPatch, responses: list[_Resp]) -> l
         *,
         tools: list[dict] | None = None,
         model: str | None = None,
+        prompt_tracking=None,
     ):
-        calls.append({"messages": [dict(m) for m in messages], "tools": tools})
+        calls.append({"messages": [dict(m) for m in messages], "tools": tools,
+                      "prompt_tracking": prompt_tracking})
         return responses[min(len(calls) - 1, len(responses) - 1)]
 
     monkeypatch.setattr(client, "llm_chat", fake)
@@ -383,3 +385,30 @@ async def test_plan_itinerary_returns_plan_and_messages(
     assert len(plan.days) == 3
     assert messages is not None
     assert messages[0]["role"] == "system"
+
+
+async def test_generation_identity_follows_tools_then_validation_repair(monkeypatch):
+    tc = [_ToolCall("c1", "maps_text_search", {"keywords": "东京"})]
+    calls = patch_llm_chat(monkeypatch, [_Resp("thinking", tc), _Resp("not json"), _Resp(SAMPLE_JSON)])
+    patch_open_session(monkeypatch, _FakeMcpSession(lambda name, args: "map result"))
+    await plan_itinerary(make_trip())
+    tracking = [call["prompt_tracking"] for call in calls]
+    assert [item.stage for item in tracking] == ['initial', 'tool_continuation', 'validation_repair']
+    assert {item.identity.prompt_id for item in tracking} == {'trip_plan'}
+    assert len({item.identity.digest for item in tracking}) == 1
+    assert calls[-1]['tools'] is None
+
+
+async def test_tool_circuit_breaker_retains_identity(monkeypatch):
+    from src.infrastructure.llm.prompt_tracking import PromptCall
+    from src.infrastructure.llm.prompt_versions import get_prompt_identity
+
+    tc = [_ToolCall("c1", "maps_text_search", {"keywords": "东京"})]
+    calls = patch_llm_chat(monkeypatch, [_Resp("thinking", tc), _Resp("thinking", tc), _Resp(SAMPLE_JSON)])
+    identity = get_prompt_identity('trip_revision')
+    await _run_tool_loop([], schemas(), _FakeMcpSession(lambda name, args: ""),
+                         prompt_tracking=PromptCall(identity))
+    tracking = [call['prompt_tracking'] for call in calls]
+    assert [item.stage for item in tracking] == ['initial', 'tool_continuation', 'tool_fallback']
+    assert all(item.identity == identity for item in tracking)
+    assert calls[-1]['tools'] is None

@@ -92,7 +92,7 @@ async def test_graph_includes_rules_in_supplier_context_and_refuses_closed_day(m
     monkeypatch.setattr(graph.amap_bridge, 'open_session', no_map)
     monkeypatch.setattr(graph.client, 'llm_complete', completion)
     from litellm import ModelResponse
-    async def chat(messages):
+    async def chat(messages, *, prompt_tracking=None):
         supplied.append(str(messages))
         return ModelResponse(choices=[{'message': {'role': 'assistant', 'content': await completion('', '')}}])
     monkeypatch.setattr(graph.client, 'llm_chat', chat)

@@ -69,7 +69,7 @@ async def test_full_repair_receives_actual_rejected_assistant_and_original_conte
     async def complete(system, prompt):
         return rejected
 
-    async def chat(messages):
+    async def chat(messages, *, prompt_tracking=None):
         supplied.append([dict(message) for message in messages])
         if len(supplied) == 1:
             return response(rejected)
@@ -99,7 +99,7 @@ async def test_current_target_guidance_enables_repair_without_relaxing_validatio
     monkeypatch.setattr(graph, 'gather_knowledge', AsyncMock(return_value=KnowledgeBundle({'2026-10-27': [row()]})))
     monkeypatch.setattr(graph.amap_bridge, 'open_session', no_map)
 
-    async def chat(messages):
+    async def chat(messages, *, prompt_tracking=None):
         supplied.append([dict(message) for message in messages])
         if len(supplied) == 1:
             return response(raw_plan(bad_item))
@@ -133,7 +133,7 @@ async def test_partial_repair_uses_current_citations_and_preserves_saved_protect
     monkeypatch.setattr(revision_planner, 'gather_knowledge', gather)
     monkeypatch.setattr(revision_planner.amap_bridge, 'open_session', no_map)
 
-    async def chat(messages):
+    async def chat(messages, *, prompt_tracking=None):
         supplied.append([dict(message) for message in messages])
         if len(supplied) == 1:
             return response(rejected)

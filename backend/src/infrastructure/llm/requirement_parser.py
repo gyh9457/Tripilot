@@ -8,6 +8,8 @@ from src.domain.value_objects.planning_context import PlanningContext
 from src.domain.value_objects.preferences import TravelPreferences
 from src.domain.value_objects.requirement import ParsedRequirement
 from src.infrastructure.llm import client
+from src.infrastructure.llm.prompt_tracking import PromptCall
+from src.infrastructure.llm.prompt_versions import get_prompt_identity
 from src.infrastructure.llm.prompts import (
     REQUIREMENT_SYSTEM_PROMPT,
     build_context_messages,
@@ -38,7 +40,10 @@ class LLMRequirementExtractor(RequirementExtractor):
         inputs = context if context is not None else PlanningContext(
             history=(), latest_user_text=text, trip_summary=None, requirement=history,
         )
-        response = await client.llm_chat(build_context_messages(REQUIREMENT_SYSTEM_PROMPT, inputs))
+        response = await client.llm_chat(
+            build_context_messages(REQUIREMENT_SYSTEM_PROMPT, inputs),
+            prompt_tracking=PromptCall(get_prompt_identity('requirement_parse')),
+        )
         raw = response.choices[0].message.content or ""
         try:
             plan = RequirementParse.model_validate_json(raw)

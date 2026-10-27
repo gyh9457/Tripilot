@@ -55,11 +55,11 @@ def patch_llm(monkeypatch, *responses: str) -> list[str]:
     """
     prompts: list[str] = []
 
-    async def fake_complete(system_prompt, user_prompt, *, model=None):
+    async def fake_complete(system_prompt, user_prompt, *, model=None, prompt_tracking=None):
         prompts.append(user_prompt)
         return responses[min(len(prompts) - 1, len(responses) - 1)]
 
-    async def fake_chat(messages, *, tools=None, model=None):
+    async def fake_chat(messages, *, tools=None, model=None, prompt_tracking=None):
         prompts.append(messages[-1]["content"])
         content = responses[min(len(prompts) - 1, len(responses) - 1)]
         message = type("Msg", (), {"content": content, "tool_calls": []})()

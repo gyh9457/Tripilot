@@ -122,7 +122,7 @@ _OFF_TOPIC_JSON = json.dumps(
 
 
 def patch_llm(monkeypatch, response: str) -> None:
-    async def fake_chat(messages, *, model=None):
+    async def fake_chat(messages, *, model=None, prompt_tracking=None):
         return ModelResponse(choices=[{"message": {"role": "assistant", "content": response}}])
 
     monkeypatch.setattr(client, "llm_chat", fake_chat)
@@ -231,7 +231,7 @@ async def test_first_round_prompt_has_no_history_section(monkeypatch):
     """首轮(history=None)prompt 不应含历史合并段。"""
     captured: dict[str, str] = {}
 
-    async def fake_chat(messages, *, model=None):
+    async def fake_chat(messages, *, model=None, prompt_tracking=None):
         captured["user_prompt"] = "\n".join(m["content"] for m in messages if m["role"] != "system")
         return ModelResponse(choices=[{"message": {"role": "assistant", "content": _VALID_JSON}}])
 
@@ -247,7 +247,7 @@ async def test_history_is_included_in_prompt(monkeypatch):
     """多轮:历史需求应序列化进 prompt,与新消息一并交给 LLM 合并。"""
     captured: dict[str, str] = {}
 
-    async def fake_chat(messages, *, model=None):
+    async def fake_chat(messages, *, model=None, prompt_tracking=None):
         captured["user_prompt"] = "\n".join(m["content"] for m in messages if m["role"] != "system")
         return ModelResponse(choices=[{"message": {"role": "assistant", "content": _VALID_JSON}}])
 
@@ -296,7 +296,7 @@ async def test_action_defaults_to_supplement(monkeypatch):
 
 async def test_failed_merge_preserves_history(monkeypatch):
     """合并失败(LLM 抛错)时保留历史累积值,不丢进度,仅标记 unrecognized。"""
-    async def fake_chat(messages, *, model=None):
+    async def fake_chat(messages, *, model=None, prompt_tracking=None):
         return ModelResponse(choices=[{"message": {"role": "assistant", "content": "这不是 JSON"}}])
 
     monkeypatch.setattr(client, "llm_chat", fake_chat)
@@ -319,7 +319,7 @@ async def test_failed_merge_preserves_history(monkeypatch):
 
 async def test_failed_merge_without_history_falls_back(monkeypatch):
     """首轮无历史且合并失败,退化为空结构(必填缺失 + planning)。"""
-    async def fake_chat(messages, *, model=None):
+    async def fake_chat(messages, *, model=None, prompt_tracking=None):
         return ModelResponse(choices=[{"message": {"role": "assistant", "content": "这不是 JSON"}}])
 
     monkeypatch.setattr(client, "llm_chat", fake_chat)

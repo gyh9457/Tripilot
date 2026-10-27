@@ -117,7 +117,7 @@ def test_direct_context_redacts_all_data_sources():
 async def test_parser_same_rules_for_merge_and_latest_intent(monkeypatch, with_context):
     captured = []
 
-    async def chat(messages):
+    async def chat(messages, *, prompt_tracking=None):
         captured.extend(deepcopy(messages))
         return response(json.dumps({'destination': {'city': '厦门'},
                                     'intent': 'planning', 'action': 'revise'}))
@@ -165,7 +165,7 @@ async def test_generation_fallback_and_repair_keep_sources_and_tool_protocol(
     monkeypatch.setattr(graph, 'gather_knowledge', AsyncMock(return_value=bundle))
     finalized = 0
 
-    async def chat(messages, *, tools=None):
+    async def chat(messages, *, tools=None, prompt_tracking=None):
         nonlocal finalized
         supplied.append({'messages': deepcopy(messages), 'tools': tools})
         assert_boundary(messages)
@@ -266,7 +266,7 @@ async def test_revision_sources_and_evidence_survive_fallback_and_repair(
     valid = json.dumps({'items': [{'replaces_item_id': str(target.days[0].items[0].id),
                                    'name': '咖啡馆', 'start_time': '14:00', 'end_time': '16:00'}]})
 
-    async def chat(messages, *, tools=None):
+    async def chat(messages, *, tools=None, prompt_tracking=None):
         nonlocal finalized
         captured.append(deepcopy(messages))
         assert_boundary(messages)

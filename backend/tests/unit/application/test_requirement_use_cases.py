@@ -36,7 +36,7 @@ _VALID_JSON = json.dumps(
 
 
 def patch_llm(monkeypatch, response: str) -> None:
-    async def fake_chat(messages, *, model=None):
+    async def fake_chat(messages, *, model=None, prompt_tracking=None):
         return ModelResponse(choices=[{"message": {"role": "assistant", "content": response}}])
 
     monkeypatch.setattr(client, "llm_chat", fake_chat)
@@ -96,7 +96,7 @@ async def test_use_case_forwards_history_to_extractor(monkeypatch):
     """use case 的 history 参数应透传给 extractor,进入合并 prompt。"""
     captured: dict[str, str] = {}
 
-    async def fake_chat(messages, *, model=None):
+    async def fake_chat(messages, *, model=None, prompt_tracking=None):
         captured["user_prompt"] = "\n".join(m["content"] for m in messages if m["role"] != "system")
         return ModelResponse(choices=[{"message": {"role": "assistant", "content": _VALID_JSON}}])
 
