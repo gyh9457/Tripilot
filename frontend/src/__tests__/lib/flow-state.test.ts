@@ -4,9 +4,6 @@ import {
   tripDayCount,
   deriveConversationTitle,
   diffHighlightedItemIds,
-  deriveHonestWaitState,
-  GENERATION_STAGES,
-  STAGE_INTERVAL_MS,
 } from '@/lib/assistant/flow-state';
 import type { Day, Trip } from '@/types';
 
@@ -170,71 +167,5 @@ describe('diffHighlightedItemIds', () => {
     const prev = [day([{ id: 'i-1', name: 'A', start_time: '09:00' }])];
     const next = [day([{ id: 'i-1', name: 'A', start_time: '10:00' }])];
     expect(diffHighlightedItemIds(prev, next)).toEqual(new Set(['i-1']));
-  });
-});
-
-describe('GENERATION_STAGES', () => {
-  it('定义 4 个阶段且间隔为正', () => {
-    expect(GENERATION_STAGES).toHaveLength(4);
-    expect(STAGE_INTERVAL_MS).toBeGreaterThan(0);
-  });
-});
-
-describe('deriveHonestWaitState (generation-hardening D4)', () => {
-  const stageCount = GENERATION_STAGES.length; // 4
-  const now = new Date('2026-09-16T12:05:00Z').getTime();
-
-  it('阶段未走完时不进入等待态', () => {
-    const s = deriveHonestWaitState({
-      stageIndex: 0,
-      stageCount,
-      createdAt: '2026-09-16T12:04:30Z',
-      now,
-    });
-    expect(s.waiting).toBe(false);
-    expect(s.waitedSeconds).toBe(30);
-    expect(s.estimatedRemainingSeconds).toBe(90);
-  });
-
-  it('阶段走到最后一档 → 诚实等待态', () => {
-    const s = deriveHonestWaitState({
-      stageIndex: stageCount - 1,
-      stageCount,
-      createdAt: '2026-09-16T12:00:00Z',
-      now,
-    });
-    expect(s.waiting).toBe(true);
-    expect(s.waitedSeconds).toBe(300);
-    expect(s.estimatedRemainingSeconds).toBe(0); // 已超默认目标 120s
-  });
-
-  it('无 createdAt 时等待秒为 0（不依赖本地计时）', () => {
-    const s = deriveHonestWaitState({ stageIndex: stageCount - 1, stageCount, now });
-    expect(s.waiting).toBe(true);
-    expect(s.waitedSeconds).toBe(0);
-    expect(s.estimatedRemainingSeconds).toBe(120);
-  });
-
-  it('非法 createdAt 不抛错、等待秒回落 0', () => {
-    const s = deriveHonestWaitState({
-      stageIndex: stageCount - 1,
-      stageCount,
-      createdAt: 'not-a-date',
-      now,
-    });
-    expect(s.waiting).toBe(true);
-    expect(s.waitedSeconds).toBe(0);
-  });
-
-  it('目标秒可注入覆盖默认 120', () => {
-    const s = deriveHonestWaitState({
-      stageIndex: stageCount - 1,
-      stageCount,
-      createdAt: '2026-09-16T12:04:30Z',
-      now,
-      targetSeconds: 120,
-    });
-    expect(s.waitedSeconds).toBe(30);
-    expect(s.estimatedRemainingSeconds).toBe(90);
   });
 });

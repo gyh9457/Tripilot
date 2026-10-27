@@ -21,7 +21,8 @@ import Home from '@/app/page';
 describe('根路径 = 新对话输入区 (design D4)', () => {
   it('在登录守卫内渲染对话输入组件', () => {
     render(<Home />);
-    expect(screen.getByTestId('auth-guard')).toBeInTheDocument();
-    expect(screen.getByTestId('conversation-input')).toBeInTheDocument();
+    expect(screen.getByTestId('auth-guard')).toContainElement(
+      screen.getByTestId('conversation-input'),
+    );
   });
 });

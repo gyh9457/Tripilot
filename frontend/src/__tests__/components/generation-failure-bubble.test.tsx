@@ -9,10 +9,6 @@ describe('GenerationFailureBubble', () => {
     render(<GenerationFailureBubble message={{ id: 'm-1', content: 'LLM 返回异常' }} />);
     expect(screen.getByText('生成失败')).toBeDefined();
     expect(screen.getByText('LLM 返回异常')).toBeDefined();
-  });
-
-  it('未传 onRetry 时不显示重试按钮（只读场景）', () => {
-    render(<GenerationFailureBubble message={{ id: 'm-1', content: '失败' }} />);
     expect(screen.queryByText(/重试生成/)).toBeNull();
   });
 

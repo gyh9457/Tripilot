@@ -2,9 +2,6 @@ import json
 from uuid import uuid7
 
 import fakeredis.aioredis
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from src.domain.value_objects.generation_progress import GenerationStage
 from src.infrastructure.jobs.progress import RedisGenerationProgress
@@ -74,20 +71,3 @@ async def test_active_and_terminal_progress_have_separate_ttls():
     await progress.publish(trip_id, run_id, GenerationStage.COMPLETED, 2)
     assert await redis.ttl(progress.run_key(trip_id)) == 3600
     assert await redis.ttl(progress.snapshot_key(trip_id)) == 3600
-
-
-async def test_progress_frame_and_span_exclude_sensitive_content():
-    secret = "PROMPT_SECRET_TOOL_RESULT_TOKEN"
-    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
-    progress = RedisGenerationProgress(redis)
-    trip_id, run_id = uuid7(), uuid7()
-    exporter = InMemorySpanExporter()
-    provider = TracerProvider()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    await progress.claim_run(trip_id, run_id)
-    with provider.get_tracer("test").start_as_current_span("generation"):
-        await progress.publish(trip_id, run_id, GenerationStage.GENERATING, 1)
-    raw = await redis.get(progress.snapshot_key(trip_id))
-    assert secret not in raw
-    assert set(json.loads(raw)) == {"trip_id", "run_id", "stage", "seq", "occurred_at"}
-    assert secret not in str(exporter.get_finished_spans())

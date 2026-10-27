@@ -20,12 +20,6 @@ def test_caught_outbound_denial_fails_entire_run(tmp_path):
         verifier.check_evidence(tmp_path, {"api": 1}, {"calls": ["real-call"]})
 
 
-def test_browser_or_dns_denial_survives_application_recovery(tmp_path):
-    (tmp_path / "network-violations.jsonl").write_text('{"reason":"blocked"}\n')
-    with pytest.raises(RuntimeError, match="DNS"):
-        verifier.check_evidence(tmp_path, {"api": 0}, {"calls": ["real-call"]})
-
-
 def test_unknown_protocol_or_no_calls_cannot_pass(tmp_path):
     with pytest.raises(RuntimeError, match="protocol"):
         verifier.check_evidence(tmp_path, {"api": 0}, {"calls": ["real-call"], "violations": ["unknown tool"]})

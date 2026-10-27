@@ -42,17 +42,6 @@ def patch_llm(monkeypatch, response: str) -> None:
     monkeypatch.setattr(client, "llm_chat", fake_chat)
 
 
-async def test_use_case_parses(monkeypatch):
-    patch_llm(monkeypatch, _VALID_JSON)
-
-    parsed = await ParseRequirementUseCase(extractor=LLMRequirementExtractor()).parse(
-        "下周末带娃去上海"
-    )
-
-    assert parsed.destination == Destination("上海", "中国", None)
-    assert parsed.missing_required == []
-
-
 async def test_incomplete_parse_raises_on_to_create_params(monkeypatch):
     patch_llm(monkeypatch, json.dumps({"destination": None, "date_range": None}))
 
@@ -76,6 +65,8 @@ async def test_parsed_result_maps_to_existing_contract(monkeypatch):
         "下周末带娃去上海"
     )
 
+    assert parsed.destination == Destination("上海", "中国", None)
+    assert parsed.missing_required == []
     out = ParsedRequirementOut.from_domain(parsed)
     assert out.destination is not None
     assert out.date_range is not None

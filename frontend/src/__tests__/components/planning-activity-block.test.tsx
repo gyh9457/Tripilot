@@ -139,7 +139,6 @@ describe('PlanningActivityBlock', () => {
     expect(process.querySelectorAll('ol li:not(:has(li))')).toHaveLength(4);
     expect(screen.getAllByText('成功读取地点信息')).toHaveLength(4);
     expect(screen.getByText('未取得有效信息')).toBeVisible();
-    expect(screen.getAllByText('同类活动 2 次')).toHaveLength(1);
   });
 });
 

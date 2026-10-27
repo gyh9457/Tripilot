@@ -1,11 +1,12 @@
+from dataclasses import FrozenInstanceError
+from datetime import date
+
 import pytest
-from datetime import date, time
 
 from src.domain.exceptions import InvalidDateRangeError
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.preferences import TravelPreferences
-from src.domain.value_objects.time_slot import TimeSlot
 
 
 def test_destination_requires_city_and_country():
@@ -18,8 +19,8 @@ def test_destination_requires_city_and_country():
 
 def test_destination_is_immutable():
     d = Destination("东京", "日本")
-    with pytest.raises(Exception):
-        setattr(d, "city", "大阪")
+    with pytest.raises(FrozenInstanceError):
+        setattr(d, "city", "大阪")  # noqa: B010 — exercise the frozen setter at runtime
 
 
 def test_date_range_valid():
@@ -30,12 +31,6 @@ def test_date_range_valid():
 def test_date_range_invalid_raises():
     with pytest.raises(InvalidDateRangeError):
         DateRange(date(2026, 9, 5), date(2026, 9, 1))
-
-
-def test_time_slot_holds_times():
-    ts = TimeSlot(time(9, 0), time(11, 0))
-    assert ts.start == time(9, 0)
-    assert ts.end == time(11, 0)
 
 
 def test_preferences_defaults():

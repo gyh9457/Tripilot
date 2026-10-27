@@ -132,6 +132,9 @@ def test_offline_report_marks_model_cases_uncovered_and_no_requests(tmp_path):
     assert report["metadata"]["requests"] == 0
     assert all(row["status"] == "not_covered" for row in report["cases"])
     assert report["metadata"]["classifier_golden_tests"]
+    assert report["prompt_tracking"]["execution_mode"] == "offline"
+    assert report["prompt_tracking"]["definitions"]
+    assert report["prompt_tracking"]["observed_calls"] == {}
 
 
 def test_summary_keeps_errors_and_any_attempts_separate():
@@ -370,15 +373,6 @@ assert not attempts, 'offline attempted a network connection'
     assert result.returncode == 0, result.stderr[-1000:]
     import json
     assert json.loads((tmp_path / 'offline.json').read_text())['metadata']['requests'] == 0
-
-
-def test_offline_report_declares_definitions_without_execution():
-    from pathlib import Path
-    document, cases = load_cases()
-    report = build_offline_report(document, cases[:1], Path(__file__).resolve().parents[4])
-    assert report['prompt_tracking']['execution_mode'] == 'offline'
-    assert report['prompt_tracking']['definitions']
-    assert report['prompt_tracking']['observed_calls'] == {}
 
 
 @pytest.mark.asyncio

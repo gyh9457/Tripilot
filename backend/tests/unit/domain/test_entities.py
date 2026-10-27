@@ -2,7 +2,7 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from src.domain.entities.conversation import Conversation, ConversationListItem
-from src.domain.entities.trip import Day, Trip, TripItem, TripStatus
+from src.domain.entities.trip import Trip, TripStatus
 from src.domain.entities.user import User
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
@@ -19,19 +19,6 @@ def test_trip_defaults_to_planning():
     assert trip.status == TripStatus.PLANNING
     assert trip.days == []
     assert trip.preferences.interests == []
-
-
-def test_trip_status_has_two_values():
-    # 行程状态收敛为 PLANNING/GENERATED，见 trip-generation spec。
-    assert TripStatus.PLANNING.value == "PLANNING"
-    assert TripStatus.GENERATED.value == "GENERATED"
-
-
-def test_day_holds_items_in_order():
-    item = TripItem(type="attraction", name="浅草寺", order=1)
-    day = Day(day_number=1, date=date(2026, 9, 1), items=[item])
-    assert day.items[0].name == "浅草寺"
-    assert day.day_number == 1
 
 
 def test_conversation_message_presence_is_independent_of_title():

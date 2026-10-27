@@ -60,7 +60,7 @@ def _tool_messages(*urls: str) -> list[dict]:
     return [{"role": "tool", "tool_call_id": "c1", "content": content}]
 
 
-async def test_enrichment_reports_map_only_when_supplement_calls_mcp(monkeypatch):
+async def test_enrichment_reports_map_only_for_supplements_and_reuses_existing_images(monkeypatch):
     session = _FakeMcpSession(lambda _name, _args: "")
     patch_open_session(monkeypatch, session)
     stages = []
@@ -74,17 +74,9 @@ async def test_enrichment_reports_map_only_when_supplement_calls_mcp(monkeypatch
     assert len(session.calls) == 1
 
     stages.clear()
-    await CoverImageResolver(ALLOWED).resolve(make_plan(), _tool_messages(GOOD_URL), progress=report)
+    session.calls.clear()
+    plan = await CoverImageResolver(ALLOWED).resolve(make_plan(), _tool_messages(GOOD_URL), progress=report)
     assert stages == [GenerationStage.ENRICHING]
-
-
-async def test_reuse_whitelisted_url_from_messages(monkeypatch) -> None:
-    """工具结果含白名单图片 URL 时直接复用，零额外调用。"""
-    session = _FakeMcpSession(lambda n, a: "")  # 不应被调用
-    patch_open_session(monkeypatch, session)
-
-    plan = await CoverImageResolver(ALLOWED).resolve(make_plan(), _tool_messages(GOOD_URL))
-
     assert plan.days[0].cover_image == GOOD_URL
     assert session.calls == []
 

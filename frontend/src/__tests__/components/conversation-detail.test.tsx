@@ -89,17 +89,8 @@ describe('ConversationDetail (只读行程视图)', () => {
     expect(await screen.findByText('上海 3 日游')).toBeInTheDocument();
     expect(await screen.findByText('行程方案')).toBeInTheDocument();
     expect(await screen.findByText('迪士尼乐园')).toBeInTheDocument();
-  });
-
-  it('renders only the itinerary, not the conversation messages', async () => {
-    mockGet.mockResolvedValue({ ...sample, trip_id: 't-1' });
-    mockTripGet.mockResolvedValue(shanghaiTrip);
-    render(<ConversationDetail id="c-1" />);
-    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('c-1'));
-    // 只读行程视图不渲染任何对话气泡(原「下周末带娃去上海玩两天」是消息内容)。
     expect(screen.queryByText('下周末带娃去上海玩两天')).toBeNull();
     expect(screen.queryByText(/帮你确认一下/)).toBeNull();
-    // 只读:容器内不存在任何可编辑输入框。
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 

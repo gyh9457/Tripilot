@@ -8,9 +8,6 @@ import { ConversationListItem } from '@/components/layout/conversation-list-item
 if (!window.HTMLElement.prototype.hasPointerCapture) {
   window.HTMLElement.prototype.hasPointerCapture = () => false;
 }
-if (!window.HTMLElement.prototype.scrollIntoView) {
-  window.HTMLElement.prototype.scrollIntoView = () => {};
-}
 
 const renameMock = vi.hoisted(() => ({ rename: vi.fn() }));
 const deleteMock = vi.hoisted(() => ({ delete: vi.fn() }));
@@ -44,19 +41,6 @@ describe('ConversationListItem', () => {
     deleteMock.delete.mockResolvedValue(undefined);
   });
 
-  it('呈现标题与日期', () => {
-    render(
-      <ConversationListItem
-        id="c-1"
-        title="我的行程"
-        updatedAt="2026-09-10T10:00:00Z"
-        selected={false}
-        hasTrip={false}
-      />,
-    );
-    expect(screen.getByText('我的行程')).toBeInTheDocument();
-  });
-
   it('点开会话操作菜单含重命名与删除', async () => {
     const user = userEvent.setup();
     render(
@@ -68,6 +52,7 @@ describe('ConversationListItem', () => {
         hasTrip={false}
       />,
     );
+    expect(screen.getByText('我的行程')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '会话操作' }));
     expect(await screen.findByText('重命名')).toBeInTheDocument();
     expect(screen.getByText('删除')).toBeInTheDocument();

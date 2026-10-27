@@ -690,12 +690,6 @@ describe('ConversationInput', () => {
     expect(screen.getByText('已按你的要求更新安排，新增与调整的条目已标注。')).toBeInTheDocument();
   });
 
-  it('不传 conversationId = 新建模式', () => {
-    render(<ConversationInput />);
-    // 默认空 initialMessages（user can start typing）
-    expect(screen.getByPlaceholderText(PLACEHOLDER)).toBeInTheDocument();
-  });
-
   it('传 conversationId = 续聊模式:挂载时拉取历史', async () => {
     mockApi.getConv.mockResolvedValueOnce({
       id: 'c-existing',

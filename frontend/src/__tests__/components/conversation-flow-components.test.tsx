@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 // 把 next/link 降级为普通 <a>，避免 jsdom 触发真实导航
 vi.mock('next/link', () => ({
@@ -14,7 +14,6 @@ vi.mock('next/link', () => ({
 import { GenerationStatusChip } from '@/components/trips/generation-status-chip';
 import { ConversationHeader } from '@/components/trips/conversation-header';
 import { PlanDaySection } from '@/components/trips/plan-day-section';
-import { GenerationProgressCard } from '@/components/trips/generation-progress-card';
 import type { Day } from '@/types';
 
 const day: Day = {
@@ -113,34 +112,5 @@ describe('PlanDaySection（每日段落 D5/D6）', () => {
     fireEvent.error(screen.getByTestId('plan-day-cover'));
     expect(screen.queryByTestId('plan-day-cover')).toBeNull();
     expect(screen.getByTestId('plan-day-cover-placeholder')).toBeInTheDocument();
-  });
-});
-
-describe('GenerationProgressCard（生成进度 D2）', () => {
-  it('只呈现后端实际阶段，不显示推测百分比', () => {
-    render(<GenerationProgressCard destination="上海" dayCount={3} progress={{
-      trip_id: 'trip', run_id: 'run', stage: 'validating', seq: 3,
-      occurred_at: new Date().toISOString(),
-    }} />);
-    expect(screen.getByText(/正在为你规划上海 3 日行程/)).toBeInTheDocument();
-    expect(screen.getByText('正在校验行程')).toBeInTheDocument();
-    expect(screen.queryByText('正在查询地图信息')).not.toBeInTheDocument();
-    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-  });
-
-  it('等待一分钟也不会自行切换阶段', () => {
-    vi.useFakeTimers();
-    try {
-      render(<GenerationProgressCard progress={{
-        trip_id: 'trip', run_id: 'run', stage: 'generating', seq: 1,
-        occurred_at: new Date().toISOString(),
-      }} />);
-      act(() => vi.advanceTimersByTime(60_000));
-      expect(screen.getByText('正在生成行程')).toBeInTheDocument();
-      expect(screen.getByText(/仍在处理中/)).toBeInTheDocument();
-      expect(screen.queryByText('正在校验行程')).not.toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });

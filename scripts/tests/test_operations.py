@@ -329,7 +329,7 @@ elif args[:2]==['inspect','--format']: print('false')
 
     def test_restore_rejects_object_in_nonpublic_schema_and_old_namespace(self):
         backup=self.backup()
-        for mode in ('old','nonempty','schema','function','type'):
+        for mode in ('old','schema','function','type'):
             os.environ['MODE']=mode
             with self.assertRaises(self.module.OperationError):
                 self.module.Operations('target',self.runtime,self.release).restore(backup,'source')

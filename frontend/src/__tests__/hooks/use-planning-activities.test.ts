@@ -65,7 +65,6 @@ describe('usePlanningActivities', () => {
     );
     await waitFor(() => expect(result.current.entries.r).toHaveLength(3));
     expect(mocks.activities.mock.calls[1][2]).toBe(1);
-    expect(result.current.entries.r).toHaveLength(3);
     expect(result.current.runs[0].state).toBe('succeeded');
   });
   it('freezes displayed facts at stop and ignores late events and reload backfill', async () => {

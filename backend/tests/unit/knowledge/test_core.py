@@ -31,7 +31,7 @@ def test_embeddings_reject_nonfinite_wrong_dimensions_and_zero_vector():
     assert validate_vectors([[0.5, 1]], 1, 2) == [[0.5, 1.0]]
 
 
-async def test_embedding_rejects_oversized_text_before_network(monkeypatch):
+async def test_embedding_rejects_oversized_text_before_network():
     from src.infrastructure.knowledge.embedding import EmbeddingClient
     client = EmbeddingClient(offline=True)
     with pytest.raises(ValueError, match='length'):

@@ -9,10 +9,6 @@ def test_retrieval_counts_recall_and_rank_without_rewarding_duplicates():
     assert score["mrr"] == 0.5
 
 
-def test_no_answer_case_has_no_misleading_perfect_recall():
-    assert retrieval_metrics([], [], k=5)["recall_at_k"] is None
-
-
 def test_citation_validity_requires_used_evidence_and_allowed_source():
     result = citation_metrics(["a", "forged"], {"a": "s1"}, ["s1"])
     assert result["citation_validity"] == 0.5
@@ -74,7 +70,9 @@ async def test_contract_executes_real_graph_and_rejects_monday_closure():
 def test_hit_at_k_is_any_relevant_hit_and_unanswerable_is_unscored():
     assert retrieval_metrics(["noise", "a"], ["a", "b"], k=5)["hit_at_k"] == 1.0
     assert retrieval_metrics(["noise"], ["a"], k=5)["hit_at_k"] == 0.0
-    assert retrieval_metrics([], [], k=5)["hit_at_k"] is None
+    unanswerable = retrieval_metrics([], [], k=5)
+    assert unanswerable["hit_at_k"] is None
+    assert unanswerable["recall_at_k"] is None
 
 
 @pytest.mark.asyncio

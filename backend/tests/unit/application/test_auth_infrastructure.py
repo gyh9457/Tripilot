@@ -8,12 +8,6 @@ from src.infrastructure.auth.jwt import ALGORITHM, JWTTokenService
 from src.infrastructure.auth.password import BcryptPasswordHasher
 
 
-def test_token_service_requires_configured_secret(monkeypatch):
-    monkeypatch.setattr(settings, "jwt_secret", "")
-    with pytest.raises(ValueError, match="JWT_SECRET"):
-        JWTTokenService()
-
-
 @pytest.mark.parametrize("secret", ["", "   ", "dev-secret-change-me", "change-me-in-prod"])
 def test_token_service_rejects_invalid_environment_secret(monkeypatch, secret):
     monkeypatch.setattr(settings, "jwt_secret", secret)

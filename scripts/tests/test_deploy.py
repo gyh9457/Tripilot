@@ -91,19 +91,6 @@ if os.environ.get("FAIL") and os.environ["FAIL"] in " ".join(args):
         self.assertFalse(any("src.infrastructure.jobs.reconcile" in c for c in calls))
         self.assertFalse(any("up -d --wait --wait-timeout 120 api worker frontend" in c for c in calls))
 
-    def test_reconcile_failure_keeps_maintenance(self):
-        result, calls = self.run_command("deploy", "src.infrastructure.jobs.reconcile")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(any("up -d --wait --wait-timeout 120 api worker frontend" in c for c in calls))
-        self.assertNotIn("synthetic-secret", result.stderr + result.stdout)
-
-    def test_migration_failure_never_starts_apps_or_activates_route(self):
-        result, calls = self.run_command("deploy", "-m src.infrastructure.cli.migrate")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(any("up -d --wait --wait-timeout 120 api worker frontend" in c for c in calls))
-        self.assertFalse(any(c.endswith("reload --config /etc/caddy/Caddyfile") for c in calls))
-        self.assertNotIn("synthetic-secret", result.stderr + result.stdout)
-
     def test_heads_failure_keeps_maintenance(self):
         result, calls = self.run_command("deploy", "-m src.infrastructure.cli.verify_migrations")
         self.assertNotEqual(result.returncode, 0)
@@ -194,6 +181,9 @@ if os.environ.get("FAIL") and os.environ["FAIL"] in " ".join(args):
         self.assertTrue(name.startswith("tripilot-production-migrate-"))
         self.assertLess(calls.index(migration), calls.index("stop --time 10 " + name))
         self.assertLess(calls.index("stop --time 10 " + name), calls.index("rm " + name))
+        self.assertFalse(any("up -d --wait --wait-timeout 120 api worker frontend" in c for c in calls))
+        self.assertFalse(any(c.endswith("reload --config /etc/caddy/Caddyfile") for c in calls))
+        self.assertNotIn("synthetic-secret", result.stderr + result.stdout)
 
     def test_failed_reconciliation_stops_only_its_owned_container_and_keeps_maintenance(self):
         result, calls = self.run_command("deploy", "-m src.infrastructure.jobs.reconcile")
@@ -205,6 +195,7 @@ if os.environ.get("FAIL") and os.environ["FAIL"] in " ".join(args):
         self.assertIn("stop --time 10 " + name, calls)
         self.assertIn("rm " + name, calls)
         self.assertFalse(any("up -d --wait --wait-timeout 120 api worker frontend" in call for call in calls))
+        self.assertNotIn("synthetic-secret", result.stderr + result.stdout)
 
     def test_concurrent_operation_is_rejected_before_docker(self):
         with (self.root / ".tripilot-production.lock").open("w") as lock:

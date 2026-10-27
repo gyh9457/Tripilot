@@ -43,27 +43,6 @@ describe('SettingsMenu', () => {
     access.mockRestore();
   });
 
-  it('渲染设置触发按钮', () => {
-    render(<SettingsMenu />);
-    expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
-  });
-
-  it('点击设置图标弹出含系统设置与退出登录的菜单', async () => {
-    const user = userEvent.setup();
-    render(<SettingsMenu />);
-    await openMenu(user);
-    expect(screen.getByText('系统设置')).toBeInTheDocument();
-    expect(screen.getByText('退出登录')).toBeInTheDocument();
-  });
-
-  it('点击系统设置打开系统设置弹窗', async () => {
-    const user = userEvent.setup();
-    render(<SettingsMenu />);
-    await user.click(await openMenu(user));
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText('设置项待定（后续补充）')).toBeInTheDocument();
-  });
-
   it('点击退出登录调用 logout 且无需二次确认', async () => {
     const user = userEvent.setup();
     render(<SettingsMenu />);
@@ -72,11 +51,12 @@ describe('SettingsMenu', () => {
     expect(logoutMock).toHaveBeenCalledTimes(1);
   });
 
-  it('弹窗确定按钮关闭弹窗', async () => {
+  it('打开系统设置并通过确定按钮关闭弹窗', async () => {
     const user = userEvent.setup();
     render(<SettingsMenu />);
     await user.click(await openMenu(user));
-    await screen.findByRole('dialog');
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('设置项待定（后续补充）')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '确定' }));
     // 关闭同样带离场过渡，需要等待移除
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

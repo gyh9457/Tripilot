@@ -36,13 +36,8 @@ def test_child_environment_discards_real_credentials(runner, tmp_path, monkeypat
     assert env["DATABASE_URL"].endswith(":41001/tripilot_e2e_abc123")
     assert env["NEXT_PUBLIC_API_URL"] == "http://127.0.0.1:41004/api/v1"
     assert "HTTP_PROXY" not in env
+    assert env["NO_PROXY"] == "*"
     assert "must-not-inherit" not in env.values()
-
-
-def test_child_environment_disables_system_proxy_lookup(runner, tmp_path):
-    ports = {"pg": 41001, "redis": 41002, "fake": 41003, "api": 41004, "frontend": 41005}
-    env = runner.child_environment("abc123", ports, tmp_path)
-    assert env.get("NO_PROXY") == "*"
 
 
 def test_private_env_is_rejected_without_removing_it(runner, tmp_path):

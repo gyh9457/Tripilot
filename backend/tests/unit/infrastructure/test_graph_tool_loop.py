@@ -284,7 +284,7 @@ async def test_tool_loop_resets_failure_count_on_success(
     assert {t["function"]["name"] for t in calls[-1]["tools"]} == {"maps_text_search", "maps_around_search", "maps_search_detail", "maps_geo", "maps_weather", "maps_direction_driving", "maps_direction_walking", "maps_bicycling", "maps_direction_transit_integrated"}  # 未熔断，仍带工具
 
 
-async def test_generate_attempts_incremented_once_with_tools(
+async def test_generate_records_one_attempt_and_preserves_tool_context(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tc = [_ToolCall("c1", "maps_text_search", {"keywords": "东京"})]
@@ -300,6 +300,8 @@ async def test_generate_attempts_incremented_once_with_tools(
     assert result["plan"] is not None
     assert len(result["plan"].days) == 3
     assert mcp.calls == [("maps_text_search", {"keywords": "东京"})]
+    assert result["messages"] is not None
+    assert any(m.get("role") == "tool" for m in result["messages"])
 
 
 @pytest.mark.parametrize("tools", [None, []])
@@ -313,23 +315,6 @@ async def test_generate_without_tools_preserves_message_context(monkeypatch, too
     assert chat_calls[0]["tools"] is None
     assert "东京" in str(chat_calls[0]["messages"])
     assert "不可信" in chat_calls[0]["messages"][0]["content"]
-
-
-async def test_generate_first_round_writes_back_messages(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """generation-hardening D2：首轮工具循环后须回写累计 messages（含工具结果），供重试复用。"""
-    tc = [_ToolCall("c1", "maps_text_search", {"keywords": "东京"})]
-    responses = [_Resp("thinking", tc), _Resp(SAMPLE_JSON)]
-    patch_llm_chat(monkeypatch, responses)
-    mcp = _FakeMcpSession(lambda n, a: "ok")
-    patch_open_session(monkeypatch, mcp)
-
-    result = await _generate(make_state())
-
-    assert result["messages"] is not None
-    # 回写内容含工具结果消息（重试路径依赖它恢复 POI 上下文）
-    assert any(m.get("role") == "tool" for m in result["messages"])
 
 
 async def test_generate_retry_reuses_messages_without_tools(

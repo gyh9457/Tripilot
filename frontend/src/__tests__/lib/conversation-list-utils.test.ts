@@ -42,10 +42,8 @@ describe('sortByUpdatedAtDesc', () => {
 });
 
 describe('formatListDate', () => {
-  it('formats a valid iso', () => {
-    const s = formatListDate('2026-09-09T08:05:00.000Z');
-    expect(typeof s).toBe('string');
-    expect(s.length).toBeGreaterThan(0);
+  it('formats the local month, day, hour and minute', () => {
+    expect(formatListDate('2026-09-09T08:05:00')).toBe('09/09 08:05');
   });
   it('returns empty for invalid iso', () => {
     expect(formatListDate('not-a-date')).toBe('');

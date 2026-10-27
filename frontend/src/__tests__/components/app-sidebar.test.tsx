@@ -59,12 +59,6 @@ describe('AppSidebar', () => {
     expect(screen.getByText('Tripilot')).toBeInTheDocument();
   });
 
-  it('呈现「＋ 新建会话」按钮且为主色填充', () => {
-    render(<AppSidebar />);
-    const btn = screen.getByText('＋ 新建会话');
-    expect(btn.className).toContain('bg-primary');
-  });
-
   it('不呈现「规划中」与「我的行程」', () => {
     render(<AppSidebar />);
     expect(screen.queryByText('规划中')).not.toBeInTheDocument();

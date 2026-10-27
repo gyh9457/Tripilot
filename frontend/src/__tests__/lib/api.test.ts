@@ -11,23 +11,6 @@ describe('api client', () => {
     mockFetch.mockReset();
   });
 
-  it('sends credentials: include on every request', async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve([{ id: '1', destination: { city: 'Tokyo' } }]),
-    });
-
-    // Dynamic import to use the mocked fetch
-    const { api } = await import('@/lib/api');
-    await api.conversations.list();
-
-    expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/conversations'),
-      expect.objectContaining({ credentials: 'include' }),
-    );
-  });
-
   it('throws ApiError on non-2xx response', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
@@ -175,7 +158,8 @@ describe('api client', () => {
       });
       const { api } = await import('@/lib/api');
       await api.conversations.list();
-      const [, init] = mockFetch.mock.calls[0];
+      const [url, init] = mockFetch.mock.calls[0];
+      expect(url).toEqual(expect.stringContaining('/conversations'));
       expect(init.credentials).toBe('include');
       expect(init.method ?? 'GET').toBe('GET');
     });

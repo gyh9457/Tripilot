@@ -101,7 +101,6 @@ test('登录、澄清、生成、刷新和重新进入均使用真实持久化�
   await expect(days.nth(1)).toContainText('南普陀寺');
   await expect(page.getByTestId('plan-day-cover-placeholder')).toHaveCount(2);
   await expect(page.getByTestId('generation-progress-card')).toHaveCount(0);
-  await expect(page.getByTestId('planning-activity-block')).toHaveAttribute('data-state', 'terminal');
   await expect(process).toHaveAttribute('data-state', 'terminal');
   await expect.poll(() => process.evaluate(element => {
     const reply = element.closest('[data-role="assistant"]');

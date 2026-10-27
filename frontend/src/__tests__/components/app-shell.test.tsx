@@ -64,22 +64,12 @@ describe('AppShell', () => {
     // 已登录：品牌 + 新建会话按钮呈现
     expect(screen.getByText('Tripilot')).toBeInTheDocument();
     expect(screen.getByText('＋ 新建会话')).toBeInTheDocument();
+    expect(screen.queryByText('＋ 新会话')).not.toBeInTheDocument();
     // 旧「我的行程」「规划中」导航已移除
     expect(screen.queryByText('我的行程')).not.toBeInTheDocument();
     expect(screen.queryByText('规划中')).not.toBeInTheDocument();
     // 空态文案（api 返回空列表）
     expect(await screen.findByText('还没有会话，点击「新建会话」开始规划')).toBeInTheDocument();
-  });
-
-  it('renders exactly one sidebar (no nested conversation sidebar)', () => {
-    authState = { user: { id: 'u-1', display_name: 'User', email: 'u@x.com' }, isLoading: false };
-    render(
-      <AppShell>
-        <div>main content</div>
-      </AppShell>,
-    );
-    expect(screen.getAllByText('Tripilot')).toHaveLength(1);
-    expect(screen.queryByText('＋ 新会话')).not.toBeInTheDocument();
   });
 
   // 认证页不呈现侧边栏：已登录用户访问 /login、/register 时也不得挂上

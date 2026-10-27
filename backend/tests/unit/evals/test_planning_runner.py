@@ -68,13 +68,13 @@ async def test_provider_failure_is_not_a_quality_failure(monkeypatch):
 
 
 async def test_reports_redact_outputs_and_keep_review_audit(tmp_path):
-    report = await run_suite(load_cases(), mode="contract")
+    report = await run_suite(load_cases()[2:3], mode="contract")
     report["cases"][0]["output"]["sensitive"] = "Bearer aaa.bbb.ccc a@example.com"
     path = tmp_path / "run.json"
     write_report(report, path)
     assert "aaa.bbb.ccc" not in path.read_text()
     assert "a@example.com" not in path.read_text()
-    check = report["cases"][2]["scores"][-1]
+    check = report["cases"][0]["scores"][-1]
     reviewed = apply_reviews(
         report,
         [
@@ -86,8 +86,8 @@ async def test_reports_redact_outputs_and_keep_review_audit(tmp_path):
             }
         ],
     )
-    assert reviewed["cases"][2]["scores"][-1]["status"] == "fail"
-    assert reviewed["cases"][2]["scores"][-1]["review"]["reason"] == "每日没有休息时间"
+    assert reviewed["cases"][0]["scores"][-1]["status"] == "fail"
+    assert reviewed["cases"][0]["scores"][-1]["review"]["reason"] == "每日没有休息时间"
     with pytest.raises(ValueError):
         apply_reviews(
             report, [{"case_id": "missing", "check_id": "x", "status": "pass", "reason": "x"}]
@@ -116,17 +116,6 @@ async def test_baseline_requires_all_cases_reviewed_and_reports_config_differenc
     assert diff["changes"][0]["case_id"] == "MT-01"
     current["metadata"]["model"]["temperature"] = 0
     assert compare(current, baseline)["comparable"] is False
-
-
-async def test_cookie_redaction_preserves_valid_report_json(tmp_path):
-    import json
-
-    report = await run_suite(load_cases()[:1])
-    report["cases"][0]["output"]["secret"] = "Cookie: sid=private-value"
-    path = tmp_path / "run.json"
-    write_report(report, path)
-    saved = json.loads(path.read_text())
-    assert saved["cases"][0]["output"]["secret"] == "[REDACTED]"
 
 
 async def test_fault_condition_not_reached_is_not_pass_even_for_invalid_plan():
@@ -190,6 +179,7 @@ async def test_report_redacts_assignment_keys_and_structured_credentials(tmp_pat
     import json
 
     report = await run_suite(load_cases()[:1])
+    report["cases"][0]["output"]["secret"] = "Cookie: sid=private-value"
     report["cases"][0]["output"]["unexpected"] = {
         "description": "api_key=sk-exampleabcdef password=hunter2",
         "token": "secret-token",
@@ -200,13 +190,15 @@ async def test_report_redacts_assignment_keys_and_structured_credentials(tmp_pat
     saved = path.read_text() + path.with_suffix(".md").read_text()
     assert all(
         secret not in saved
-        for secret in ["sk-exampleabcdef", "hunter2", "secret-token", "private-api-key"]
+        for secret in ["sk-exampleabcdef", "hunter2", "secret-token", "private-api-key", "private-value"]
     )
-    assert json.loads(path.read_text())["cases"][0]["output"]["unexpected"]["token"] == "[REDACTED]"
+    output = json.loads(path.read_text())["cases"][0]["output"]
+    assert output["unexpected"]["token"] == "[REDACTED]"
+    assert output["secret"] == "[REDACTED]"
 
 
 async def test_incomplete_checkpoint_cannot_be_compared_to_complete_results():
-    report = await run_suite(load_cases())
+    report = await run_suite(load_cases()[:2])
     partial = deepcopy(report)
     partial["cases"] = partial["cases"][:1]
     partial["metadata"]["completed_at"] = None

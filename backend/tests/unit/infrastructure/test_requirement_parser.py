@@ -168,35 +168,7 @@ async def test_intent_off_topic(monkeypatch):
     assert parsed.missing_required == ["destination.city", "date_range.start", "date_range.end"]
 
 
-async def test_intent_defaults_to_planning_when_absent(monkeypatch):
-    """LLM 未输出 intent 时,契约默认值 planning 兜底(避免字段缺失导致校验失败)。"""
-    patch_llm(monkeypatch, _AMBIGUOUS_JSON)
-
-    parsed = await LLMRequirementExtractor().parse("想去海边")
-
-    assert parsed.intent == "planning"
-
-
-async def test_malformed_output_falls_back_to_planning_intent(monkeypatch):
-    """解析异常分支同样赋予默认 intent=planning,而非误判为离题。"""
-    patch_llm(monkeypatch, "这不是 JSON")
-
-    parsed = await LLMRequirementExtractor().parse("随便说点什么")
-
-    assert parsed.intent == "planning"
-    assert parsed.missing_required == ["destination.city", "date_range.start", "date_range.end"]
-
-
-async def test_trip_type_merged_into_interests(monkeypatch):
-    """行程类型/主题应并入 interests,而非独立意图字段(契约本就无该字段)。"""
-    patch_llm(monkeypatch, _VALID_JSON)
-
-    parsed = await LLMRequirementExtractor().parse("亲子游")
-
-    assert "亲子" in parsed.preferences.interests
-
-
-async def test_ambiguous_requirement_marks_missing(monkeypatch):
+async def test_empty_requirement_uses_defaults_and_marks_missing_fields(monkeypatch):
     patch_llm(monkeypatch, _AMBIGUOUS_JSON)
 
     parsed = await LLMRequirementExtractor().parse("想去海边")
@@ -204,27 +176,11 @@ async def test_ambiguous_requirement_marks_missing(monkeypatch):
     assert parsed.destination is None
     assert parsed.date_range is None
     assert parsed.missing_required == ["destination.city", "date_range.start", "date_range.end"]
-
-
-async def test_malformed_llm_output_falls_back_to_missing(monkeypatch):
-    """LLM 返回非 JSON 时,不臆测填充,直接判为必填项缺失。"""
-    patch_llm(monkeypatch, "这不是 JSON")
-
-    parsed = await LLMRequirementExtractor().parse("随便说点什么")
-
-    assert parsed.destination is None
-    assert parsed.date_range is None
-    assert parsed.missing_required == ["destination.city", "date_range.start", "date_range.end"]
-
-
-async def test_absent_preferences_use_domain_defaults(monkeypatch):
-    patch_llm(monkeypatch, _AMBIGUOUS_JSON)
-
-    parsed = await LLMRequirementExtractor().parse("想去海边")
-
     assert isinstance(parsed.preferences, TravelPreferences)
     assert parsed.preferences.budget_level == "medium"
     assert parsed.preferences.pace == "moderate"
+    assert parsed.intent == "planning"
+    assert parsed.action == "supplement"
 
 
 async def test_first_round_prompt_has_no_history_section(monkeypatch):
@@ -285,15 +241,6 @@ async def test_action_signal_three_values(monkeypatch):
         assert parsed.action == action_value
 
 
-async def test_action_defaults_to_supplement(monkeypatch):
-    """LLM 未输出 action 时,契约默认值 supplement 兜底。"""
-    patch_llm(monkeypatch, _AMBIGUOUS_JSON)
-
-    parsed = await LLMRequirementExtractor().parse("想去海边")
-
-    assert parsed.action == "supplement"
-
-
 async def test_failed_merge_preserves_history(monkeypatch):
     """合并失败(LLM 抛错)时保留历史累积值,不丢进度,仅标记 unrecognized。"""
     async def fake_chat(messages, *, model=None, prompt_tracking=None):
@@ -319,10 +266,7 @@ async def test_failed_merge_preserves_history(monkeypatch):
 
 async def test_failed_merge_without_history_falls_back(monkeypatch):
     """首轮无历史且合并失败,退化为空结构(必填缺失 + planning)。"""
-    async def fake_chat(messages, *, model=None, prompt_tracking=None):
-        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "这不是 JSON"}}])
-
-    monkeypatch.setattr(client, "llm_chat", fake_chat)
+    patch_llm(monkeypatch, "这不是 JSON")
 
     parsed = await LLMRequirementExtractor().parse("随便说点什么")
 
