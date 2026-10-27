@@ -246,3 +246,11 @@ uv run python -m evals.planning.run run --mode contract \
 ```
 
 该集合不模拟任意地点别名匹配，通用后缀和真实对话承接另由领域/应用单测及浏览器验证。新的报告不自动继承旧报告的人工结论。
+
+### 提示词追溯
+
+新报告的 `prompt_tracking` 含 `manifest_format: 1`、安全的固定组合 `definitions`、按案例（知识对照和注入重试附带配置/轮次后缀）关联的 `observed_calls` 与实际 `execution_mode`。调用记录包含用途、固定指令摘要、知识开关、阶段、工具 Schema 摘要及调用序号；不含用户正文、检索正文或源码。原有模型、Git、源码、语料、索引和评分字段保持不变。
+
+contract、captured、offline 或绕过模型客户端的 mock 只声明定义，实际调用记录为空，不能作为真实模型验收。已到达客户端边界的失败、取消及预算中止调用仍保留在收集列表；checkpoint 保存其已完成状态。旧报告缺字段或源码不可读时追溯为 unknown/unavailable，不补写历史。规划比较的 same/changed/unknown 独立于原有可比性；changed 不阻断质量比较，工具及知识差异单独展示，不能据此推断因果。
+
+镜像需保留 `.py` 源码以生成固定身份；代码镜像发布/回滚同时切换提示词组合。生产 trace 仍受采样和保留期限制，本地契约验证不产生模型费用，也不代表生产验收。

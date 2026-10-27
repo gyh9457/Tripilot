@@ -37,7 +37,9 @@ async def execute_as_actor(execute, actor: UUID | None):
         return await execute()
 
 
-def enrich_report(report, cases, *, configuration, split):
+def enrich_report(report: dict, cases, *, configuration, split) -> dict:
+    from evals.prompt_tracking import new_tracking
+    report.setdefault('prompt_tracking', new_tracking(report.get('mode', 'captured')))
     by_id = {case['case_id']: case for case in cases}
     for row in report.get('cases', []):
         case = by_id.get(row['case_id'], {})

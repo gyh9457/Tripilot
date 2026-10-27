@@ -86,7 +86,8 @@ def main():
                 total_requests=min(requests_left, len(group) * attempts * args.per_case_requests),
                 total_tokens=tokens_left, output_token_cap=args.max_output_tokens, timeout=args.timeout,
                 persistence_database_url=os.environ.get(args.persistence_database_env),
-                progress=lambda item, name=name: print(f'Running {name}: {item}', flush=True))
+                progress=lambda item, name=name: print(f'Running {name}: {item}', flush=True),
+                checkpoint=lambda partial, name=name: write_report(redact_values(partial), args.output_dir / f'{name}.json'))
             report = redact_values(report)
             write_report(report, args.output_dir / f'{name}.json')
             requests_left -= report['metadata']['requests']

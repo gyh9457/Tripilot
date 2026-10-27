@@ -11,6 +11,9 @@ from time import perf_counter
 from unittest.mock import patch
 from uuid import uuid4
 
+from evals.prompt_tracking import new_tracking
+from src.infrastructure.llm.prompt_tracking import collect_prompt_calls
+
 from .audit import CandidateAudit, bounded_record, redact_values
 
 CORPUS = Path(__file__).resolve().parents[2] / "knowledge/xiamen/sources"
@@ -404,6 +407,7 @@ async def run_suite(cases: list[dict], *, mode: str, knowledge_mode: str = "enab
     started_at = datetime.now(UTC).isoformat()
     manifest = await capture_index_manifest() if mode == 'model' else None
     rows = []
+    tracking = new_tracking(mode)
     configuration = evaluation_metadata(retrieval_date=retrieval_date)
     expected = sum(case['kind'] == 'planning' for case in cases) * (2 if knowledge_mode == 'compare' else 1)
     for case in cases:
@@ -411,14 +415,23 @@ async def run_suite(cases: list[dict], *, mode: str, knowledge_mode: str = "enab
             for enabled in (
                 [True, False] if knowledge_mode == "compare" else [knowledge_mode != "disabled"]
             ):
-                rows.append(await run_planning_case(case, mode=mode, knowledge_enabled=enabled, map_mode=map_mode))
+                with collect_prompt_calls() as calls:
+                    tracking["observed_calls"][f"{case['case_id']}:knowledge={enabled}"] = calls
+                    try:
+                        rows.append(await run_planning_case(case, mode=mode, knowledge_enabled=enabled, map_mode=map_mode))
+                    except BaseException:
+                        if checkpoint:
+                            checkpoint(redact_values({'mode': mode, 'started_at': started_at, 'completed_at': None,
+                                'configuration': configuration, 'prompt_tracking': tracking, 'cases': deepcopy(rows)}))
+                        raise
                 if checkpoint:
                     checkpoint(redact_values({'mode': mode, 'started_at': started_at, 'completed_at': None,
-                        'configuration': configuration, 'index_manifest': manifest,
+                        'configuration': configuration, 'index_manifest': manifest, 'prompt_tracking': tracking,
                         'case_digest': hashlib.sha256(json.dumps(cases, sort_keys=True).encode()).hexdigest(),
                         'semantic_review_status': 'pending_human_review',
                         'progress': {'completed': len(rows), 'expected': expected}, 'cases': deepcopy(rows)}))
     report = {
+        "prompt_tracking": tracking,
         "mode": mode,
         "started_at": started_at,
         "completed_at": datetime.now(UTC).isoformat(),

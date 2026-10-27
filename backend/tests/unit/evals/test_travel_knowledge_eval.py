@@ -204,3 +204,21 @@ def test_retrieval_summary_exposes_metric_denominator_and_unscored_negatives():
     assert summary['retrieval_metric_case_count'] == 1
     assert summary['scored_without_retrieval_target'] == 1
     assert summary['scored'] == 2
+
+@pytest.mark.asyncio
+async def test_suite_tracks_actual_boundaries_separately_by_knowledge_configuration(monkeypatch):
+    from evals.travel_knowledge import runner
+    from src.infrastructure.llm.prompt_tracking import observe_prompt_call
+    from src.infrastructure.llm.prompt_versions import get_prompt_identity
+
+    async def execute(case, *, knowledge_enabled, **kwargs):
+        observe_prompt_call(None, get_prompt_identity('trip_plan', knowledge_enabled=knowledge_enabled),
+                            'initial', [], 'controlled')
+        return {'case_id': case['case_id']}
+
+    monkeypatch.setattr(runner, 'run_planning_case', execute)
+    report = await runner.run_suite([{'case_id': 'c', 'kind': 'planning'}], mode='contract', knowledge_mode='compare')
+    calls = report['prompt_tracking']['observed_calls']
+    assert calls['c:knowledge=True'][0]['knowledge_enabled'] is True
+    assert calls['c:knowledge=False'][0]['knowledge_enabled'] is False
+    assert all(row[0]['call_index'] == 1 for row in calls.values())

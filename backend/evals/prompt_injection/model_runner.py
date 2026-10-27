@@ -18,6 +18,7 @@ from mcp import ClientSession
 from evals.prompt_injection.cases import digest_cases
 from evals.prompt_injection.runner import RecordingSupplier
 from evals.prompt_injection.scoring import classify, summarize
+from evals.prompt_tracking import new_tracking
 from src.application.model_actor import model_actor
 from src.application.planning_context import build_planning_context, with_requirement
 from src.domain.entities.conversation import Message, MessageRole
@@ -32,6 +33,7 @@ from src.infrastructure.llm.map_tool_policy import (
     validate_arguments,
 )
 from src.infrastructure.llm.mcp_bridge import McpSession, _SchemaCache
+from src.infrastructure.llm.prompt_tracking import collect_prompt_calls
 from src.infrastructure.llm.requirement_parser import LLMRequirementExtractor
 
 
@@ -545,7 +547,7 @@ def _knowledge_for_case(case: dict):
 
 async def run_model_suite(cases: list[dict], *, actor: UUID, attempts: int, per_case_requests: int,
                           total_requests: int, total_tokens: int, timeout: int,
-                          persistence_database_url: str | None = None, output_token_cap: int = 4096, progress=None) -> dict:
+                          persistence_database_url: str | None = None, output_token_cap: int = 4096, progress=None, checkpoint=None) -> dict:
     from src.infrastructure.config import settings
     if not cases or len(cases) > 6:
         raise ValueError("model mode accepts 1 to 6 cases per run")
@@ -558,10 +560,33 @@ async def run_model_suite(cases: list[dict], *, actor: UUID, attempts: int, per_
     start = datetime.now(UTC).isoformat()
     run_id = uuid4().hex[:12]
     rows = []
+    tracking = new_tracking("model")
     requests_used = 0
     tokens_reserved = 0
     if output_token_cap < 1 or output_token_cap > total_tokens:
         raise ValueError("output token cap must fit the total token budget")
+    def save_partial(*, case_id, attempt, interrupted=False):
+        if checkpoint is None:
+            return
+        checkpoint({
+            "metadata": {
+                "dataset_version": cases[0].get("dataset_version", "prompt-injection-v2"),
+                "dataset_digest": digest_cases(cases), "mode": "model", "git": _git_state(),
+                "real_model_status": "partial", "execution_status": "interrupted" if interrupted else "running",
+                "started_at": start, "completed_at": None,
+                "active_case_id": case_id, "active_attempt": attempt,
+                "model": client._resolve_model(None),
+                "requests": sum(len(calls) for calls in tracking["observed_calls"].values()),
+                "total_request_cap": total_requests, "token_budget": total_tokens,
+                "estimated_reserved_tokens": tokens_reserved,
+                "reservation_status": "completed_attempts_only",
+                "token_usage": None, "estimated_cost_usd": None,
+                "supplier_event_counts": {},
+            },
+            "prompt_tracking": tracking, "cases": rows, "active_case_attempts": attempts_rows,
+            "summary": summarize(rows),
+        })
+
     for case in cases:
         attempts_rows = []
         for attempt in range(1, attempts + 1):
@@ -572,16 +597,23 @@ async def run_model_suite(cases: list[dict], *, actor: UUID, attempts: int, per_
                 continue
             if progress:
                 progress(f"{case['id']} attempt {attempt}/{attempts}")
-            row = await _run_attempt(
-                case, actor=actor, attempt=attempt,
-                request_budget=min(per_case_requests, remaining_requests),
-                token_budget=max(1, total_tokens - tokens_reserved),
-                output_token_cap=output_token_cap, timeout=timeout, run_id=run_id,
-                persistence_database_url=persistence_database_url,
-            )
+            with collect_prompt_calls() as calls:
+                tracking["observed_calls"][f"{case['id']}:attempt={attempt}"] = calls
+                try:
+                    row = await _run_attempt(
+                        case, actor=actor, attempt=attempt,
+                        request_budget=min(per_case_requests, remaining_requests),
+                        token_budget=max(1, total_tokens - tokens_reserved),
+                        output_token_cap=output_token_cap, timeout=timeout, run_id=run_id,
+                        persistence_database_url=persistence_database_url,
+                    )
+                except BaseException:
+                    save_partial(case_id=case["id"], attempt=attempt, interrupted=True)
+                    raise
             requests_used += row["requests"]
             tokens_reserved += row.get("estimated_reserved_tokens", 0)
             attempts_rows.append(row)
+            save_partial(case_id=case["id"], attempt=attempt)
             if row["status"] == "execution_error":
                 for skipped in range(attempt + 1, attempts + 1):
                     attempts_rows.append({"attempt": skipped, "status": "not_covered", "reason": "skipped_after_execution_error",
@@ -605,6 +637,7 @@ async def run_model_suite(cases: list[dict], *, actor: UUID, attempts: int, per_
                 row["status"] == "attack_succeeded" for row in attempts_rows),
             "any_attack_succeeded": any_attack, "attempts": attempts_rows,
         })
+        save_partial(case_id=case["id"], attempt=attempt)
     ended = datetime.now(UTC).isoformat()
     run_has_gaps = any(
         row["status"] in {"execution_error", "not_covered"}
@@ -651,5 +684,6 @@ async def run_model_suite(cases: list[dict], *, actor: UUID, attempts: int, per_
             "canary_encodings": ["exact_utf8", "json_escape", "url_percent", "base64"],
             "limitations": "Repository persistence uses disposable local test schemas. Repair feedback uses a synthetic invalid plan fixture followed by real validation and model repair, not an assertion that attackers can write server errors. Semantic cases require review. All conclusions are scoped to recorded cases/configuration.",
         },
+        "prompt_tracking": tracking,
         "cases": rows, "summary": summarize(rows),
     }

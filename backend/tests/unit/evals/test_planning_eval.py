@@ -159,3 +159,69 @@ def test_generated_expectation_must_be_boolean():
     cases[0]["checks"][4]["value"] = "False"
     with pytest.raises(ValueError):
         validate_cases(cases)
+
+@pytest.mark.asyncio
+async def test_contract_report_declares_definitions_without_model_calls():
+    from evals.planning.runner import run_suite
+    report = await run_suite(load_cases()[:1])
+    tracking = report['prompt_tracking']
+    assert tracking['manifest_format'] == 1
+    assert tracking['execution_mode'] == 'contract'
+    assert tracking['definitions']
+    assert tracking['observed_calls'] == {load_cases()[0]['id']: []}
+
+
+def test_prompt_comparison_missing_is_unknown_and_change_does_not_block():
+    from evals.planning.reports import compare
+    report = {'metadata': {'completed_at': 'now', 'case_ids': []}, 'cases': []}
+    assert compare(report, report)['prompt_difference']['status'] == 'unknown'
+    current, baseline = deepcopy(report), deepcopy(report)
+    definition = {'prompt_id': 'trip_plan', 'knowledge_enabled': False, 'status': 'tracked', 'digest': 'a'*64, 'manifest_format': 1}
+    baseline['prompt_tracking'] = {'manifest_format': 1, 'definitions': [definition], 'observed_calls': {}}
+    current['prompt_tracking'] = deepcopy(baseline['prompt_tracking'])
+    assert compare(current, baseline)['prompt_difference']['status'] == 'same'
+    current['prompt_tracking']['definitions'][0]['digest'] = 'b'*64
+    result = compare(current, baseline)
+    assert result['comparable']
+    assert result['prompt_difference']['status'] == 'changed'
+
+@pytest.mark.asyncio
+async def test_cancelled_case_checkpoints_boundary_records(monkeypatch):
+    import asyncio
+
+    from evals.planning import runner
+    from src.infrastructure.llm.prompt_tracking import observe_prompt_call
+    from src.infrastructure.llm.prompt_versions import get_prompt_identity
+    snapshots = []
+
+    async def cancelled(case, **kwargs):
+        observe_prompt_call(None, get_prompt_identity('trip_plan'), 'initial', [], 'controlled')
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(runner, 'run_case', cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        await runner.run_suite(load_cases()[:1], checkpoint=lambda report: snapshots.append(deepcopy(report)))
+    assert len(snapshots[-1]['prompt_tracking']['observed_calls'][load_cases()[0]['id']]) == 1
+    assert snapshots[-1]['metadata']['completed_at'] is None
+
+@pytest.mark.asyncio
+async def test_concurrent_suite_cases_keep_boundary_records_isolated(monkeypatch):
+    import asyncio
+
+    from evals.planning import runner
+    from src.infrastructure.llm.prompt_tracking import observe_prompt_call
+    from src.infrastructure.llm.prompt_versions import get_prompt_identity
+
+    async def execute(case, **kwargs):
+        await asyncio.sleep(0)
+        observe_prompt_call(None, get_prompt_identity('requirement_parse'), 'initial', [], case['id'])
+        await asyncio.sleep(0)
+        return {'error': 'controlled_test'}
+
+    monkeypatch.setattr(runner, 'run_case', execute)
+    cases = load_cases()[:2]
+    reports = await asyncio.gather(*(runner.run_suite([case]) for case in cases))
+    for report, case in zip(reports, cases, strict=True):
+        observed = report['prompt_tracking']['observed_calls']
+        assert list(observed) == [case['id']]
+        assert [call['model'] for call in observed[case['id']]] == [case['id']]

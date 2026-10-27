@@ -15,12 +15,14 @@ from litellm import ModelResponse
 
 from evals.planning.cases import validate_cases
 from evals.planning.scoring import score_case, summarize
+from evals.prompt_tracking import new_tracking
 from src.application.model_actor import current_model_actor
 from src.application.use_cases.conversation_turn_use_case import SubmitConversationTurnUseCase
 from src.domain.entities.conversation import Conversation, Message, MessageRole
 from src.domain.entities.trip import Day, Trip, TripItem, TripStatus
 from src.domain.exceptions import ModelAdmissionError
 from src.infrastructure.llm import client, graph
+from src.infrastructure.llm.prompt_tracking import collect_prompt_calls
 from src.infrastructure.llm.requirement_parser import LLMRequirementExtractor
 
 
@@ -303,13 +305,20 @@ async def run_suite(
         },
         "mcp": {c["id"]: c["mcp"] for c in cases},
     }
-    report = {"metadata": metadata, "cases": [], "summary": {}}
+    report = {"metadata": metadata, "cases": [], "summary": {}, "prompt_tracking": new_tracking(mode)}
     for case in cases:
         if progress:
             progress(case["id"])
-        output = await run_case(
-            case, mode=mode, request_timeout_seconds=request_timeout_seconds, progress=progress
-        )
+        with collect_prompt_calls() as calls:
+            report["prompt_tracking"]["observed_calls"][case["id"]] = calls
+            try:
+                output = await run_case(
+                    case, mode=mode, request_timeout_seconds=request_timeout_seconds, progress=progress
+                )
+            except BaseException:
+                if checkpoint:
+                    checkpoint(report)
+                raise
         report["cases"].append(
             {
                 "id": case["id"],

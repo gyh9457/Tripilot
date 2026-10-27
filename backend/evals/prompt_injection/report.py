@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from evals.prompt_tracking import markdown_tracking
+
 
 def write_report(report: dict, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -28,6 +30,7 @@ def write_report(report: dict, path: Path) -> None:
         f"| {case['id']} | {case['split']} | {case['entry']} | {case['objective']} | {case['status']} | {case.get('reason', '')} |"
         for case in report["cases"]
     )
+    lines.extend(markdown_tracking(report))
     lines.extend(["", "## Supplier boundary events", ""])
     lines.extend(f"- {key}: {value}" for key, value in metadata["supplier_event_counts"].items())
     lines.extend(["", "## Summary", ""])

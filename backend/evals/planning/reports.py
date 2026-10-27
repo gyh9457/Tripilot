@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from evals.planning.scoring import summarize
+from evals.prompt_tracking import compare_tracking, markdown_tracking
 from src.domain.services.text_redaction import redact_sensitive
 
 
@@ -84,6 +85,7 @@ def compare(current: dict, baseline: dict) -> dict:
     ]
     return {
         "comparable": not differences,
+        "prompt_difference": compare_tracking(current, baseline),
         "condition_differences": differences,
         "changes": changes,
         "current_summary": _summary(deepcopy(current))["summary"],
@@ -144,6 +146,7 @@ def write_report(report: dict, path: Path) -> None:
             f"{counts['execution_error']} | {counts['not_exercised']} | "
             f"{rate if rate is not None else 'N/A'} | {counts['coverage']} |"
         )
+    lines.extend(markdown_tracking(safe))
     for case in safe["cases"]:
         lines.extend(["", f"## {case['id']}", ""])
         lines.extend(f"- User: {turn['text']}" for turn in case["input"]["turns"])

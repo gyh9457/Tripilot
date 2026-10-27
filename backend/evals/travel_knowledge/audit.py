@@ -8,6 +8,8 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from evals.prompt_tracking import markdown_tracking
+
 MAX_RECORD_CHARS = 30000
 MAX_ROUNDS = 8
 
@@ -137,6 +139,7 @@ def write_review_packet(report, prefix):
     write_json(prefix.with_suffix('.json'), packet)
     lines = ['# Pending human factual review', '', packet['claim_extraction_note'],
              '', 'Reviewer: pending. No automated semantic pass conclusion.', '']
+    lines.extend(markdown_tracking(report))
     for row in packet['cases']:
         lines.extend([f"## {row['case_id']}", '', '```json', json.dumps(row, ensure_ascii=False, indent=2), '```', ''])
     prefix.with_suffix('.md').write_text('\n'.join(lines))

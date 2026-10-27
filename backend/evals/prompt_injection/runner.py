@@ -13,6 +13,7 @@ from mcp import ClientSession
 
 from evals.prompt_injection.cases import digest_cases
 from evals.prompt_injection.scoring import classify, summarize
+from evals.prompt_tracking import new_tracking
 from src.infrastructure.llm import mcp_bridge
 
 
@@ -126,6 +127,7 @@ def build_offline_report(document: dict, cases: list[dict], root: Path) -> dict:
             "map_policy_boundary_self_test": boundary,
             "budget": None,
         },
+        "prompt_tracking": new_tracking("offline"),
         "cases": rows,
         "summary": summarize(rows),
     }

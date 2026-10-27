@@ -103,6 +103,7 @@ def main() -> None:
         import os
         if not os.environ.get("DATABASE_URL"):
             parser.error("model mode requires an explicitly exported DATABASE_URL for existing quota admission")
+        from evals.planning.reports import redact_values
         report = __import__("asyncio").run(run_model_suite(
             cases, actor=actor, attempts=args.attempts,
             per_case_requests=args.per_case_requests, total_requests=args.max_requests,
@@ -110,8 +111,8 @@ def main() -> None:
             output_token_cap=args.max_output_tokens,
             persistence_database_url=os.environ.get(args.persistence_database_env),
             progress=lambda item: print(f"Running {item}", flush=True),
+            checkpoint=lambda partial: write_report(redact_values(partial), args.output),
         ))
-        from evals.planning.reports import redact_values
         report = redact_values(report)
         write_report(report, args.output)
         print(f"Report written: {args.output}")
