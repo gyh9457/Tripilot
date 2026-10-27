@@ -7,6 +7,7 @@ type ToolStatus = Literal["success", "provider_failure", "policy_rejected", "inv
 type ToolRejectionReason = Literal[
     "tool_not_allowed",
     "contract_unavailable",
+    "unauthorized_data",
     "invalid_json",
     "arguments_not_object",
     "missing_required",

@@ -47,6 +47,10 @@ from src.infrastructure.llm.prompts import (
     build_user_prompt,
 )
 from src.infrastructure.llm.schemas import TripPlan
+from src.infrastructure.llm.tool_data_authorization import (
+    build_tool_data_authorization,
+    tool_data_authorization_scope,
+)
 from src.infrastructure.observability.generation import record_retry
 
 MAX_ATTEMPTS = 2
@@ -317,7 +321,9 @@ async def _generate(state: PlanState) -> dict[str, Any]:
             mcp, tool_schemas = None, None
         if mcp is not None and tool_schemas:
             try:
-                content = await _run_tool_loop(messages, tool_schemas, mcp, progress)
+                authorization = build_tool_data_authorization(context, state["trip"])
+                with tool_data_authorization_scope(authorization):
+                    content = await _run_tool_loop(messages, tool_schemas, mcp, progress)
             except _McpToolError:
                 map_error = True
     finally:

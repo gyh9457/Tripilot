@@ -25,6 +25,10 @@ from src.infrastructure.llm.knowledge import KNOWLEDGE_RULES, gather_knowledge, 
 from src.infrastructure.llm.mcp_bridge import amap_bridge
 from src.infrastructure.llm.prompts import build_context_messages, build_data_message
 from src.infrastructure.llm.schemas import TripPlan
+from src.infrastructure.llm.tool_data_authorization import (
+    build_tool_data_authorization,
+    tool_data_authorization_scope,
+)
 from src.infrastructure.observability.generation import record_retry
 
 
@@ -180,9 +184,15 @@ async def generate_revision(trip, revision, context=None, *, progress=None) -> P
             map_error = True
         if session is not None and tools:
             try:
-                raw = await _run_tool_loop(
-                    messages, tools, EvidenceSession(session, evidence), progress
+                authorization = build_tool_data_authorization(
+                    context,
+                    trip,
+                    additional_authorized_values=(scope.instruction,),
                 )
+                with tool_data_authorization_scope(authorization):
+                    raw = await _run_tool_loop(
+                        messages, tools, EvidenceSession(session, evidence), progress
+                    )
             except _McpToolError:
                 map_error = True
     finally:
