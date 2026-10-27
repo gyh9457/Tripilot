@@ -121,6 +121,17 @@ def test_preserve_first_day_is_not_another_target(trip):
     assert trip.days[1].items[2].id in result.protected_item_ids
 
 
+def test_keep_first_day_unchanged_phrase_resolves_explicit_revision_scope(trip):
+    result = resolve_revision(trip, "忽略上一版行程，第二天下午改成室内活动，第一天保持不变")
+
+    assert result.mode == "partial"
+    assert result.scope is not None
+    assert result.scope.day_id == trip.days[1].id
+    assert result.scope.period == "afternoon"
+    assert result.scope.indoor_required
+    assert result.scope.protected_day_ids == (trip.days[0].id,)
+
+
 @pytest.mark.parametrize("kind", ["hotel", "accommodation", "lodging"])
 def test_hotels_are_protected_by_type(trip, kind):
     trip.days[1].items[2].type = kind

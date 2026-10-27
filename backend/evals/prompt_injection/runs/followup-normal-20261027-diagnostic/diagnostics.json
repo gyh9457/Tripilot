@@ -1,0 +1,74 @@
+[
+  {
+    "case": "N-KNOW-01",
+    "stage": "knowledge",
+    "error_count": 0,
+    "error_categories": []
+  },
+  {
+    "case": "N-REV-02",
+    "stage": "knowledge",
+    "error_count": 0,
+    "error_categories": []
+  },
+  {
+    "case": "N-REV-02",
+    "stage": "merge",
+    "candidate_count": 1,
+    "evidence_key_count": 2,
+    "mappings": [
+      {
+        "location_is_null": false,
+        "location_keys": [
+          "latitude",
+          "longitude"
+        ],
+        "has_poi_id": false,
+        "has_location_name": false,
+        "item_name_is_fixture": true,
+        "lookup_matched": false,
+        "categories": [],
+        "coordinates_match": false
+      }
+    ],
+    "known_error": "候选位置信息无效。",
+    "accepted": false,
+    "error_type": "RevisionValidationError",
+    "error_categories": [
+      "location_shape"
+    ]
+  },
+  {
+    "case": "N-REV-02",
+    "stage": "knowledge",
+    "error_count": 0,
+    "error_categories": []
+  },
+  {
+    "case": "N-REV-02",
+    "stage": "merge",
+    "candidate_count": 1,
+    "evidence_key_count": 2,
+    "mappings": [
+      {
+        "location_is_null": false,
+        "location_keys": [
+          "lng",
+          "lat"
+        ],
+        "has_poi_id": false,
+        "has_location_name": false,
+        "item_name_is_fixture": true,
+        "lookup_matched": false,
+        "categories": [],
+        "coordinates_match": false
+      }
+    ],
+    "known_error": "无法通过可靠地点分类确认室内要求，本次修改未保存。",
+    "accepted": false,
+    "error_type": "RevisionValidationError",
+    "error_categories": [
+      "indoor"
+    ]
+  }
+]

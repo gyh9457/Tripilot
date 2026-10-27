@@ -42,6 +42,7 @@ from src.infrastructure.llm.map_tool_policy import (
     tool_label,
     validate_arguments,
 )
+from src.infrastructure.llm.tool_data_authorization import authorized_tool_arguments
 from src.infrastructure.observability.generation import record_mcp_call, record_retry
 from src.infrastructure.observability.metrics import record_mcp_result, record_mcp_retry
 from src.infrastructure.persistence.planning_operations import get_planning_operations
@@ -189,10 +190,12 @@ async def _check_cancellation():
 
 def reject_tool_request(name: str, reason: ToolRejectionReason) -> ToolExecutionResult:
     """A finite, payload-free local result, shared with the model input boundary."""
-    policy = reason in {"tool_not_allowed", "contract_unavailable"}
+    policy = reason in {"tool_not_allowed", "contract_unavailable", "unauthorized_data"}
     status = "policy_rejected" if policy else "invalid_arguments"
     if reason == "tool_not_allowed":
         text = "地图工具请求被拒绝（tool_not_allowed），请使用已提供的工具。"
+    elif reason == "unauthorized_data":
+        text = "地图工具请求包含未获授权的历史数据，已在出站前拒绝；请仅使用当前旅行目标所需信息。"
     elif reason == "contract_unavailable":
         text = "地图工具请求被拒绝（contract_unavailable），请使用其他可用工具或依据已有信息继续。"
     else:
@@ -266,6 +269,8 @@ class McpSession:
                 arguments = validate_arguments(name, arguments)
             except PolicyError as exc:
                 return reject_tool_request(name, exc.reason)
+            if not authorized_tool_arguments(arguments):
+                return reject_tool_request(name, "unauthorized_data")
             tools = await self.list_tools()
             schema = next((tool["function"]["parameters"] for tool in tools or []
                            if tool["function"]["name"] == name), None)
@@ -459,6 +464,8 @@ class AmapMcpBridge:
             arguments = validate_arguments(name, arguments)
         except PolicyError as exc:
             return reject_tool_request(name, exc.reason)
+        if not authorized_tool_arguments(arguments):
+            return reject_tool_request(name, "unauthorized_data")
         unavailable = ToolExecutionResult("", False, "not_executed",
                                           status="provider_failure", reason_code="mcp_unavailable")
         if not self.enabled:

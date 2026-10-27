@@ -301,6 +301,17 @@ def resolve_revision(trip: Trip, text: str) -> RevisionResolution:
     if not isinstance(text, str) or not text.strip():
         return RevisionResolution("none")
     instruction = text
+    text = re.sub(
+        r"第\s*([0-9零一二两三四五六七八九十]+)\s*天保持(?:不变|原样|照旧)",
+        r"保留第\1天",
+        text,
+    )
+    if (
+        "忽略上一版行程" in text
+        and re.search(r"第\s*[0-9零一二两三四五六七八九十]+\s*天", text)
+        and re.search(r"改|换|调整", text)
+    ):
+        text = text.replace("忽略上一版行程", "")
     text, excluded, excluded_terms = _excluded_places(trip, text)
     if not excluded and not re.search(
         r"修改|改|换|调整|删除|移除|取消|重排|重新规划|重新安排|保留|不想去|不去|不要去|别去|别安排|不要安排|排除",

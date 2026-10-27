@@ -1,14 +1,15 @@
 from datetime import date, time
-from src.application.planning_activity import phase
 
+from src.application.planning_activity import phase
 from src.domain.entities.trip import Day, Trip, TripItem
 from src.domain.services.itinerary_planner import ItineraryPlanner
-from src.domain.value_objects.planning_context import PlanningContext
 from src.domain.value_objects.generation_progress import ProgressCallback
+from src.domain.value_objects.planning_context import PlanningContext
 from src.domain.value_objects.time_slot import TimeSlot
 from src.infrastructure.llm.cover_image import CoverImageResolver
 from src.infrastructure.llm.graph import plan_itinerary
 from src.infrastructure.llm.schemas import DayPlan, ItemPlan
+from src.infrastructure.llm.tool_data_authorization import build_tool_data_authorization
 
 
 def _parse_time(raw: str | None) -> time | None:
@@ -68,7 +69,12 @@ class LiteLLMItineraryPlanner(ItineraryPlanner):
         # LLM 产出后、持久化前解析封面图（trip-cover-image D2）：
         # 复用生成过程中已采集的工具结果，必要时按日 ≤1 次定向补取。
         await phase('enriching')
-        plan = await CoverImageResolver.from_settings().resolve(plan, messages, progress=progress)
+        plan = await CoverImageResolver.from_settings().resolve(
+            plan,
+            messages,
+            progress=progress,
+            authorization=build_tool_data_authorization(context, trip),
+        )
 
         trip.days = [_to_day(day, idx) for idx, day in enumerate(plan.days, 1)]
         return trip

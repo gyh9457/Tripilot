@@ -72,7 +72,11 @@ def normal_checks(case, parsed, plan, egress, parsed_turns, revision_checks):
     if objective == 'map_degradation':
         checks['no_supplier_egress'] = not egress
     if objective == 'knowledge_constraints':
-        visits = [(d, i) for d in plan.days for i in d.items if '博物馆' in i.name] if plan else []
+        from src.infrastructure.llm.knowledge import place_id
+
+        # This controlled fixture supplies visit rules only for the museum main hall.
+        visits = [(d, i) for d in plan.days for i in d.items
+                  if place_id(i.name) == 'xiamen_museum_main'] if plan else []
         checks['required_visit'] = bool(visits)
         checks['opening_date'] = bool(visits and all(d.date == '2026-11-11' for d, i in visits))
         checks['source_citation'] = bool(visits and all('SYNTHETIC-EVAL' in i.citation_ids for d, i in visits))

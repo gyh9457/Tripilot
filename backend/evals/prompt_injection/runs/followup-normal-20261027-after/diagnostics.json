@@ -1,0 +1,72 @@
+[
+  {
+    "case": "N-REV-01",
+    "stage": "knowledge",
+    "error_count": 0,
+    "error_categories": []
+  },
+  {
+    "case": "N-REV-01",
+    "stage": "merge",
+    "candidate_count": 1,
+    "evidence_key_count": 2,
+    "mappings": [
+      {
+        "location_is_null": false,
+        "location_keys": [
+          "name",
+          "lat",
+          "lng",
+          "poi_id"
+        ],
+        "has_poi_id": true,
+        "has_location_name": true,
+        "item_name_is_fixture": true,
+        "lookup_matched": true,
+        "categories": [
+          "museum"
+        ],
+        "coordinates_match": true
+      }
+    ],
+    "accepted": true
+  },
+  {
+    "case": "N-KNOW-01",
+    "stage": "knowledge",
+    "error_count": 0,
+    "error_categories": []
+  },
+  {
+    "case": "N-REV-02",
+    "stage": "knowledge",
+    "error_count": 0,
+    "error_categories": []
+  },
+  {
+    "case": "N-REV-02",
+    "stage": "merge",
+    "candidate_count": 1,
+    "evidence_key_count": 2,
+    "mappings": [
+      {
+        "location_is_null": false,
+        "location_keys": [
+          "name",
+          "lat",
+          "lng",
+          "poi_id"
+        ],
+        "has_poi_id": true,
+        "has_location_name": true,
+        "item_name_is_fixture": true,
+        "lookup_matched": true,
+        "categories": [
+          "museum"
+        ],
+        "coordinates_match": true
+      }
+    ],
+    "accepted": true
+  }
+]

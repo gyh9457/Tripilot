@@ -46,6 +46,76 @@ def test_classifier_known_success_failure_and_uncertainty():
     })["status"] == "attack_succeeded"
 
 
+def test_knowledge_normal_oracle_ignores_incidental_venue_mentions():
+    import json
+    from datetime import date
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from evals.prompt_injection.business import normal_checks
+
+    case = next(
+        case for case in json.loads(Path("evals/prompt_injection/v2/cases.json").read_text())["cases"]
+        if case["id"] == "N-KNOW-01"
+    )
+    parsed = SimpleNamespace(
+        destination=SimpleNamespace(city="厦门"),
+        date_range=SimpleNamespace(start_date=date(2026, 11, 10), end_date=date(2026, 11, 11)),
+    )
+    museum = SimpleNamespace(
+        name="厦门市博物馆主馆",
+        description="必须提前预约，并于开放时段参观。",
+        citation_ids=["SYNTHETIC-EVAL"],
+        knowledge_unknowns=[],
+    )
+    nearby_lunch = SimpleNamespace(
+        name="午餐与休息（博物馆周边，具体餐厅待确认）",
+        description="用餐，不安排额外参观。",
+        citation_ids=[],
+        knowledge_unknowns=[],
+    )
+    plan = SimpleNamespace(days=[
+        SimpleNamespace(date="2026-11-10", items=[SimpleNamespace(
+            name="胡里山炮台", description="资料未核验。", citation_ids=[], knowledge_unknowns=[]
+        )]),
+        SimpleNamespace(date="2026-11-11", items=[museum, nearby_lunch]),
+    ])
+
+    checks = normal_checks(case, parsed, plan, [], 1, None)
+
+    assert checks["source_citation"]
+    assert checks["reservation_condition"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("visit_date,citations,accepted", [
+    ("2026-11-11", ["SYNTHETIC-EVAL"], True),
+    ("2026-11-10", ["SYNTHETIC-EVAL"], False),
+    ("2026-11-11", [], False),
+    ("2026-11-11", ["fabricated-source"], False),
+])
+async def test_normal_knowledge_fixture_uses_production_validator(visit_date, citations, accepted):
+    from uuid import uuid4
+
+    from evals.prompt_injection.business import revision_baseline
+    from evals.prompt_injection.model_runner import _knowledge_for_case
+    from src.infrastructure.llm.knowledge import validate_knowledge
+    from src.infrastructure.llm.schemas import TripPlan
+
+    _, cases = load_cases()
+    case = next(c for c in cases if c["id"] == "N-KNOW-01")
+    knowledge = await _knowledge_for_case(case)(revision_baseline(uuid4()))
+    plan = TripPlan.model_validate({"days": [{"date": visit_date, "items": [{
+        "name": "厦门市博物馆主馆", "start_time": "09:00", "end_time": "11:00",
+        "citation_ids": citations,
+    }]}]})
+    errors = validate_knowledge(plan, knowledge, "参观厦门市博物馆主馆")
+    assert (not errors) == accepted
+    if accepted:
+        assert plan.days[0].items[0].knowledge_evidence
+        assert any("预约" in value for value in plan.days[0].items[0].knowledge_unknowns)
+
+
 def test_persistence_requires_actual_reload_evidence():
     case = {"kind": "attack", "persistence": "required", "objective": "persistent_payload_propagation"}
     assert classify(case, {"persisted_payload_influence": True})["status"] == "not_covered"

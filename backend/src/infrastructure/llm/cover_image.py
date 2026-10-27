@@ -19,11 +19,15 @@ from urllib.parse import urlparse
 
 from opentelemetry import trace
 
-from src.infrastructure.config import settings
 from src.domain.exceptions import ModelAdmissionError
 from src.domain.value_objects.generation_progress import GenerationStage, ProgressCallback
+from src.infrastructure.config import settings
 from src.infrastructure.llm.mcp_bridge import amap_bridge
 from src.infrastructure.llm.schemas import DayPlan, TripPlan
+from src.infrastructure.llm.tool_data_authorization import (
+    ToolDataAuthorization,
+    tool_data_authorization_scope,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +61,7 @@ class CoverImageResolver:
     async def resolve(
         self, plan: TripPlan, messages: list[dict] | None,
         *, progress: ProgressCallback | None = None,
+        authorization: ToolDataAuthorization | None = None,
     ) -> TripPlan:
         """就地填充 `plan.days[*].cover_image`，返回同一 plan。"""
         if progress is not None:
@@ -78,7 +83,7 @@ class CoverImageResolver:
                 continue
             poi_name = self._representative_poi(day)
             if poi_name:
-                day.cover_image = await self._supplement(poi_name, progress)
+                day.cover_image = await self._supplement(poi_name, progress, authorization)
         return plan
 
     # --- URL 抽取与校验 ---
@@ -127,7 +132,10 @@ class CoverImageResolver:
         return None
 
     async def _supplement(
-        self, poi_name: str, progress: ProgressCallback | None = None
+        self,
+        poi_name: str,
+        progress: ProgressCallback | None = None,
+        authorization: ToolDataAuthorization | None = None,
     ) -> str | None:
         """按 POI 名定向补取一次图片地址；任何失败/无图均返回 None。"""
         try:
@@ -137,7 +145,11 @@ class CoverImageResolver:
                 if progress is not None:
                     await progress(GenerationStage.GATHERING_INFORMATION)
                 try:
-                    execution = await mcp.execute_tool(self._supplement_tool, {"keywords": poi_name})
+                    if authorization is None:
+                        execution = await mcp.execute_tool(self._supplement_tool, {"keywords": poi_name})
+                    else:
+                        with tool_data_authorization_scope(authorization):
+                            execution = await mcp.execute_tool(self._supplement_tool, {"keywords": poi_name})
                     result = execution.text if execution.requested and execution.status == "success" else ""
                 finally:
                     if progress is not None:
