@@ -72,14 +72,14 @@ healthcheck 设明确 timeout/start_period/retries；建议单次探测 5 秒、
 
 | 方案 | 依据与代价 |
 |---|---|
-| Caddy（推荐候选，待用户决定） | 自动 HTTPS 和简洁代理配置减少单机证书运维；需验证所锁版本的证书获取、续期状态持久化、SSE 和客户端断开行为 |
-| Nginx + 独立证书管理 | 操作者熟悉时易排障、配置控制明确；增加证书签发/续期/重载流程，需要显式配置流缓冲与超时 |
+| Caddy（原实现） | 自动 HTTPS 和简洁代理配置减少单机证书运维；需验证所锁版本的证书获取、续期状态持久化、SSE 和客户端断开行为 |
+| Nginx + Certbot（现方案） | 操作者熟悉时易排障、配置控制明确；增加证书签发/续期/重载流程，需要显式配置流缓冲与超时 |
 
 同源入口将 `/api/v1` 前缀完整转发，不能剥掉前缀；其他路径转发 Next，页面刷新深链应正常。代理保留真实 Host、Origin，重建可信 X-Forwarded-For/Proto，移除客户端自带 Forwarded 等身份头。Uvicorn 使用 proxy headers，forwarded-allow-ips 限定专用代理地址，禁止 `*` 或整个不受控私网。验证 API 感知真实来源 IP/HTTPS、伪造头不改变限流身份，且业务日志不记录认证凭据；不新增公开 IP 调试接口。
 
 SSE 不缓存、不累积到终态再返回、不自动重试写请求；保留 text/event-stream 与 no-cache。当前 15 秒权限复核不发送保活帧，代理超时不能假设周期流量存在。选定代理后检查空闲等待至少 30 秒、跨越默认代理超时的长任务、实际进度帧、断开及重连，避免仅测即时完成。若验证发现代理必须依赖保活，限定补充 SSE 注释心跳及对应断开回归，保持现有业务事件契约。
 
-Caddy 官方说明 text/event-stream 会即时 flush；负值 flush_interval 的低延迟模式可能不在客户端断开时取消上游。推荐先保留默认 SSE 行为，不盲设 `flush_interval=-1`。以锁定版本验证断开后上游请求结束、pubsub 和数据库连接释放（建议 15 秒内，含正在进行的权限复核），重复断开不持续积累资源；后台任务继续沿用现有授权与取消语义，断开订阅不等于取消生成。重连读取已有状态/进度，刷新读取数据库结果，不重复入队。官方依据：[Caddy 流式代理与请求头](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)、[Compose 启动排序](https://docs.docker.com/compose/how-tos/startup-order/)、[Next 自托管](https://nextjs.org/docs/app/guides/self-hosting)；实施仍需针对锁定版本确认。
+Nginx 对 API 关闭响应缓冲并保持客户端断开时关闭代理请求。读取超时按两次上游读取之间的空闲间隔计算。以锁定版本验证断开后上游请求结束、pubsub 和数据库连接释放（建议 15 秒内，含正在进行的权限复核），重复断开不持续积累资源；后台任务继续沿用现有授权与取消语义，断开订阅不等于取消生成。重连读取已有状态/进度，刷新读取数据库结果，不重复入队。官方依据：[Nginx 流式代理与请求头](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)、[Compose 启动排序](https://docs.docker.com/compose/how-tos/startup-order/)、[Next 自托管](https://nextjs.org/docs/app/guides/self-hosting)；实施仍需针对锁定版本确认。
 
 ## 6. 配置与秘密
 
@@ -165,7 +165,7 @@ Linux 干净 checkout/CI 使用本轮独立 project、临时卷、无真实秘�
 实施采用的取舍（后续 review 可调整）：
 
 1. 采用 A 为工程完成门槛、B 为开放访问门槛，B 待验证不表示真实服务器验收完成。
-2. 采用 Caddy；若选择 Nginx，需同时接受独立证书续期与重载步骤。
+2. 生产入口采用 Compose 内的 Nginx。由宿主机 Certbot 签发并续期，部署钩子校验配置后重载。
 3. 采用一个含 Alembic/CLI 的后端运行制品与 Next standalone；替代为独立迁移制品或 next start，但分别增加版本协调或镜像体积。
 4. 以 Ubuntu 24.04/linux/amd64 为首次支持基线、先用本地构建与 save/load 的厂商无关分发，并接受人工维护窗口及 schema 兼容性决定回退。
 5. 采用隔离 DNS/TLS 假服务验证路线；先验证可行性，失败则先 review 替代方案。运行秘密先采用仓库外权限受限文件，不绑定云秘密管理服务。

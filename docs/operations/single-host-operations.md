@@ -119,30 +119,9 @@ JWT由操作者按条件手动处理，脚本不改真实密钥或账号状态�
 
 轮换JWT不能补回账号停用。旧备份还可能复活已软删内容、丢失新账号/行程，并少记当天quota；必须评估保护点后的变化。没有可信同日额度依据时保持维护到下一UTC日（北京时间08:00），不因恢复退还已用调用，明确可能超出RTO。
 
-`proxy_data`含证书/私钥/ACME账号，`proxy_config`含resume状态。正常重启保留；需要导出时先维护、停业务、优雅停代理，再导出静止卷到受限加密材料。恢复proxy_config可能带回active状态，必须先显式加载维护配置并验证503，不能由`--resume`绕过准入。无备份可按域名/DNS重签，但依赖CA网络/速率条件，不能保证即时恢复。runtime由授权操作者另存受限加密副本，丢失时从安全来源重建/轮换，不从PG恢复供应商密钥。
+Nginx 的证书、私钥、ACME 账号和续期配置由宿主机 Certbot 管理。使用受限加密介质备份完整 Certbot 目录，保留相对链接和权限，同时保管 ACME webroot 路径及续期钩子。先确认 Certbot 没有并发签发或续期，再归档。缺少可用备份时可重签，签发受 DNS、端口、CA 网络和频率限制影响。私有 runtime 由授权操作者单独加密保管。
 
-静止代理卷导出的示例（仅在已批准维护、加密文件系统及受限目标目录就绪时执行）：
-
-```bash
-# 前提：已确认目标project、当前制品及所有写入者归属。
-dc exec -T proxy caddy reload --config /etc/caddy/Caddyfile.maintenance
-dc stop -t 310 worker api frontend
-dc stop -t 30 proxy
-PROXY_CONTAINER=$(dc ps -aq proxy)
-PROXY_IMAGE=$(docker inspect --format '{{.Image}}' "$PROXY_CONTAINER")
-PROXY_DATA=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$PROXY_CONTAINER")
-PROXY_CONFIG=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/config"}}{{.Name}}{{end}}{{end}}' "$PROXY_CONTAINER")
-export PROXY_ARCHIVE=/srv/tripilot/private/proxy-snapshot-实际编号
-mkdir -m 700 "$PROXY_ARCHIVE"
-for PROXY_VOLUME in "$PROXY_DATA" "$PROXY_CONFIG"; do
-  test "$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' "$PROXY_VOLUME")" = "$TRIPILOT_PROJECT" || exit 1
-  docker run --rm --network none --read-only --entrypoint sh \
-    -v "$PROXY_VOLUME:/source:ro" -v "$PROXY_ARCHIVE:/backup" "$PROXY_IMAGE" \
-    -ec 'umask 077; tar -czf "/backup/$1.tgz" -C /source .' -- "$PROXY_VOLUME"
-done
-```
-
-两份导出均要求零退出，记录归档hash与权限，不读取内容到终端。它们不包含仓库外runtime、原镜像或DNS管理权限，需单独安全保管。恢复时保留原卷，给新隔离project新建两个空卷并复核labels；以相同只读归档mount、写目标卷、无网络的临时容器执行`tar -xzf`，不得将路径指向原卷。先用原Caddy配置及匹配证书，显式覆盖启动command为`caddy run --config /etc/caddy/Caddyfile.maintenance --adapter caddyfile`，不带resume；确认HTTPS维护503后再走版本/数据/就绪核对并人工开放。原证书的CA、域名、有效期及真实TLS链仍需实机验证。本地R3仅验证合成证书和新卷恢复机制。
+`proxy_state` 卷保存入口开放标记。普通重启保留该状态。隔离恢复使用新状态卷，先挂载恢复的证书并核对 HTTPS、域名和维护 503，再验证应用与数据。检查通过后才开放入口。R3 使用合成证书和新状态卷验证该流程。
 
 ## 状态检查与故障定位
 
@@ -207,7 +186,7 @@ ops unpin --backup "$BACKUP"
 
 ```bash
 # 已核对当前release、heads和保护点；不要替换为候选镜像。
-dc exec -T proxy caddy reload --config /etc/caddy/Caddyfile.maintenance
+dc exec -T proxy sh /etc/tripilot/nginx/control.sh maintenance
 dc stop -t 310 worker api frontend
 # ps应无running API/Worker；如有未知任务，确认旧owner退出后按上文收尾。
 dc ps -a
@@ -215,12 +194,12 @@ dc ps -a
 dc up -d --no-deps --force-recreate --wait --wait-timeout 120 api worker frontend
 ops diagnose
 # 先经可信终端核对原卷、实际heads及同一行程/额度；再开放。
-dc exec -T proxy caddy reload --config /etc/caddy/Caddyfile
+dc exec -T proxy sh /etc/tripilot/nginx/control.sh active
 ```
 
 数据库/Redis停止与重建必须另行确认写入者退出、原卷labels和mount不变，保留原卷；`dc stop db redis`及同project的`dc up -d --no-deps --force-recreate --wait --wait-timeout 120 db redis`只重建容器。原依赖恢复后重新核对数据、API/Worker与任务状态，不把依赖容器healthy直接解释为业务已恢复。任何一步失败保持维护，不循环尝试。
 
-删除镜像不会删除数据卷，但会损失旧制品；只能人工删除已核对无当前/回退/pin引用的具体image ID。**删除数据卷会删除数据库、队列或证书，禁止作为日常清理建议；不使用 `down -v`、`volume prune` 或 `docker system prune --volumes`。** 本地测试卷仅按本轮资源账本核对ID/labels后逐个清理。
+删除镜像不会删除数据卷，但会损失旧制品；只能人工删除已核对无当前/回退/pin引用的具体image ID。**删除数据卷会删除数据库、队列或代理状态，禁止作为日常清理建议；不使用 `down -v`、`volume prune` 或 `docker system prune --volumes`。** 本地测试卷仅按本轮资源账本核对ID/labels后逐个清理。
 
 ## 本地按需演练与CI
 
@@ -230,7 +209,7 @@ python3 scripts/verify-operations.py --manifest /path/to/release.json --suite fa
 python3 scripts/verify-operations.py --manifest /path/to/release.json --suite update
 ```
 
-使用独立source/restore项目、端口、卷、合成配置、本轮CA和默认拒绝出站。R1完整PG恢复/读取，R2新Redis与中断收尾，R3合成JWT条件分支与静止代理卷恢复（先维护503）；D1–D5覆盖上表（D5区分初始化立即失败与超时）；U1在同一干净release上注入候选Worker启动失败，实际调用部署入口，验证503/非零/数据保留，再恢复明确版本。U1不是旧生产制品跨版本升级验证。测试适配器只增加本轮overlay，并从实际Compose配置投影所选服务image，防止测试namespace guard依赖干扰版本核对；不伪造Docker退出、健康或数据库结果。
+使用独立source/restore项目、端口、卷、合成配置、本轮CA和默认拒绝出站。R1完整PG恢复/读取，R2新Redis与中断收尾，R3合成JWT条件分支与合成证书恢复及新代理状态卷维护503；D1–D5覆盖上表（D5区分初始化立即失败与超时）；U1在同一干净release上注入候选Worker启动失败，实际调用部署入口，验证503/非零/数据保留，再恢复明确版本。U1不是旧生产制品跨版本升级验证。测试适配器只增加本轮overlay，并从实际Compose配置投影所选服务image，防止测试namespace guard依赖干扰版本核对；不伪造Docker退出、健康或数据库结果。
 
 每个故障用例180秒，R1 600秒、R2/R3 180秒、U1 900秒，整轮30分钟，清理另有120秒预算；预构建下载耗时单独记录。超时/取消/违规非零，无整轮自动重试。报告在 `test-results/operations/<run-id>`，仅含脱敏证据和资源账本；私有配置、Cookie、dump、证书不上传。SIGKILL无法执行finally，凭账本核对本轮资源后人工清理。
 

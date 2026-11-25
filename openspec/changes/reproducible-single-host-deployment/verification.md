@@ -32,11 +32,19 @@ API、Worker、前端、代理、浏览器最终防火墙拒绝计数全部为0�
 
 此前各轮确实失败并保留诊断，不能当作通过：CA/启动检查、地址冲突、页面切换、SSE事件名称、API与Worker事务归属、夹具固定IP重入、双栈DNS及故障注入内部DNS识别等集成问题均逐项修正。
 
-## 待完成的复核与 Linux CI
+## 独立复核与 Linux CI
 
 最终独立复核子任务因工具账户用量限制未完成；已完成前次专项复核修正及本轮主任务人工复核，仍供用户review。
 
-Ubuntu24.04/linux/amd64托管CI尚未执行；工作流已经新增生产部署验证与必需汇总，运行结果须在后续推送并触发工作流后取得。
+Caddy 版本的托管部署基线为 Ubuntu 26.04。提交 `d2b4a15824b51bba16ad19391987ef68f20052c5` 在 `main` 的托管 CI 上通过 `deployment` 和汇总 `verification`。部署任务构建了 `linux/amd64` 生产制品，并通过部署命令回归、小型 PostgreSQL 隔离恢复和完整隔离生产部署验证。[部署任务](https://github.com/gyh9457/Tripilot/actions/runs/40523737279/job/122257496264) · [汇总结果](https://github.com/gyh9457/Tripilot/actions/runs/40523737279)
+
+Nginx 切换后的托管 CI 与真实服务器验收仍待确认。完整旧生产制品的跨版本升级仍待验证。
+
+## Nginx 切换后的本地证据
+
+macOS / OrbStack 使用 `linux/arm64` 应用快照和固定 Nginx 1.30.8 镜像，隔离验证 `90bbf91703c9` 通过。它覆盖 HTTP ACME webroot、临时 CA、HTTPS 跳转、维护和重启状态、代理身份、浏览器登录、SSE 与持久化读取。独立代理冒烟也验证了恢复证书后以新状态卷启动维护。小型 PostgreSQL 隔离恢复 `649e95ee8195` 使用既有干净测试制品通过。
+
+这两轮是本地辅助证据。Ubuntu 托管 CI 和生产 Certbot 签发、续期与公网验收仍待执行。
 
 ## B：真实服务器验收
 

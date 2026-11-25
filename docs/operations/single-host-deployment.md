@@ -1,8 +1,20 @@
 # 单机生产部署
 
-备份、隔离恢复、状态诊断、更新失败及磁盘处理见[单机运维说明](single-host-operations.md)。数据保护确认标志本身不生成或验证备份。
+## 部署路线
 
-本说明使用独立生产 Compose、Caddy 同源 HTTPS、Next standalone 和 API/Worker 共用后端制品。应用保持 HttpOnly Cookie JWT。真实部署不读取仓库中的开发环境文件。
+当前方案是在一台 Ubuntu 26.04 LTS（linux/amd64）主机运行生产 Compose。Nginx 暴露 80/443，在同一 HTTPS 域名下将页面转给 Next.js，将 `/api/v1` 转给 FastAPI。API 和 Worker 共用一个后端制品，PostgreSQL（含 pgvector）与 Redis 使用内部网络和持久卷。
+
+| 场景 | 按这个顺序执行 |
+|---|---|
+| 首次上线 | 确定 Git SHA → 构建并传输不可变制品 → 准备服务器、DNS 和私有配置 → 部署空库 → 创建验收账号 → 完成真实环境验收 |
+| 有数据的更新 | 备齐候选和旧制品 → 进入维护并确认旧写入者退出 → 生成 PostgreSQL 保护点并隔离恢复验证 → 固定保护点并执行 `preflight` → 部署和验收 |
+| 更新失败 | 保持维护 → 核对实际 schema 和迁移 heads → 兼容时恢复旧制品与配置；否则修复前进，或在独立空目标恢复后切换 |
+
+已有 Linux CI 记录覆盖原 Caddy 版本。切到 Nginx 后需取得对应版本的隔离 CI 和真实服务器证据。开放获邀访问前，需在目标主机验证公共 HTTPS 与端口边界，并用真实模型和高德 MCP 完成一次规划，确认 SSE 到终态且刷新后读取同一结果。[CI 验证记录](../../openspec/changes/reproducible-single-host-deployment/verification.md)
+
+备份、隔离恢复、状态诊断、更新失败及磁盘处理见[单机运维说明](single-host-operations.md)。
+
+本说明使用独立生产 Compose、Nginx 同源 HTTPS、Next standalone 和 API/Worker 共用后端制品。应用保持 HttpOnly Cookie JWT。真实部署不读取仓库中的开发环境文件。
 
 ## 前置条件与验证口径
 
@@ -58,7 +70,7 @@ install -m 600 deploy/.env.production.example /srv/tripilot/private/runtime.env
 export TRIPILOT_RUNTIME_FILE=/srv/tripilot/private/runtime.env
 ```
 
-用可信编辑器填写运行文件。不得输出文件内容到日志、聊天或报告。将 release `images.env` 中两个非敏感 image ID 填入 `BACKEND_IMAGE/FRONTEND_IMAGE`，设置实际 SITE_ADDRESS、ACME_EMAIL、POSTGRES 密码、DATABASE_URL、JWT_SECRET、精确 HTTPS 来源/前端地址、HTTPS 模型端点/模型/key、高德 MCP key。数据库 URL 密码中的特殊字符按 URL 编码；运行文件是 Compose env 文件，不用 shell source 执行，字面 `$` 等按 Compose env 格式处理。
+用可信编辑器填写运行文件。不得输出文件内容到日志、聊天或报告。将 release `images.env` 中两个非敏感 image ID 填入 `BACKEND_IMAGE/FRONTEND_IMAGE`，设置实际 SITE_ADDRESS、POSTGRES 密码、DATABASE_URL、JWT_SECRET、精确 HTTPS 来源/前端地址、HTTPS 模型端点/模型/key、高德 MCP key。数据库 URL 密码中的特殊字符按 URL 编码；运行文件是 Compose env 文件，不用 shell source 执行，字面 `$` 等按 Compose env 格式处理。
 
 必须保持 APP_ENV=production、Secure=true、注册=false、1000/5000。不增加模型整体输入、单次输出 token 或金额硬上限。API/Worker 的生产校验拒绝关键数据库/Redis 配置缺失或不安全认证/来源；CORS_ORIGINS 与 FRONTEND_URL 对应实际前端 HTTPS 地址。
 
@@ -132,9 +144,42 @@ python -m src.infrastructure.jobs.reconcile --owner '<已确认退出的owner>' 
 生产API/Worker。若还有项目外实例，须全部停止并核对后才能部署；不得以一个容器已停止
 代替所有owner退出。维护失败保持关闭入口，不删除数据、不重置每日额度。
 
+## 证书签发与续期
+
+DNS A/AAAA 指向实际主机，只发布已可用的 IPv6。宿主机安装 Certbot，开放 80/443。生产 Compose 默认只读挂载 `/etc/letsencrypt` 与 `/var/lib/tripilot/acme`。先建好这两个目录。若用 `PROXY_CERT_DIR` 或 `PROXY_ACME_WEBROOT` 修改位置，Certbot 也必须使用同一组目录。挂载完整 Certbot 树，保留 `live/` 指向 `archive/` 的相对链接和私钥权限。
+
+以下示例使用默认目录和 Compose 项目。将 `trip.example.com` 与邮箱替换为实际值，证书名须与运行文件中的 `SITE_ADDRESS` 一致，填写域名即可。第一次启动代理时，证书就绪前仅提供 HTTP 挑战，其余请求返回 503。
+
+```bash
+sudo install -d -m 0700 /etc/letsencrypt
+sudo install -d -m 0755 /var/lib/tripilot/acme
+docker compose --project-name tripilot-production --env-file "$TRIPILOT_RUNTIME_FILE" \
+  -f deploy/compose.production.yml up -d --wait proxy
+sudo certbot certonly --webroot --webroot-path /var/lib/tripilot/acme \
+  --cert-name trip.example.com --domain trip.example.com \
+  --email operator@example.com --agree-tos --non-interactive
+python3 scripts/deploy.py reload-proxy
+```
+
+如从旧 Caddy 切换，提前安排维护窗口并保留原制品、运行配置和旧证书卷。让旧代理进入维护，再用同一 Compose 项目替换 `proxy` 服务，避免两个代理争用 80/443。切换期间沿用既有数据库和 Redis 卷，并按更新流程保护数据。
+
+为该证书配置 Certbot 定时续期。在宿主机 `/etc/letsencrypt/renewal-hooks/deploy/` 安装仅由 root 可写的可执行脚本。以下是站点专用示例。将路径和 `tripilot-deploy` 替换为实际部署配置及其运维账号：
+
+```sh
+#!/bin/sh
+set -eu
+[ "${RENEWED_LINEAGE:-}" = /etc/letsencrypt/live/trip.example.com ] || exit 0
+exec /usr/sbin/runuser -u tripilot-deploy -- /usr/bin/env \
+  TRIPILOT_RUNTIME_FILE=/srv/tripilot/private/runtime.env \
+  TRIPILOT_PROJECT=tripilot-production \
+  /usr/bin/python3 /srv/tripilot/current/scripts/deploy.py reload-proxy
+```
+
+`reload-proxy` 使用与部署相同的项目锁，先运行 `nginx -t`，再请求 Nginx 重载。若续期钩子与发布冲突，发布结束后补执行该命令。检查定时任务日志和外部实际证书有效期，并执行 `certbot renew --dry-run` 验证挑战。HTTPS 启用后，80 端口仍提供 ACME 路径，其余请求跳转到同一 HTTPS 地址。
+
 ## 初始化与账号
 
-DNS A/AAAA 指向实际主机；只配置已可用的 IPv6。Caddy 自动签发公共证书需要挑战与 CA 网络连通，证书状态使用持久卷。以下 URL 为实际公开 origin，必须与运行配置 FRONTEND_URL 一致，不带末尾斜杠或路径。
+先完成证书签发。以下 URL 为实际公开 origin，必须与运行配置 FRONTEND_URL 一致，不带末尾斜杠或路径。
 
 ```bash
 python3 scripts/deploy.py deploy \
@@ -150,13 +195,13 @@ python3 scripts/deploy.py status
 
 完成内部就绪后验证 HTTPS 维护入口，再激活路由并检查页面和 API。任何检查失败不报告部署成功；激活后检查失败恢复维护。`/api/v1/health` 只证明接口存活；内部 `/api/v1/health/ready` 不对外开放。healthcheck 不等于业务主路径或自动故障恢复。
 
-代理首次启动没有已保存配置时使用维护响应。部署入口先等待代理健康，再显式加载并持久化维护配置，然后停止旧应用；部署失败保持该维护状态。激活后的配置保存在 `proxy_config` 卷中，Caddy `--resume` 使正常容器或主机重启恢复上次状态；正常重启不会自行进入维护，也不会跳过下一轮部署的迁移与检查。
+代理首次启动默认维护。部署入口等待代理健康，清除 `proxy_state` 卷中的开放标记，并确认当前启用了 TLS 维护入口，再停止旧应用。成功激活后标记持久保存，普通重启恢复上次入口状态。签发和续期配置保存在宿主机 Certbot 目录。
 
 账号 create 交互输入密码，不在 argv/历史中传密码；自动化只能通过已有 `--password-stdin` 接安全秘密源。可信 CLI 的 list/disable/enable 方式见 [访问与安全](access-safety.md)。部署完成不代表账号验收完成：实际浏览器登录、受保护访问、注册关闭及主路径需要按下方验收。
 
 ## 更新与停止
 
-先准备新 release 并核对运行文件中的新 image ID；保留旧清单。**更新前确认可用数据保护点和恢复责任人**，深入备份恢复方案/演练为后续专项，确认标志本身不产生备份。
+先保留旧 release 和运行配置，再按[更新运维流程](single-host-operations.md#更新失败与安全停止)确认恢复责任人。更新前须取得隔离恢复验证通过且已固定的 PostgreSQL 保护点，确认 `preflight` 返回 `usable`，再为候选版本设置新 image ID 并执行更新。`--data-protection-confirmed` 仅记录操作者的确认。
 
 ```bash
 python3 scripts/deploy.py update \
@@ -167,7 +212,7 @@ python3 scripts/deploy.py stop
 
 更新先进入维护、阻止新请求，再给 Worker 最多300秒完成在途任务，容器停止宽限310秒，随后停止旧应用、执行本轮迁移、核对并起新应用。可能出现维护窗口，不保证零停机。超时/强制终止任务由操作者核对已有状态，部署入口在确认所有旧 API/Worker 已停止后，以维护命令将残留运行收尾为 interrupted，再启动新应用。用户可以明确发起一次新操作；系统不自动重新生成。
 
-停止仅停止容器，保留 PostgreSQL、Redis AOF 和代理证书卷；重新启动仍走 deploy 的本轮迁移与检查。**不要用 down -v、volume prune 或删除数据目录作为生产停止/修复步骤。** Redis everysec AOF 不是备份，崩溃可能丢失最近写入。
+停止仅停止容器，保留 PostgreSQL、Redis AOF、代理状态卷和宿主机证书；重新启动仍走 deploy 的本轮迁移与检查。**不要用 down -v、volume prune 或删除数据目录作为生产停止/修复步骤。** Redis everysec AOF 不是备份，崩溃可能丢失最近写入。
 
 ## 故障处理
 
@@ -177,9 +222,9 @@ python3 scripts/deploy.py stop
 | 迁移失败/heads 不一致 | 保持维护，核对数据库状态与目标版本；迁移可能部分生效，不直接 downgrade |
 | 迁移容器尚在运行或清理无法确认 | 部署入口拒绝下一轮部署/更新/停止；操作者核对本 project 的 migrate 容器并有界停止，确认数据库状态后重试，不批量删除容器 |
 | DB/Redis/Worker 未就绪 | 查看内部健康和脱敏诊断，修复依赖；healthcheck 本身不负责自动恢复 |
-| 证书/HTTPS 检查失败 | 检查解析、80/443、CA 出站、时间与证书持久卷，不关闭证书校验 |
+| 证书/HTTPS 检查失败 | 检查解析、80/443、CA 出站、时间、Certbot 挂载及重载结果，不关闭证书校验 |
 | 新应用失败 | 只有确认 schema 与旧代码兼容才能恢复旧制品，否则修复前进或按独立数据恢复方案处理 |
-| SSE 延迟/断开积累 | 检查所锁代理、缓冲/超时及上游资源；默认不设置负值 flush_interval；不把订阅断开当取消生成 |
+| SSE 延迟/断开积累 | 检查 Nginx API 路由的响应缓冲和读取超时，再检查上游资源。订阅断开后后台任务继续执行 |
 
 操作脚本不输出展开环境、连接串或供应商 key。查看服务日志应在可信终端并确认脱敏；报告只保留版本、状态、资源标识及必要定位信息，不包含 Cookie、账号密码、真实令牌、prompt 或数据库快照。脚本打印非零失败不代表已经回滚。
 
@@ -204,4 +249,4 @@ python3 scripts/build-release.py --platform linux/amd64 --output /tmp/tripilot-v
 3. 可信 CLI 开通账号后真实登录；真实模型/MCP DNS/TLS/协议可用，并有地图工具参与，不将降级算通过。
 4. 一次实际完整规划，SSE 进度到终态；刷新/侧栏重新进入读取同一结果，不重复生成。真实验证计入1000/5000额度。
 
-无服务器时这些保持待验证；macOS、本地测试CA或假供应商证据都不能替代。并发正确性和本地假服务容量探索按本次 change 的验证记录执行；真实服务器容量仍待测定。后续备份恢复、监控告警、多机/高可用、自动CD与原生客户端认证单独迭代。
+目标主机上的备份调度、异机恢复、容量与恢复耗时按实际环境验证。监控告警、多机/高可用、自动 CD 与原生客户端认证单独迭代。
