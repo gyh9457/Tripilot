@@ -202,7 +202,7 @@ npm run test:watch  # 监听模式
 
 ### 交付验证基线
 
-GitHub Actions 的 `Delivery verification` 在 push、pull request 和手动触发时运行。
+GitHub Actions 的 `Delivery verification` 通过 Actions 页面上的 **Run workflow** 手动运行。推送代码和更新 pull request 不会自动触发。
 后端、前端、浏览器 E2E 和生产部署验证 job 并行执行；`verification` 只有在四项都成功时通过，可作为合并检查。
 日志记录实际检出的 Git SHA 和工具版本。CI 使用 Ubuntu 26.04、Python 3.14、
 uv 0.9.30、Node.js 24.12.0、PostgreSQL 16 及 Redis 7；后端/前端 job 最多运行 15 分钟，浏览器 E2E 最多运行 20 分钟。
