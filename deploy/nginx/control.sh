@@ -14,12 +14,25 @@ render() {
         ''|*[!0-9]*) echo "HTTPS_PORT must be numeric" >&2; return 1 ;;
     esac
 
+    TRUSTED_PEER_CONFIG=
+    if [ -n "${PROXY_TRUSTED_PEER:-}" ]; then
+        case "$PROXY_TRUSTED_PEER" in
+            *[!0123456789.]*) echo "PROXY_TRUSTED_PEER must be a single IPv4 address" >&2; return 1 ;;
+        esac
+        if ! printf '%s\n' "$PROXY_TRUSTED_PEER" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
+            echo "PROXY_TRUSTED_PEER must be a single IPv4 address" >&2
+            return 1
+        fi
+        TRUSTED_PEER_CONFIG="set_real_ip_from $PROXY_TRUSTED_PEER/32; real_ip_header X-Forwarded-For;"
+    fi
+    export TRUSTED_PEER_CONFIG
+
     TLS_SERVER=
     HTTP_FALLBACK='return 503;'
     TLS_STATUS=503
     if [ -s "$lineage/fullchain.pem" ] && [ -s "$lineage/privkey.pem" ]; then
         TLS_STATUS=200
-        TLS_SERVER=$(envsubst '${SITE_ADDRESS}' < "$directory/tls.conf")
+        TLS_SERVER=$(envsubst '${SITE_ADDRESS} ${TRUSTED_PEER_CONFIG}' < "$directory/tls.conf")
         origin=https://${SITE_ADDRESS}
         if [ "$HTTPS_PORT" != 443 ]; then
             origin=$origin:$HTTPS_PORT
