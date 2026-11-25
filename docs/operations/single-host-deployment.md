@@ -30,26 +30,59 @@ A：生产制品构建、隔离 TLS 与假供应商、迁移/启动/认证/SSE/�
 
 ## 构建和版本传递
 
-在干净 checkout 检出经 review 的明确版本。工作区不得有未提交文件；本地开发只能使用显式 `--allow-dirty` 构建带 snapshot 标识的实验镜像，该记录会被正常部署入口拒绝。
+### 从 GitHub Actions 获取镜像
+
+提交并推送准备发布的版本，在 GitHub Actions 的 **Delivery verification** 点击 **Run workflow**，选择对应分支或标签。记录运行所用的完整 Git SHA。`deployment` 任务构建 `linux/amd64` 镜像，隔离部署验证通过后上传 `tripilot-release-linux-amd64`。等整轮 CI 成功后下载。这个制品保留七天。
+
+在运行详情的 **Artifacts** 中下载并解压，也可用 CLI 下载指定运行：
 
 ```bash
-git clone <你的仓库地址> Tripilot
-cd Tripilot
-git checkout <已确认的完整Git-SHA>
-python3 scripts/build-release.py --platform linux/amd64 --output /tmp/tripilot-release --save
+gh run download <运行ID> -n tripilot-release-linux-amd64 -D ./tripilot-release
 ```
 
-预期：两端冻结构建成功，输出 `release.json`、`images.env`、`images.tar`。清单记录 SHA、源码摘要、平台、制品 ID、公开前端构建值与迁移 heads；API、Worker、迁移、账号 CLI 共用后端镜像。构建失败不生成可用新版本记录，不用旧文件冒充本次成功。保留旧 release 目录，每个新版本使用新目录。
-
-前端构建值固定 `/api/v1` 与注册 false。修改公开配置须重新构建；环境变量重启不会改浏览器 bundle。所有镜像只接受应用代码白名单，不包含私人 .env、证书、测试/开发服务或宿主依赖；运行不联网安装依赖。
-
-可以用 scp 将 release 三文件送到服务器（也可选择镜像仓库，需以 digest 传递），再执行：
+制品含 `images.tar`、`release.json` 和 `images.env`。如果在开发机下载，将三个文件一起用 `scp` 传到服务器上由部署账号可写的新版本目录。在服务器执行：
 
 ```bash
 docker load --input /srv/tripilot/releases/<版本>/images.tar
 ```
 
-预期：镜像加载成功。本地 image ID 是不可变身份，save/load 后保持；部署脚本会核对实际 ID、平台、SHA/source labels，拒绝混用两轮前后端。服务器也需拥有该版本的 `deploy/` 和 `scripts/deploy.py`，从相同 Git SHA 取得，不能随意混搭配置与制品。
+服务器 checkout 检出 `release.json` 中的 `revision`，从该版本执行部署命令。把 `images.env` 中的 `BACKEND_IMAGE` 和 `FRONTEND_IMAGE` 填入服务器私有运行配置。部署脚本核对镜像 ID、平台、Git SHA 和源码标签。保留原发布目录，新版本使用独立目录。Nginx、PostgreSQL 和 Redis 镜像由服务器的 Compose 按固定 digest 拉取。
+
+### 自动传输并加载镜像
+
+创建一对供 GitHub Actions 无人值守使用的专用 SSH 密钥。在服务器从包含此脚本的 checkout 安装接收入口。将专用公钥作为独立的一行配置到 `deploy` 用户的 `~/.ssh/authorized_keys`。保留已有公钥，并为专用公钥加上强制命令：
+
+```bash
+sudo install -o root -g root -m 0755 scripts/receive-release.py /usr/local/bin/tripilot-receive-release
+```
+
+```text
+restrict,command="/usr/local/bin/tripilot-receive-release" ssh-ed25519 <CI专用公钥内容>
+```
+
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 配置三个 Secrets：
+
+| 名称 | 值 |
+|---|---|
+| `TRIPILOT_SSH_HOST` | 服务器 SSH 的域名或 IPv4 地址 |
+| `TRIPILOT_SSH_PRIVATE_KEY` | 与 CI 专用公钥配对的完整私钥 |
+| `TRIPILOT_SSH_KNOWN_HOSTS` | 通过可信服务器会话取得并核对的 SSH 主机公钥行，例如 `主机名 ssh-ed25519 公钥内容` |
+
+SSH 端口默认 22。使用其他端口时，添加 Actions Variable `TRIPILOT_SSH_PORT`，并把 known_hosts 行的主机字段写成 `[主机名]:端口`。
+
+手动运行 **Delivery verification** 时选择 `main` 并勾选 **Transfer and load the verified images on the server**。所有验证通过后，任务以 `deploy` 用户传输并加载该次制品。接收脚本核对发布清单、架构和镜像身份，成功后将制品放到 `/srv/tripilot/releases/<Git SHA>/`。同一 SHA 已有不同制品时保留原文件并报错。
+
+镜像加载完成后，在服务器检出对应 Git SHA，填写镜像 ID 和其他私有运行参数，再手动部署。
+
+### 本地构建备用方式
+
+在干净 checkout 检出经 review 的明确版本，使用一个空输出目录：
+
+```bash
+python3 scripts/build-release.py --platform linux/amd64 --output /tmp/tripilot-release --save
+```
+
+开发时可显式使用 `--allow-dirty` 生成实验快照。正常部署入口要求干净的发布清单。前端构建值固定为 `/api/v1` 且注册关闭，变更公开构建值后需要重新构建。运行配置、证书和服务凭据保存在服务器上。
 
 ### 发布身份与提示词追溯
 
@@ -143,6 +176,52 @@ python -m src.infrastructure.jobs.reconcile --owner '<已确认退出的owner>' 
 记录的PLANNING安全收尾。部署脚本在维护窗口自动执行此路径，前提是该Compose项目拥有全部
 生产API/Worker。若还有项目外实例，须全部停止并核对后才能部署；不得以一个容器已停止
 代替所有owner退出。维护失败保持关闭入口，不删除数据、不重置每日额度。
+
+## 接入宿主机 Nginx
+
+如果宿主机 Nginx 已监听 80/443，保留已有站点，为 Tripilot 增加独立域名。使用 Docker Engine 28 或更新版本，并在外网确认无法直接访问 8443。下面的值填入服务器私有运行文件：
+
+```dotenv
+SITE_ADDRESS=tripilot.example.com
+FRONTEND_URL=https://tripilot.example.com
+CORS_ORIGINS=https://tripilot.example.com
+HTTPS_PORT=443
+PROXY_HTTP_BIND=127.0.0.1:0
+PROXY_HTTPS_BIND=127.0.0.1:8443
+```
+
+`HTTPS_PORT` 是公开地址的端口。`PROXY_HTTPS_BIND` 单独指定容器 HTTPS 的宿主机映射。容器 HTTP 映射使用自动分配的本地端口，宿主机继续处理公网 HTTP 跳转和证书挑战。容器仍从 `PROXY_CERT_DIR/live/<域名>/` 加载 `fullchain.pem` 和 `privkey.pem`。
+
+在宿主机 Nginx 增加以下 HTTPS 站点。域名和证书路径按实际值替换。如果域名发布了 AAAA 记录，按已有站点方式补上 IPv6 监听。
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name tripilot.example.com;
+    ssl_certificate /etc/letsencrypt/live/tripilot.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/tripilot.example.com/privkey.pem;
+
+    location / {
+        proxy_pass https://127.0.0.1:8443;
+        proxy_ssl_server_name on;
+        proxy_ssl_name tripilot.example.com;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_buffering off;
+        proxy_read_timeout 370s;
+    }
+}
+```
+
+启动容器 Nginx 后，从宿主机用 `openssl s_client -connect 127.0.0.1:8443 -servername tripilot.example.com` 保持一个 TLS 连接。在容器网络命名空间运行 `ss -tn state established '( sport = :443 )'`，把该连接实际显示的对端 IPv4 填入 `PROXY_TRUSTED_PEER`。可以用宿主机的 `sudo nsenter -t <proxy容器PID> -n ss ...` 查看。部署脚本会重建代理并读取此值。内层仅信任这个地址提供的 `X-Forwarded-For`，外层用实际连接地址覆盖客户端自带的头。
+
+宿主机 `nginx -t` 通过后重载。先从宿主机和外网验证证书和 HTTPS 入口，再按初始化流程部署。部署后检查不同客户端的限流身份、伪造转发头以及 SSE。证书续期后分别重载宿主机 Nginx 和容器 Nginx。
 
 ## 证书签发与续期
 
