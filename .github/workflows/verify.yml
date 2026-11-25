@@ -2,6 +2,11 @@ name: Delivery verification
 
 on:
   workflow_dispatch:
+    inputs:
+      deliver_to_server:
+        description: Transfer and load the verified images on the server
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -185,12 +190,22 @@ jobs:
       - name: Check deployment command behavior
         run: python -m unittest discover -s scripts/tests -v
       - name: Build immutable production release
-        run: python scripts/build-release.py --platform linux/amd64 --output "$RUNNER_TEMP/tripilot-release"
+        run: python scripts/build-release.py --platform linux/amd64 --output "$RUNNER_TEMP/tripilot-release" --save
       - name: Check small isolated PostgreSQL recovery
         timeout-minutes: 5
         run: python scripts/verify-operations-small.py --manifest "$RUNNER_TEMP/tripilot-release/release.json"
       - name: Verify isolated Nginx production deployment
         run: ./scripts/verify-deployment.sh --manifest "$RUNNER_TEMP/tripilot-release/release.json"
+      - name: Upload verified production release
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: tripilot-release-linux-amd64
+          path: |
+            ${{ runner.temp }}/tripilot-release/images.tar
+            ${{ runner.temp }}/tripilot-release/images.env
+            ${{ runner.temp }}/tripilot-release/release.json
+          retention-days: 7
+          if-no-files-found: error
       - name: Upload sanitized deployment diagnostics
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -249,3 +264,41 @@ jobs:
           test "$BROWSER_RESULT" = success
           test "$DEPLOYMENT_RESULT" = success
           test "$CONCURRENCY_RESULT" = success
+
+  deliver-release:
+    needs: verification
+    if: inputs.deliver_to_server && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Download verified production release
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: tripilot-release-linux-amd64
+          path: ${{ runner.temp }}/tripilot-release
+      - name: Transfer and load release via SSH
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.TRIPILOT_SSH_HOST }}
+          SSH_PORT: ${{ vars.TRIPILOT_SSH_PORT || '22' }}
+          SSH_PRIVATE_KEY: ${{ secrets.TRIPILOT_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.TRIPILOT_SSH_KNOWN_HOSTS }}
+        run: |
+          : "${SSH_PRIVATE_KEY:?Set TRIPILOT_SSH_PRIVATE_KEY}"
+          : "${SSH_KNOWN_HOSTS:?Set TRIPILOT_SSH_KNOWN_HOSTS}"
+          [[ "$SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$SSH_PORT" =~ ^[1-9][0-9]{0,4}$ ]]
+          (( SSH_PORT <= 65535 ))
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
+          tar -C "$RUNNER_TEMP/tripilot-release" -cf - images.tar images.env release.json |
+            ssh -T -F /dev/null -p "$SSH_PORT" -i "$ssh_dir/key" \
+              -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+              -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+              "deploy@$SSH_HOST" "tripilot-release $GITHUB_SHA"
