@@ -27,27 +27,36 @@ x-backend: &backend
 services:
   proxy:
     logging: *logging
-    image: caddy:2.11.2-alpine@sha256:834468128c7696cec0ceea6172f7d692daf645ae51983ca76e39da54a97c570d
+    image: nginx:1.30.8-alpine@sha256:6437a63b5c529f0e06162b3f593c0154cff6fa2ea0f94fd7c27928cb399e022d
     restart: unless-stopped
-    command: [caddy, run, --resume, --config, /etc/caddy/Caddyfile.maintenance, --adapter, caddyfile]
+    entrypoint: [sh, /etc/tripilot/nginx/control.sh]
+    command: [start]
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?Set public hostname}
-      ACME_EMAIL: ${ACME_EMAIL:?Set certificate contact email}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./Caddyfile.maintenance:/etc/caddy/Caddyfile.maintenance:ro
-      - proxy_data:/data
-      - proxy_config:/config
+      - ./nginx:/etc/tripilot/nginx:ro
+      - type: bind
+        source: ${PROXY_CERT_DIR:-/etc/letsencrypt}
+        target: /etc/letsencrypt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PROXY_ACME_WEBROOT:-/var/lib/tripilot/acme}
+        target: /var/www/acme
+        read_only: true
+        bind: {create_host_path: false}
+      - proxy_state:/var/lib/tripilot-proxy
     networks:
       edge:
         ipv4_address: ${PROXY_IP:-172.30.240.2}
       pages: {}
       outbound: {}
     healthcheck:
-      test: [CMD, wget, -q, -O, /dev/null, -T, "4", "http://127.0.0.1:2019/config/"]
+      test: [CMD, wget, -q, -O, /dev/null, -T, "4", "http://127.0.0.1:8081/health"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -60,7 +69,9 @@ services:
       NODE_ENV: production
       HOSTNAME: 0.0.0.0
       PORT: "3000"
-    networks: [pages]
+    networks:
+      pages:
+        aliases: [frontend-pages]
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3000').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 10s
@@ -154,5 +165,4 @@ volumes:
   knowledge_eval_reports: {}
   postgres_data: {}
   redis_data: {}
-  proxy_data: {}
-  proxy_config: {}
+  proxy_state: {}

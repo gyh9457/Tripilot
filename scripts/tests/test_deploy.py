@@ -99,7 +99,7 @@ if os.environ.get("FAIL") and os.environ["FAIL"] in " ".join(args):
     def test_https_failure_does_not_activate_business(self):
         result, calls = self.run_command("deploy", "https://tripilot.example/__deployment_tls")
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(any(c.endswith("reload --config /etc/caddy/Caddyfile") for c in calls))
+        self.assertFalse(any(c.endswith("/etc/tripilot/nginx/control.sh active") for c in calls))
 
     def test_update_requires_data_protection_ack_before_mutations(self):
         result, calls = self.run_command("update")
@@ -108,6 +108,12 @@ if os.environ.get("FAIL") and os.environ["FAIL"] in " ".join(args):
         result, calls = self.run_command("update", extra=("--data-protection-confirmed",))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(any("stop -t 310 worker api frontend" in c for c in calls))
+
+    def test_reload_proxy_only_invokes_the_nginx_certificate_reload(self):
+        result, calls = self.run_command("reload-proxy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0].endswith("exec -T proxy sh /etc/tripilot/nginx/control.sh reload"))
 
     def test_stop_never_deletes_volumes(self):
         result, calls = self.run_command("stop")
@@ -159,18 +165,27 @@ if os.environ.get("FAIL") and os.environ["FAIL"] in " ".join(args):
     def test_post_activation_failure_restores_maintenance(self):
         result, calls = self.run_command("deploy", "https://tripilot.example/api/v1/health")
         self.assertNotEqual(result.returncode, 0)
-        active = next(i for i, call in enumerate(calls) if call.endswith("reload --config /etc/caddy/Caddyfile"))
-        self.assertTrue(any(call.endswith("reload --config /etc/caddy/Caddyfile.maintenance") for call in calls[active + 1:]))
+        active = next(i for i, call in enumerate(calls) if call.endswith("/etc/tripilot/nginx/control.sh active"))
+        self.assertTrue(any(call.endswith("/etc/tripilot/nginx/control.sh maintenance") for call in calls[active + 1:]))
 
-    def test_maintenance_reload_precedes_stopping_old_applications(self):
+    def test_maintenance_and_tls_probe_precede_stopping_old_applications(self):
         result, calls = self.run_command("deploy")
         self.assertEqual(result.returncode, 0, result.stderr)
         ready = next(i for i, call in enumerate(calls) if "--wait-timeout 120 proxy" in call)
         self.assertIn("--force-recreate", calls[ready])
-        maintenance = next(i for i, call in enumerate(calls) if call.endswith("reload --config /etc/caddy/Caddyfile.maintenance"))
+        maintenance = next(i for i, call in enumerate(calls) if call.endswith("/etc/tripilot/nginx/control.sh maintenance"))
         stop = next(i for i, call in enumerate(calls) if "stop -t 310 worker api frontend" in call)
         self.assertLess(ready, maintenance)
-        self.assertLess(maintenance, stop)
+        tls = next(i for i, call in enumerate(calls) if call.endswith("/etc/tripilot/nginx/control.sh require-tls"))
+        self.assertLess(maintenance, tls)
+        self.assertLess(tls, stop)
+
+    def test_missing_nginx_tls_keeps_maintenance_and_skips_migration(self):
+        result, calls = self.run_command("deploy", "control.sh require-tls")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Nginx HTTPS maintenance listener unavailable", result.stderr)
+        self.assertFalse(any("stop -t 310 worker api frontend" in call for call in calls))
+        self.assertFalse(any("src.infrastructure.cli.migrate" in call for call in calls))
 
     def test_failed_migration_stops_and_removes_only_owned_named_container(self):
         result, calls = self.run_command("deploy", "-m src.infrastructure.cli.migrate")
@@ -182,7 +197,7 @@ if os.environ.get("FAIL") and os.environ["FAIL"] in " ".join(args):
         self.assertLess(calls.index(migration), calls.index("stop --time 10 " + name))
         self.assertLess(calls.index("stop --time 10 " + name), calls.index("rm " + name))
         self.assertFalse(any("up -d --wait --wait-timeout 120 api worker frontend" in c for c in calls))
-        self.assertFalse(any(c.endswith("reload --config /etc/caddy/Caddyfile") for c in calls))
+        self.assertFalse(any(c.endswith("/etc/tripilot/nginx/control.sh active") for c in calls))
         self.assertNotIn("synthetic-secret", result.stderr + result.stdout)
 
     def test_failed_reconciliation_stops_only_its_owned_container_and_keeps_maintenance(self):

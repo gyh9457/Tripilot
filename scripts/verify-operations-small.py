@@ -41,7 +41,7 @@ def main():
                 values = {'BACKEND_IMAGE': manifest['images']['backend']['image_id'],
                     'FRONTEND_IMAGE': manifest['images']['frontend']['image_id'],
                     'TRIPILOT_RUNTIME_FILE': str(run.private / 'runtime.env'),
-                    'SITE_ADDRESS': 'unused.tripilot.test', 'ACME_EMAIL': 'operator@tripilot.example',
+                    'SITE_ADDRESS': 'unused.tripilot.test',
                     'POSTGRES_USER': 'tripilot', 'POSTGRES_DB': 'tripilot', 'POSTGRES_PASSWORD': password,
                     'DATABASE_URL': f'postgresql+asyncpg://tripilot:{password}@db:5432/tripilot',
                     'REDIS_URL': 'redis://redis:6379/0', 'JWT_SECRET': secrets.token_hex(32),

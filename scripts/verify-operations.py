@@ -242,6 +242,7 @@ def configure(run, helper, subnet, manifest_path):
     run.manifest_path = manifest_path
     deployment.certificates(run, helper)
     deployment.overlay(run, helper, helper, subnet, deployment.available_ports())
+    deployment.install_proxy_certificate(run)
     overlay = run.private / 'overlay.yml'
     text = overlay.read_text().replace('  browser-guard:\n', '  browser-guard:\n    volumes:\n'
         f'      - {run.private}/state:/state\n      - {run.private}/certs:/certs:ro\n')
@@ -268,7 +269,8 @@ def configure(run, helper, subnet, manifest_path):
     values = {'BACKEND_IMAGE': run.manifest['images']['backend']['image_id'],
         'FRONTEND_IMAGE': run.manifest['images']['frontend']['image_id'],
         'TRIPILOT_RUNTIME_FILE': str(run.private / 'runtime.env'), 'SITE_ADDRESS': 'tripilot.test',
-        'ACME_EMAIL': 'operator@tripilot.example', 'PROXY_IP': f'172.{subnet}.240.2',
+        'PROXY_CERT_DIR': str(run.private / 'letsencrypt'), 'PROXY_ACME_WEBROOT': str(run.private / 'acme'),
+        'PROXY_IP': f'172.{subnet}.240.2',
         'PROXY_SUBNET': f'172.{subnet}.240.0/28', 'POSTGRES_USER': 'tripilot', 'POSTGRES_DB': 'tripilot',
         'POSTGRES_PASSWORD': password, 'DATABASE_URL': f'postgresql+asyncpg://tripilot:{password}@db:5432/tripilot',
         'REDIS_URL': 'redis://redis:6379/0', 'APP_ENV': 'production', 'COOKIE_SECURE': 'true',
@@ -296,7 +298,7 @@ def start(run, *, initialize=True):
                 'src.infrastructure.cli.accounts', 'create', email, '--password-stdin',
                 input='E2e-password-2099!\n')
     run.health('api', 'worker', 'frontend', 'proxy-guard', 'browser-guard', 'proxy')
-    run.dc('exec', '-T', 'proxy', 'caddy', 'reload', '--config', '/etc/caddy/Caddyfile')
+    deployment.proxy_control(run, 'active')
     assert run.client(action='login')['status'] == 200
     for service in ('proxy', 'frontend', 'api', 'worker', 'db', 'redis'):
         identity = run.dc('ps', '-q', service).stdout.strip()
@@ -492,65 +494,38 @@ def private_state(run, saved):
     run.request('/api/v1/auth/refresh', 'POST', {}, status=401)
     assert run.client(action='login')['status'] == 200
     run.read_saved(saved)
-    run.dc('exec', '-T', 'proxy', 'sh', '-ec',
-        'mkdir -p /data/operations-certs; cp /certs/server.pem /certs/server.key /data/operations-certs/')
-    proxy_image = run.dc('images', '-q', 'proxy').stdout.strip()
 
-    def volumes():
+    def state_volume():
         identity = run.dc('ps', '-aq', 'proxy').stdout.strip()
         mounts = json.loads(run.execute(['docker', 'inspect', '--format', '{{json .Mounts}}', identity]).stdout)
-        result = {item['Destination']: item['Name'] for item in mounts if item['Type'] == 'volume'}
-        for volume in result.values():
-            label = run.execute(['docker', 'volume', 'inspect', '--format',
-                '{{index .Labels "com.docker.compose.project"}}', volume]).stdout.strip()
-            assert label == run.project
-        return result
+        volume = next(item['Name'] for item in mounts if item['Destination'] == '/var/lib/tripilot-proxy')
+        label = run.execute(['docker', 'volume', 'inspect', '--format',
+            '{{index .Labels "com.docker.compose.project"}}', volume]).stdout.strip()
+        assert label == run.project
+        return volume
 
-    original = volumes()
-    # Export the stopped proxy's active resume state as well as certificate data.
+    original = state_volume()
     stopped(run, 'api', 'worker', 'proxy')
-    archive = run.private / 'proxy-archive'
-    archive.mkdir(mode=0o700)
-
-    def transfer(volume, filename, restore=False):
-        script = ('tar -xzf /ops/' + filename + ' -C /volume' if restore else
-                  'umask 077; tar -czf /ops/' + filename + ' -C /volume .')
-        run.execute(['docker', 'run', '--rm', '--network', 'none', '--user', '0', '--label',
-            'com.docker.compose.project=' + run.project, '-v', volume + ':/volume' + ('' if restore else ':ro'),
-            '-v', str(archive) + ':/ops' + (':ro' if restore else ''), proxy_image, 'sh', '-ec', script], timeout=30)
-
-    for destination, filename in (('/data', 'data.tgz'), ('/config', 'config.tgz')):
-        transfer(original[destination], filename)
-        (archive / filename).chmod(0o600)
-    for filename in ('Caddyfile', 'Caddyfile.maintenance'):
-        path = run.private / filename
-        path.write_text(path.read_text().replace('/certs/server.', '/data/operations-certs/server.'))
+    restored_certs = run.private / 'restored-letsencrypt'
+    shutil.copytree(run.private / 'letsencrypt', restored_certs, symlinks=True)
     run.dc('rm', '-f', 'proxy')
     overlay = run.private / 'proxy-restored.yml'
-    overlay.write_text('services:\n  proxy:\n    command: [caddy, run, --config, '
-        '/etc/caddy/Caddyfile.maintenance, --adapter, caddyfile]\n    volumes: !override\n'
-        f'      - {run.private}/Caddyfile:/etc/caddy/Caddyfile:ro\n'
-        f'      - {run.private}/Caddyfile.maintenance:/etc/caddy/Caddyfile.maintenance:ro\n'
-        '      - proxy_data_restored:/data\n      - proxy_config_restored:/config\n'
-        'volumes:\n  proxy_data_restored: {}\n  proxy_config_restored: {}\n')
+    overlay.write_text('services:\n  proxy:\n    volumes:\n'
+        f'      - {restored_certs}:/etc/letsencrypt:ro\n'
+        '      - proxy_state_restored:/var/lib/tripilot-proxy\n'
+        'volumes:\n  proxy_state_restored: {}\n')
     run.extra_overlays.append(overlay)
     run.command.extend(['-f', str(overlay)])
-    # create has no --no-deps flag. Existing dependency containers stay stopped;
-    # --no-recreate protects them while only the removed proxy is created.
-    run.dc('create', '--no-recreate', 'proxy', name='proxy-restored-create')
-    restored = volumes()
-    assert set(restored.values()).isdisjoint(original.values())
-    for destination, filename in (('/data', 'data.tgz'), ('/config', 'config.tgz')):
-        transfer(restored[destination], filename, restore=True)
     run.health('proxy')
+    assert state_volume() != original
     assert run.client(action='request', path='/api/v1/health')['status'] == 503
     run.health('api', 'worker')
-    run.dc('exec', '-T', 'proxy', 'caddy', 'reload', '--config', '/etc/caddy/Caddyfile')
+    deployment.proxy_control(run, 'active')
     run.read_saved(saved)
     run.record_resources()
     return {'retained_key_keeps_session': True, 'explicit_rotation_invalidates_access_and_refresh': True,
-        'new_login_works': True, 'stopped_proxy_volumes_restored_into_new_volumes': True,
-        'restored_synthetic_certificate_https': True, 'active_resume_did_not_bypass_maintenance': True,
+        'new_login_works': True, 'proxy_certificates_restored_with_fresh_state_volume': True,
+        'restored_synthetic_certificate_https': True, 'fresh_proxy_state_started_in_maintenance': True,
         'old_volumes_retained': True, 'database_and_redis_containers_recreated_retaining_volumes': retained,
         'normal_recreation_data_and_quota_unchanged': True}
 

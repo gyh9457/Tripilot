@@ -339,12 +339,14 @@ class Operations:
                 self._toc(partial)
                 if self._heads() != heads:
                     raise OperationError('Migration heads changed during backup')
+                files = [*self.compose_files, ROOT/'deploy/nginx/nginx.conf',
+                         ROOT/'deploy/nginx/tls.conf', ROOT/'deploy/nginx/control.sh']
                 manifest = {'format': FORMAT, 'state': 'created', 'backup_id': backup_id, 'source': source,
                             'release': self.release, 'heads': heads, 'postgres': metadata, 'tools': tools,
                             'space': {'high_usage_override': bool(allow_high_usage), 'required_bytes': needed, 'available_bytes': space['available_bytes'], 'available_inodes': space['available_inodes'], 'level': space['level']},
                             'configuration_id': os.environ.get('TRIPILOT_CONFIG_ID', 'operator-unrecorded'),
                             'files': {str(file.relative_to(ROOT)) if file.is_relative_to(ROOT) else file.name: digest(file)
-                                      for file in [*self.compose_files, ROOT/'deploy/Caddyfile', ROOT/'deploy/Caddyfile.maintenance']},
+                                      for file in files},
                             'started_at': started.isoformat(), 'finished_at': now().isoformat(),
                             'archive_bytes': archive.stat().st_size, 'archive_sha256': digest(archive)}
                 private_json(partial / 'manifest.json', manifest)

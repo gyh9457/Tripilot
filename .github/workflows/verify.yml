@@ -191,7 +191,7 @@ jobs:
       - name: Check small isolated PostgreSQL recovery
         timeout-minutes: 5
         run: python scripts/verify-operations-small.py --manifest "$RUNNER_TEMP/tripilot-release/release.json"
-      - name: Verify isolated production deployment
+      - name: Verify isolated Nginx production deployment
         run: ./scripts/verify-deployment.sh --manifest "$RUNNER_TEMP/tripilot-release/release.json"
       - name: Upload sanitized deployment diagnostics
         if: always()

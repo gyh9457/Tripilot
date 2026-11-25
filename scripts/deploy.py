@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION_TIMEOUT = 180
+PROXY_CONTROL = "/etc/tripilot/nginx/control.sh"
 HTTPS_SMOKE = """import json,ssl,sys,urllib.request
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
@@ -39,7 +40,7 @@ class OperationError(Exception):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("config", "deploy", "update", "stop", "status", "account"))
+    parser.add_argument("command", choices=("config", "deploy", "update", "stop", "status", "account", "reload-proxy"))
     parser.add_argument("--url", help="Exact public HTTPS origin, with no credentials or query")
     parser.add_argument("--release", type=Path, help="Public release.json manifest; required for deploy/update")
     parser.add_argument("--data-protection-confirmed", action="store_true",
@@ -72,12 +73,12 @@ def main():
         project = os.environ.get("TRIPILOT_PROJECT", "tripilot-production")
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", project):
             raise OperationError("Invalid TRIPILOT_PROJECT")
-        if args.command in ("deploy", "update", "stop"):
+        if args.command in ("deploy", "update", "stop", "reload-proxy"):
             lockfile = os.open(runtime.parent / f".{project}.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
             try:
                 fcntl.flock(lockfile, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                raise OperationError("Another deploy/update/stop operation holds the project lock") from None
+                raise OperationError("Another operation holds the project lock") from None
         base = ["docker", "compose", "--project-name", project,
                 "--env-file", str(runtime), "-f", str(ROOT / "deploy/compose.production.yml")]
 
@@ -122,12 +123,20 @@ def main():
                         or tuple(metadata[1:]) != expected_metadata):
                     raise OperationError("Service image does not match release manifest ID, platform or source labels")
 
+        def proxy_control(mode):
+            dc("exec", "-T", "proxy", "sh", PROXY_CONTROL, mode)
+
+        def close_proxy():
+            try:
+                proxy_control("maintenance")
+            except OperationError:
+                dc("stop", "-t", "10", "proxy")
+                raise
+
         def maintenance():
-            # Resume retains the last safe state on ordinary host/container restart.
-            # A deployment explicitly persists maintenance before stopping old apps.
-            # Recreate refreshes file binds after a checkout replaces config inodes.
+            # Reload the checkout's templates and certificates on each release.
             dc("up", "-d", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "120", "proxy")
-            dc("exec", "-T", "proxy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile.maintenance")
+            close_proxy()
 
         def https_smoke(path, kind):
             # Python's default TLS context verifies both trust and hostname. Clear
@@ -191,6 +200,8 @@ def main():
             dc("ps", "--format", "table {{.Service}}\t{{.State}}\t{{.Health}}", output=True)
         elif args.command == "config":
             config()
+        elif args.command == "reload-proxy":
+            proxy_control("reload")
         elif args.command == "account":
             if not args.account_args:
                 raise OperationError("--account-args must specify create, list, disable or enable")
@@ -212,15 +223,19 @@ def main():
             dc("run", "--rm", "--no-deps", "migrate", "python", "-c",
                "import os,sys; from urllib.parse import urlsplit; "
                "u=urlsplit(os.environ['FRONTEND_URL']); "
-               "s=os.environ['SITE_ADDRESS']; s=urlsplit(s if '://' in s else 'https://'+s); "
-               "t=urlsplit(sys.argv[1]); "
-               "sys.exit(0 if u.scheme+'://'+u.netloc==sys.argv[1] and s.scheme=='https' "
-               "and (s.hostname,s.port or 443)==(t.hostname,t.port or 443) else 1)", args.url)
+               "s=urlsplit('https://'+os.environ['SITE_ADDRESS']); t=urlsplit(sys.argv[1]); "
+               "port=int(os.environ.get('HTTPS_PORT') or '443'); "
+               "sys.exit(0 if u.scheme+'://'+u.netloc==sys.argv[1] "
+               "and s.hostname==t.hostname and (t.port or 443)==port else 1)", args.url)
             dc("run", "--rm", "--no-deps", "migrate", "python", "-c",
                "import sys; from src.infrastructure.cli.verify_migrations import get_expected_heads; "
                "sys.exit(0 if get_expected_heads()==set(sys.argv[1:]) else 1)",
                *release["migration_heads"])
             maintenance()
+            try:
+                proxy_control("require-tls")
+            except OperationError:
+                raise OperationError("Nginx HTTPS maintenance listener unavailable; verify certificate provisioning") from None
             # Deploy also safely supports a retained or partially started stack.
             dc("stop", "-t", "310", "worker", "api", "frontend", timeout=340)
             dc("up", "-d", "--wait", "--wait-timeout", "120", "db", "redis")
@@ -232,11 +247,11 @@ def main():
             dc("up", "-d", "--wait", "--wait-timeout", "120", "api", "worker", "frontend")
             https_smoke("/__deployment_tls", "maintenance")
             try:
-                dc("exec", "-T", "proxy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile")
+                proxy_control("active")
                 https_smoke("/", "page")
                 https_smoke("/api/v1/health", "health")
             except (OperationError, KeyboardInterrupt):
-                maintenance()
+                close_proxy()
                 raise
         print(f"{args.command}: complete")
         return 0

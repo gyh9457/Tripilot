@@ -2,12 +2,15 @@
 """Verify release images in a disposable, guarded production Compose project."""
 
 import argparse
+import http.client
 import json
 import os
 import platform
 import secrets
+import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -239,18 +242,84 @@ def certificates(run: Run, helper: str):
         run.execute(["docker", "run", "--rm", "--network", "none", "-v", f"{directory}:/certs", helper, *command])
 
 
+def install_proxy_certificate(run: Run):
+    # Mirror Certbot's relative live -> archive links.
+    directory = run.private / "letsencrypt"
+    archive = directory / "archive" / "tripilot.test"
+    archive.mkdir(parents=True)
+    lineage = directory / "live" / "tripilot.test"
+    lineage.mkdir(parents=True)
+    for source, name in (("server.pem", "fullchain"), ("server.key", "privkey")):
+        target = archive / f"{name}1.pem"
+        shutil.copyfile(run.private / "certs" / source, target)
+        target.chmod(0o600)
+        (lineage / f"{name}.pem").symlink_to(f"../../archive/tripilot.test/{target.name}")
+
+
+def proxy_control(run: Run, mode: str):
+    run.dc("exec", "-T", "proxy", "sh", "/etc/tripilot/nginx/control.sh", mode, name=f"proxy-{mode}")
+
+
+def proxy_response(run: Run, port: int, path: str, *, tls=False):
+    if tls:
+        context = ssl.create_default_context(cafile=str(run.private / "certs" / "ca.pem"))
+        client = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=3)
+    else:
+        client = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        client.request("GET", path, headers={"Host": "tripilot.test"})
+        response = client.getresponse()
+        return response.status, response.headers, response.read()
+    finally:
+        client.close()
+
+
+def verify_nginx_bootstrap(run: Run, ports: tuple[int, int]):
+    path = "/.well-known/acme-challenge/deployment"
+    challenge = run.private / "acme" / path.lstrip("/")
+    challenge.parent.mkdir(parents=True)
+    challenge.write_text("test-challenge")
+    if proxy_response(run, ports[0], path)[::2] != (200, b"test-challenge"):
+        raise RuntimeError("Nginx did not serve the HTTP ACME webroot")
+    if proxy_response(run, ports[0], "/")[0] != 503:
+        raise RuntimeError("Nginx exposed public business traffic before certificate provisioning")
+
+    install_proxy_certificate(run)
+    proxy_control(run, "reload")
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            status, _, body = proxy_response(run, ports[1], "/__deployment_tls", tls=True)
+        except (OSError, http.client.HTTPException):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.2)
+        else:
+            if (status, body) != (200, b"maintenance TLS ready"):
+                raise RuntimeError("Nginx did not load the certificate in maintenance mode")
+            status, headers, _ = proxy_response(run, ports[0], "/?test=1")
+            if status == 503 and time.monotonic() < deadline:
+                # Old HTTP-only workers can still answer as new TLS workers start.
+                time.sleep(0.2)
+                continue
+            if status != 308 or headers.get("Location") != "https://tripilot.test/?test=1":
+                raise RuntimeError(f"Nginx HTTPS redirect check failed: HTTP {status}, expected 308 and exact Location")
+            break
+    if proxy_response(run, ports[0], path)[::2] != (200, b"test-challenge"):
+        raise RuntimeError("Nginx suppressed the ACME webroot after enabling HTTPS")
+    status, headers, _ = proxy_response(run, ports[1], "/api/v1/health", tls=True)
+    if status != 503 or headers.get("Retry-After") != "60":
+        raise RuntimeError("Nginx HTTPS did not start in maintenance")
+
+
 def overlay(run: Run, helper: str, browser: str, subnet: int, ports: tuple[int, int]):
     fixture_ip = f"172.{subnet}.241.10"
     proxy_ip = f"172.{subnet}.240.2"
     certs = str(run.private / "certs")
     state = str(run.private / "state")
     report = str(run.results)
-    # The production Caddy routing is reused verbatim; only certificate issuance changes.
-    for filename in ("Caddyfile", "Caddyfile.maintenance"):
-        source = (ROOT / "deploy" / filename).read_text()
-        source = source.replace("frontend:3000", "frontend-pages:3000")
-        source = source.replace("{$SITE_ADDRESS} {", "{$SITE_ADDRESS} {\n    tls /certs/server.pem /certs/server.key")
-        (run.private / filename).write_text(source)
+    (run.private / "letsencrypt").mkdir()
+    (run.private / "acme").mkdir()
     guard_names = {
         "api": (["data", "edge", "outbound"], "db:5432,redis:6379,fixture:443"),
         "worker": (["data", "outbound"], "db:5432,redis:6379,fixture:443"),
@@ -296,10 +365,7 @@ def overlay(run: Run, helper: str, browser: str, subnet: int, ports: tuple[int, 
             lines += ["    environment:", "      SSL_CERT_FILE: /certs/ca.pem", "      REQUESTS_CA_BUNDLE: /certs/ca.pem",
                 "      NO_PROXY: '*'", "    volumes:", f"      - {certs}/ca.pem:/certs/ca.pem:ro"]
         if service == "proxy":
-            lines += ["    ports: !reset []", "    volumes: !override",
-                f"      - {run.private}/Caddyfile:/etc/caddy/Caddyfile:ro",
-                f"      - {run.private}/Caddyfile.maintenance:/etc/caddy/Caddyfile.maintenance:ro",
-                f"      - {certs}:/certs:ro", "      - proxy_data:/data", "      - proxy_config:/config"]
+            lines += ["    ports: !reset []"]
     lines += ["  fixture:", f"    image: {helper}", "    user: root",
         "    env_file:", f"      - {run.private}/runtime.env",
         "    command: [python, -m, tests.deployment_support.supplier]",
@@ -422,7 +488,8 @@ def main():
             run.secrets = [password, jwt, "deployment-fake-only", "E2e-password-2099!"]
             values = {"BACKEND_IMAGE": backend, "FRONTEND_IMAGE": frontend,
                 "TRIPILOT_RUNTIME_FILE": str(private / "runtime.env"), "SITE_ADDRESS": "tripilot.test",
-                "ACME_EMAIL": "operator@tripilot.example", "PROXY_IP": f"172.{subnet}.240.2",
+                "PROXY_CERT_DIR": str(private / "letsencrypt"), "PROXY_ACME_WEBROOT": str(private / "acme"),
+                "PROXY_IP": f"172.{subnet}.240.2",
                 "PROXY_SUBNET": f"172.{subnet}.240.0/28", "POSTGRES_USER": "tripilot", "POSTGRES_DB": "tripilot",
                 "POSTGRES_PASSWORD": password, "DATABASE_URL": f"postgresql+asyncpg://tripilot:{password}@db:5432/tripilot",
                 "REDIS_URL": "redis://redis:6379/0", "APP_ENV": "production", "COOKIE_SECURE": "true",
@@ -458,7 +525,13 @@ def main():
                 "else: raise AssertionError('untrusted CA accepted')")
             summary["untrusted_ca_rejected"] = untrusted.stdout.strip() == "untrusted CA rejected"
             run.health("proxy-guard", "browser-guard", "proxy")
-            run.dc("exec", "-T", "proxy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile", name="proxy-open")
+            verify_nginx_bootstrap(run, ports)
+            proxy_control(run, "require-tls")
+            proxy_control(run, "active")
+            for path in ("/__deployment_tls", "/api/v1/health/ready", "/api/v1/health/ready/"):
+                if proxy_response(run, ports[1], path, tls=True)[0] != 404:
+                    raise RuntimeError("Nginx exposed an internal deployment route")
+            summary["nginx_bootstrap_and_maintenance"] = True
             verify_port_boundary(run)
             run.browser("flow")
             from hashlib import sha256
@@ -489,7 +562,6 @@ def main():
             run.dc("run", "--rm", "--no-deps", "migrate", name="migrations-recreate")
             migration_heads(run, manifest["migration_heads"])
             run.health("api", "worker", "frontend", "proxy-guard", "browser-guard", "proxy")
-            run.dc("exec", "-T", "proxy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile")
             run.dc("restart", "proxy", timeout=30)
             if run.dc("exec", "-T", "redis", "redis-cli", "--raw", "GET", "deployment:verification:marker").stdout.strip() != run_id:
                 raise RuntimeError("Redis AOF data did not survive container recreation")
