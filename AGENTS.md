@@ -9,6 +9,10 @@ Tripilot 是一个 AI 驱动的旅行规划应用，采用前后端分离架构�
 - `backend/` — FastAPI + DDD 后端
 - `frontend/` — Next.js 前端
 
+## 生产部署
+
+- 为当前生产服务器生成部署、账号管理或排障命令前，查阅[单机部署文档的私有运行配置](docs/operations/single-host-deployment.md#私有运行配置)，使用该服务器的实际路径。
+
 ## Git 提交规范
 
 遵循 Conventional Commits：
