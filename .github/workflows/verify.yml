@@ -1,10 +1,13 @@
 name: Delivery verification
+run-name: "${{ github.sha }} · ${{ github.event.head_commit.message || 'Delivery verification' }}"
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
-      deliver_to_server:
-        description: Transfer and load the verified images on the server
+      build_on_server:
+        description: Build the verified revision on the production server
         type: boolean
         default: false
 
@@ -190,20 +193,17 @@ jobs:
       - name: Check deployment command behavior
         run: python -m unittest discover -s scripts/tests -v
       - name: Build immutable production release
-        run: python scripts/build-release.py --platform linux/amd64 --output "$RUNNER_TEMP/tripilot-release" --save
+        run: python scripts/build-release.py --platform linux/amd64 --output "$RUNNER_TEMP/tripilot-release"
       - name: Check small isolated PostgreSQL recovery
         timeout-minutes: 5
         run: python scripts/verify-operations-small.py --manifest "$RUNNER_TEMP/tripilot-release/release.json"
       - name: Verify isolated Nginx production deployment
         run: ./scripts/verify-deployment.sh --manifest "$RUNNER_TEMP/tripilot-release/release.json"
-      - name: Upload verified production release
+      - name: Upload verified release manifest
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: tripilot-release-linux-amd64
-          path: |
-            ${{ runner.temp }}/tripilot-release/images.tar
-            ${{ runner.temp }}/tripilot-release/images.env
-            ${{ runner.temp }}/tripilot-release/release.json
+          name: tripilot-release-manifest-linux-amd64
+          path: ${{ runner.temp }}/tripilot-release/release.json
           retention-days: 7
           if-no-files-found: error
       - name: Upload sanitized deployment diagnostics
@@ -265,18 +265,16 @@ jobs:
           test "$DEPLOYMENT_RESULT" = success
           test "$CONCURRENCY_RESULT" = success
 
-  deliver-release:
+  build-on-server:
     needs: verification
-    if: inputs.deliver_to_server && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.build_on_server)
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
-      - name: Download verified production release
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          name: tripilot-release-linux-amd64
-          path: ${{ runner.temp }}/tripilot-release
-      - name: Transfer and load release via SSH
+          persist-credentials: false
+      - name: Build verified revision via SSH
         shell: bash
         env:
           SSH_HOST: ${{ secrets.TRIPILOT_SSH_HOST }}
@@ -296,9 +294,20 @@ jobs:
           printf '%s\n' "$SSH_PRIVATE_KEY" > "$ssh_dir/key"
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
           unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
-          tar -C "$RUNNER_TEMP/tripilot-release" -cf - images.tar images.env release.json |
-            ssh -T -F /dev/null -p "$SSH_PORT" -i "$ssh_dir/key" \
+          ssh -nT -F /dev/null -p "$SSH_PORT" -i "$ssh_dir/key" \
               -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
               -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
               -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
-              "deploy@$SSH_HOST" "tripilot-release $GITHUB_SHA"
+              "deploy@$SSH_HOST" "tripilot-build-release $GITHUB_SHA"
+      - name: Summarize the built candidate
+        shell: bash
+        run: |
+          subject=$(git show -s --format=%s "$GITHUB_SHA")
+          {
+            printf '## Production server build succeeded\n\n'
+            printf 'Git SHA: [`%s`](%s/%s/commit/%s)\n\n' \
+              "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            printf 'Commit subject:\n\n    %s\n\n' "$subject"
+            printf 'Candidate: `/srv/tripilot/releases/%s/`\n\n' "$GITHUB_SHA"
+            printf 'The candidate is ready for production release.\n'
+          } >> "$GITHUB_STEP_SUMMARY"

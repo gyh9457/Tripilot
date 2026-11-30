@@ -6,7 +6,7 @@
 
 | 场景 | 按这个顺序执行 |
 |---|---|
-| 首次上线 | 确定 Git SHA → 构建并传输不可变制品 → 准备服务器、DNS 和私有配置 → 部署空库 → 创建验收账号 → 完成真实环境验收 |
+| 首次上线 | 确定 Git SHA → 准备服务器、DNS 和私有配置 → 在服务器构建不可变制品 → 部署空库 → 创建验收账号 → 完成真实环境验收 |
 | 有数据的更新 | 备齐候选和旧制品 → 进入维护并确认旧写入者退出 → 生成 PostgreSQL 保护点并隔离恢复验证 → 固定保护点并执行 `preflight` → 部署和验收 |
 | 更新失败 | 保持维护 → 核对实际 schema 和迁移 heads → 兼容时恢复旧制品与配置；否则修复前进，或在独立空目标恢复后切换 |
 
@@ -30,34 +30,24 @@ A：生产制品构建、隔离 TLS 与假供应商、迁移/启动/认证/SSE/�
 
 ## 构建和版本传递
 
-### 从 GitHub Actions 获取镜像
+### CI 验证和服务器构建
 
-提交并推送准备发布的版本，在 GitHub Actions 的 **Delivery verification** 点击 **Run workflow**，选择对应分支或标签。记录运行所用的完整 Git SHA。`deployment` 任务构建 `linux/amd64` 镜像，隔离部署验证通过后上传 `tripilot-release-linux-amd64`。等整轮 CI 成功后下载。这个制品保留七天。
+推送到 `main` 后，GitHub Actions 的 **Delivery verification** 自动运行。所有检查通过后，`build-on-server` 通过 SSH 将完整 Git SHA 交给服务器。手动重跑时选择 `main`，勾选 **Build the verified revision on the production server** 可触发同一步骤。CI 自行构建隔离测试用镜像，保留验证报告和发布清单。
 
-在运行详情的 **Artifacts** 中下载并解压，也可用 CLI 下载指定运行：
+推送触发的运行标题包含完整 Git SHA 和提交说明。启用 GitHub Actions 成功通知后，从通知进入运行摘要可复制用于发布的完整 SHA，并查看提交标题和服务器候选目录。构建工作流手动触发时也会生成同样的摘要。
 
-```bash
-gh run download <运行ID> -n tripilot-release-linux-amd64 -D ./tripilot-release
-```
+服务器使用 `deploy` 用户的 `~/repos/Tripilot` 拉取 `origin/main`，要求 CI 提供的 SHA 与拉取到的分支头一致，然后在独立 Git worktree 中构建。该用户需要能非交互读取 Git 远端、使用 Docker Buildx 并写入 `/srv/tripilot/releases`。构建串行执行，完成后将清单和镜像引用存入 `/srv/tripilot/releases/<Git SHA>/`。Docker 已加载本机构建的镜像。失败的构建不会发布候选目录，重复运行会核对已有候选的版本和镜像身份。
 
-制品含 `images.tar`、`release.json` 和 `images.env`。如果在开发机下载，将三个文件一起用 `scp` 传到服务器上由部署账号可写的新版本目录。在服务器执行：
+使用 GitHub Actions 专用 SSH 密钥。首次安装，在服务器的可信 checkout 执行：
 
 ```bash
-docker load --input /srv/tripilot/releases/<版本>/images.tar
+sudo install -o root -g root -m 0755 scripts/build-release-on-server.py /usr/local/bin/tripilot-build-release
 ```
 
-服务器 checkout 检出 `release.json` 中的 `revision`，从该版本执行部署命令。把 `images.env` 中的 `BACKEND_IMAGE` 和 `FRONTEND_IMAGE` 填入服务器私有运行配置。部署脚本核对镜像 ID、平台、Git SHA 和源码标签。保留原发布目录，新版本使用独立目录。Nginx、PostgreSQL 和 Redis 镜像由服务器的 Compose 按固定 digest 拉取。
-
-### 自动传输并加载镜像
-
-创建一对供 GitHub Actions 无人值守使用的专用 SSH 密钥。在服务器从包含此脚本的 checkout 安装接收入口。将专用公钥作为独立的一行配置到 `deploy` 用户的 `~/.ssh/authorized_keys`。保留已有公钥，并为专用公钥加上强制命令：
-
-```bash
-sudo install -o root -g root -m 0755 scripts/receive-release.py /usr/local/bin/tripilot-receive-release
-```
+在 `deploy` 的 `~/.ssh/authorized_keys` 中，将 CI 专用公钥对应的强制命令切换到新入口。沿用原来的专用公钥，保留其他公钥条目：
 
 ```text
-restrict,command="/usr/local/bin/tripilot-receive-release" ssh-ed25519 <CI专用公钥内容>
+restrict,command="/usr/local/bin/tripilot-build-release" ssh-ed25519 <CI专用公钥内容>
 ```
 
 在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 配置三个 Secrets：
@@ -68,18 +58,17 @@ restrict,command="/usr/local/bin/tripilot-receive-release" ssh-ed25519 <CI专用
 | `TRIPILOT_SSH_PRIVATE_KEY` | 与 CI 专用公钥配对的完整私钥 |
 | `TRIPILOT_SSH_KNOWN_HOSTS` | 通过可信服务器会话取得并核对的 SSH 主机公钥行，例如 `主机名 ssh-ed25519 公钥内容` |
 
-SSH 端口默认 22。使用其他端口时，添加 Actions Variable `TRIPILOT_SSH_PORT`，并把 known_hosts 行的主机字段写成 `[主机名]:端口`。
+SSH 默认端口为 22。使用其他端口时，添加 Actions Variable `TRIPILOT_SSH_PORT`，并把 known_hosts 行的主机字段写成 `[主机名]:端口`。
 
-手动运行 **Delivery verification** 时选择 `main` 并勾选 **Transfer and load the verified images on the server**。所有验证通过后，任务以 `deploy` 用户传输并加载该次制品。接收脚本核对发布清单、架构和镜像身份，成功后将制品放到 `/srv/tripilot/releases/<Git SHA>/`。同一 SHA 已有不同制品时保留原文件并报错。
+确认发布后，在服务器检出 `release.json` 中的 `revision`，把 `images.env` 中的 `BACKEND_IMAGE` 和 `FRONTEND_IMAGE` 填入服务器私有运行配置，再按初始化或更新流程执行部署。部署脚本核对镜像 ID、平台、Git SHA 和源码标签。保留原发布目录。Nginx、PostgreSQL 和 Redis 镜像由服务器的 Compose 按固定 digest 拉取。
 
-镜像加载完成后，在服务器检出对应 Git SHA，填写镜像 ID 和其他私有运行参数，再手动部署。
-
-### 本地构建备用方式
+### 手动在服务器构建
 
 在干净 checkout 检出经 review 的明确版本，使用一个空输出目录：
 
 ```bash
-python3 scripts/build-release.py --platform linux/amd64 --output /tmp/tripilot-release --save
+python3 scripts/build-release.py --platform linux/amd64 \
+  --output "/srv/tripilot/releases/$(git rev-parse HEAD)"
 ```
 
 开发时可显式使用 `--allow-dirty` 生成实验快照。正常部署入口要求干净的发布清单。前端构建值固定为 `/api/v1` 且注册关闭，变更公开构建值后需要重新构建。运行配置、证书和服务凭据保存在服务器上。
