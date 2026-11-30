@@ -1,6 +1,6 @@
 """Local Amap authorization and the nine supported flat string contracts.
 
-Field names/types follow official @amap/amap-maps-mcp-server 0.0.8.
+Field names/types follow the official 0.0.8 package and hosted text search.
 Limits are Tripilot business limits; discovery can only narrow them.
 """
 
@@ -217,10 +217,20 @@ def _compatible_schema(name: str, remote: Any) -> dict | None:
     if not isinstance(properties, dict) or not isinstance(required, list):
         return None
     effective = local_schema(name)["function"]["parameters"]
+    if name == "maps_text_search" and "types" not in properties:
+        del effective["properties"]["types"]
     if any(not isinstance(key, str) or key not in effective["properties"] for key in required):
         return None
     # All published fields must have understood semantics, including optional additions.
-    for field in properties.values():
+    for key, field in properties.items():
+        # Hosted text search publishes this optional flag. Leave it at Amap's default.
+        if name == "maps_text_search" and key == "citylimit" and isinstance(field, dict):
+            if (
+                field.get("type") == "boolean"
+                and set(field) <= {"type", "description", "title", "default"}
+                and type(field.get("default", False)) is bool
+            ):
+                continue
         if not isinstance(field, dict) or field.get("type") != "string":
             return None
         if set(field) - {"type", "description", "title", "minLength", "maxLength", "enum"}:

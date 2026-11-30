@@ -308,6 +308,41 @@ async def test_cover_rejection_does_not_reach_supplier(boundary, monkeypatch):
     raw.call_tool.assert_not_awaited()
 
 
+async def test_hosted_text_search_contract_supports_cover_lookup(boundary, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from src.infrastructure.llm import cover_image
+
+    raw, session = boundary
+    search = next(t for t in raw.list_tools.return_value.tools if t.name == "maps_text_search")
+    search.input_schema = {
+        "type": "object",
+        "required": ["keywords"],
+        "properties": {
+            "keywords": {"type": "string"},
+            "city": {"type": "string"},
+            "citylimit": {"type": "boolean", "default": False},
+        },
+    }
+    image_url = "https://store.is.autonavi.com/showpic/example"
+    raw.call_tool.return_value.content[0].text = json.dumps({"photos": [{"url": image_url}]})
+
+    @asynccontextmanager
+    async def open_session():
+        yield session
+
+    monkeypatch.setattr(cover_image.amap_bridge, "open_session", open_session)
+    resolver = cover_image.CoverImageResolver(["store.is.autonavi.com"])
+    assert await resolver._supplement("鼓浪屿") == image_url
+
+    visible = next(t for t in await session.list_tools() if t["function"]["name"] == search.name)
+    assert set(visible["function"]["parameters"]["properties"]) == {"keywords", "city"}
+    for field, value in [("types", "景点"), ("citylimit", True)]:
+        result = await session.execute_tool(search.name, {"keywords": "鼓浪屿", field: value})
+        assert result.reason_code == "extra_field" and not result.requested
+    raw.call_tool.assert_awaited_once_with(search.name, {"keywords": "鼓浪屿"})
+
+
 async def test_rejection_metrics_and_span_never_leak_unknown_name_or_payload(
     boundary, metric_reader, caplog
 ):
