@@ -1,0 +1,28 @@
+{
+  "source_id": "shuzhuang-2026-12-03-early-closure",
+  "place_id": "shuzhuang_garden",
+  "title": "温馨提示（菽庄花园临时提前闭园）",
+  "url": "https://www.glyylq.cn/article.php?id=1328",
+  "publisher": "厦门市鼓浪屿文化旅游发展中心",
+  "published_at": "2026-11-30",
+  "retrieved_at": "2026-12-01T01:38:09.330743Z",
+  "text": "2026年12月3日16时起，菽庄花园……暂停对外开放，并于次日恢复正常营业。",
+  "reviewed": true,
+  "version": "724ae00197c768d6e5a4fdcfa9abbd3ac265084672f9fb507f0ba044cd5c3fda",
+  "category": "开放调整",
+  "valid_from": "2026-12-03",
+  "valid_until": "2026-12-03",
+  "facts": {
+    "closing_time": "16:00",
+    "hours_condition": "仅2026年12月3日16:00起暂停开放，次日恢复正常营业"
+  },
+  "evidence_kind": "official_web_text_excerpt",
+  "review_note": "Directly verified on the operator site. The excerpt retains the Shuzhuang Garden rule and omits the other named venues. The notice specifies the closing time and next-day resumption.",
+  "verified_at": "2026-12-01T01:38:09.330743Z",
+  "reviewed_by": "agent",
+  "paragraph_facts": {
+    "1": {
+      "closing_time": "16:00"
+    }
+  }
+}

@@ -56,18 +56,16 @@ class SnapshotRetriever:
         self.returned = {}
 
     async def retrieve(self, destination, names, query, visit_date=None):
-        from src.infrastructure.knowledge.retrieval import resolve_places
+        from src.infrastructure.knowledge.retrieval import applicable, resolve_places
 
         scope = resolve_places(destination, names)
         rows = []
         for source in self.sources:
             if source["place_id"] not in scope:
                 continue
-            if (
-                source.get("valid_from")
-                and visit_date
-                and visit_date < date.fromisoformat(source["valid_from"])
-            ):
+            valid_from = date.fromisoformat(source["valid_from"]) if source.get("valid_from") else None
+            valid_until = date.fromisoformat(source["valid_until"]) if source.get("valid_until") else None
+            if not applicable(valid_from, valid_until, visit_date):
                 continue
             from src.infrastructure.knowledge.importer import prepare_source
 

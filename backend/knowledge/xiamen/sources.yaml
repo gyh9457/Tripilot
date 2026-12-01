@@ -55,6 +55,13 @@
       "version": "6436835ca8e666dcaf4a6fcb02f4feb050a98ab1b42aa13a25baa2db1ac37357"
     },
     {
+      "source_id": "shuzhuang-2026-12-03-early-closure",
+      "path": "sources/shuzhuang-2026-12-03-early-closure.json",
+      "url": "https://www.glyylq.cn/article.php?id=1328",
+      "published_at": "2026-11-30",
+      "version": "724ae00197c768d6e5a4fdcfa9abbd3ac265084672f9fb507f0ba044cd5c3fda"
+    },
+    {
       "source_id": "shuzhuang-hours-notice",
       "path": "sources/shuzhuang-hours-notice.json",
       "url": "https://www.glyylq.cn/article.php?id=1265",
@@ -62,5 +69,5 @@
       "version": "b68eae178e7ec9f7b2a4b99224c34bde7084e04ff1771537e702df7e44dfc8bd"
     }
   ],
-  "last_verified_at": "2026-10-21T07:52:14.479224Z"
+  "last_verified_at": "2026-12-01T01:38:09.330743Z"
 }

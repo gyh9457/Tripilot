@@ -1,6 +1,8 @@
 """Run with KNOWLEDGE_DATABASE_URL set to an isolated PostgreSQL + pgvector database."""
+import json
 import os
 from datetime import date, datetime
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select, text
@@ -66,6 +68,28 @@ async def test_real_vector_ranking_scope_dates_and_fallback(knowledge_db):
     evidence = await retriever.retrieve('厦门', ['厦门市博物馆主馆'], '轮椅')
     assert [row['source_id'] for row in evidence] == ['wheel']
     assert evidence[0]['retrieval_mode'] == 'keyword_fallback'
+
+
+async def test_shuzhuang_early_closure_retrieved_only_on_announced_day(knowledge_db):
+    sources = Path(__file__).resolve().parents[2] / 'knowledge/xiamen/sources'
+    notice = 'shuzhuang-2026-12-03-early-closure'
+    usual_sources = {'shuzhuang-guide', 'shuzhuang-hours-notice'}
+    embedder = FakeEmbedding()
+    for identifier in sorted(usual_sources | {notice}):
+        await import_source(json.loads((sources / f'{identifier}.json').read_text()), embedder, knowledge_db)
+
+    retriever = PgKnowledgeRetriever(knowledge_db, embedder, model=embedder.model, dimensions=2)
+    for day, expected in [(2, usual_sources), (3, usual_sources | {notice}), (4, usual_sources)]:
+        rows = await retriever.retrieve('厦门', ['菽庄花园'], '开放时间', date(2026, 12, day))
+        assert {row['source_id'] for row in rows} == expected
+
+    async def unavailable(_):
+        raise RuntimeError('provider down')
+
+    embedder.embed = unavailable
+    rows = await retriever.retrieve('厦门', ['菽庄花园'], '游览时间', date(2026, 12, 3))
+    assert retriever.last_retrieval_stats['retrieval_mode'] == 'keyword_fallback'
+    assert any(row['source_id'] == notice for row in rows)
 
 
 async def test_failed_import_keeps_old_version_and_success_retains_old_chunk(knowledge_db):

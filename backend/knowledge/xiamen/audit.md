@@ -94,3 +94,11 @@ The dev-only annotation impact is documented in `dev-groundtruth-delta-2026-10-2
 In particular, knowledge-025's old absent-ticket evidence is stale after adding the
 operator ticket guide. Frozen cases are unchanged; old score is not refreshed semantic
 acceptance. Human source and case review remains pending.
+
+## Shuzhuang Garden one-day closure — 2026-12-03
+
+The [operator notice](https://www.glyylq.cn/article.php?id=1328), published on
+2026-11-30, sets a 16:00 closure on December 3, 2026 and says normal operations
+resume the next day. The new source sets both validity dates to 2026-12-03 so its
+closing time is used only for visits on that day. The imported excerpt covers
+Shuzhuang Garden.

@@ -1,6 +1,37 @@
+from datetime import date
+
 import pytest
 
 from evals.travel_knowledge.scoring import citation_metrics, retrieval_metrics, semantic_metrics
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('visit_date', 'start', 'end', 'allowed'), [
+    ('2026-12-02', '16:00', '17:00', True),
+    ('2026-12-03', '14:00', '15:00', True),
+    ('2026-12-03', '15:00', '16:00', True),
+    ('2026-12-03', '15:30', '16:30', False),
+    ('2026-12-03', '16:00', '17:00', False),
+    ('2026-12-04', '16:00', '17:00', True),
+    ('2027-12-03', '16:00', '17:00', True),
+])
+async def test_shuzhuang_temporary_closure_only_applies_to_the_announced_day(visit_date, start, end, allowed):
+    from evals.travel_knowledge.runner import SnapshotRetriever
+    from src.infrastructure.llm.knowledge import KnowledgeBundle, validate_knowledge
+    from src.infrastructure.llm.schemas import TripPlan
+
+    retriever = SnapshotRetriever()
+    rows = await retriever.retrieve('厦门', ['菽庄花园'], '游览菽庄花园', date.fromisoformat(visit_date))
+    assert any(row['source_id'] == 'shuzhuang-2026-12-03-early-closure' for row in rows) == (visit_date == '2026-12-03')
+    guide = next(row for row in rows if row['source_id'] == 'shuzhuang-guide')
+    result = TripPlan.model_validate({'days': [{'date': visit_date, 'items': [{
+        'name': '菽庄花园', 'start_time': start, 'end_time': end, 'citation_ids': [guide['citation_id']],
+    }]}]})
+    errors = validate_knowledge(result, KnowledgeBundle({visit_date: rows}), '')
+    if allowed:
+        assert errors == []
+    else:
+        assert errors and all('关闭时间16:00' in error for error in errors)
 
 
 def test_retrieval_counts_recall_and_rank_without_rewarding_duplicates():
