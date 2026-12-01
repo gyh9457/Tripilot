@@ -194,6 +194,7 @@ class Settings(BaseSettings):
 
     # Metrics 单独启用，与 trace 开关和采样率独立。
     otel_metrics_enabled: bool = False
+    observability_public_enabled: bool = False
     otel_exporter_otlp_metrics_endpoint: str = "http://localhost:9090/api/v1/otlp/v1/metrics"
     otel_metric_export_interval: PositiveInt = 15000
 

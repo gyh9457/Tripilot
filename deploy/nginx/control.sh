@@ -28,11 +28,18 @@ render() {
     export TRUSTED_PEER_CONFIG
 
     TLS_SERVER=
+    OBSERVABILITY_ROUTES=
+    case "${OBSERVABILITY_PUBLIC_ENABLED:-false}" in
+        true) OBSERVABILITY_ROUTES=$(cat "$directory/observability.conf");;
+        false) ;;
+        *) echo 'OBSERVABILITY_PUBLIC_ENABLED must be true or false' >&2; return 1 ;;
+    esac
+    export OBSERVABILITY_ROUTES
     HTTP_FALLBACK='return 503;'
     TLS_STATUS=503
     if [ -s "$lineage/fullchain.pem" ] && [ -s "$lineage/privkey.pem" ]; then
         TLS_STATUS=200
-        TLS_SERVER=$(envsubst '${SITE_ADDRESS} ${TRUSTED_PEER_CONFIG}' < "$directory/tls.conf")
+        TLS_SERVER=$(envsubst '${SITE_ADDRESS} ${TRUSTED_PEER_CONFIG} ${OBSERVABILITY_ROUTES}' < "$directory/tls.conf")
         origin=https://${SITE_ADDRESS}
         if [ "$HTTPS_PORT" != 443 ]; then
             origin=$origin:$HTTPS_PORT

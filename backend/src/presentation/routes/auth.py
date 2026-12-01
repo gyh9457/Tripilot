@@ -1,5 +1,7 @@
-from fastapi import APIRouter, Depends, Request, Response
-from fastapi.responses import JSONResponse
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse, RedirectResponse
 from jose import ExpiredSignatureError
 
 from src.application.use_cases.auth_use_cases import AuthUseCases
@@ -9,9 +11,10 @@ from src.domain.exceptions import (
     RegistrationClosedError,
     ResetTokenError,
 )
+from src.domain.entities.user import User
 from src.infrastructure.config import settings
 from src.infrastructure.rate_limits import RedisRateLimiter, rate_key
-from src.presentation.dependencies import get_auth_use_cases, get_rate_limiter
+from src.presentation.dependencies import get_auth_use_cases, get_current_user, get_rate_limiter
 from src.presentation.schemas.auth import (
     ForgotPasswordRequest,
     LoginRequest,
@@ -23,6 +26,20 @@ from src.presentation.schemas.auth import (
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 COOKIE_SECURE = settings.cookie_secure
+OBSERVABILITY_COOKIE = "tripilot_observability"
+OBSERVABILITY_PATHS = ("/grafana/", "/jaeger/")
+
+
+def _set_observability_cookies(response: Response, access_token: str):
+    if settings.observability_public_enabled:
+        for path in OBSERVABILITY_PATHS:
+            response.set_cookie(OBSERVABILITY_COOKIE, access_token, httponly=True,
+                                secure=COOKIE_SECURE, samesite="lax", max_age=900, path=path)
+
+
+def _clear_observability_cookies(response: Response):
+    for path in OBSERVABILITY_PATHS:
+        response.delete_cookie(OBSERVABILITY_COOKIE, path=path)
 
 
 def _set_auth_cookies(response: JSONResponse, access_token: str, refresh_token: str):
@@ -44,6 +61,7 @@ def _set_auth_cookies(response: JSONResponse, access_token: str, refresh_token: 
         max_age=604800,
         path="/api/v1/auth",
     )
+    _set_observability_cookies(response, access_token)
 
 
 @router.post("/register", status_code=201)
@@ -108,6 +126,7 @@ async def refresh(
         )
         response.delete_cookie("access_token", path="/api")
         response.delete_cookie("refresh_token", path="/api/v1/auth")
+        _clear_observability_cookies(response)
         return response
     user = await auth.get_user_from_token(access)
     response = JSONResponse(
@@ -124,6 +143,7 @@ async def refresh(
         max_age=900,
         path="/api",
     )
+    _set_observability_cookies(response, access)
     return response
 
 
@@ -133,6 +153,42 @@ async def logout(request: Request, auth: AuthUseCases = Depends(get_auth_use_cas
     response = JSONResponse(content={"message": "logged out"})
     response.delete_cookie("access_token", path="/api")
     response.delete_cookie("refresh_token", path="/api/v1/auth")
+    _clear_observability_cookies(response)
+    return response
+
+
+@router.get("/observability/access", include_in_schema=False)
+async def observability_access(user: User = Depends(get_current_user)):
+    if not settings.observability_public_enabled:
+        raise HTTPException(status_code=403)
+    return Response(status_code=204, headers={"X-Tripilot-User": f"tripilot-{user.id}"})
+
+
+@router.get("/observability/session/{tool}", include_in_schema=False)
+async def observability_session(
+    tool: Literal["grafana", "jaeger"],
+    request: Request,
+    auth: AuthUseCases = Depends(get_auth_use_cases),
+):
+    if not settings.observability_public_enabled:
+        raise HTTPException(status_code=404)
+    access = request.cookies.get("access_token")
+    try:
+        if not access:
+            raise InvalidCredentialsError("missing access token")
+        await auth.get_user_from_token(access)
+    except (InvalidTokenError, InvalidCredentialsError):
+        refresh_token = request.cookies.get("refresh_token")
+        try:
+            if not refresh_token:
+                raise InvalidCredentialsError("missing refresh token")
+            access = await auth.refresh(refresh_token)
+        except (InvalidTokenError, InvalidCredentialsError):
+            response = RedirectResponse("/login", status_code=303, headers={"Cache-Control": "no-store"})
+            _clear_observability_cookies(response)
+            return response
+    response = RedirectResponse(f"/{tool}/", status_code=303, headers={"Cache-Control": "no-store"})
+    _set_observability_cookies(response, access)
     return response
 
 

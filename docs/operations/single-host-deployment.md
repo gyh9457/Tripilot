@@ -112,6 +112,26 @@ python3 scripts/deploy.py config
 
 预期 `config: complete`，quiet 校验无展开内容。每个服务必须使用固定 digest 或本地 image ID，不接受可漂移标签。默认专用代理子网若与现有宿主网络冲突，同时调整 PROXY_SUBNET/PROXY_IP；不将 Uvicorn 信任改成 `*`。
 
+## 演示站观测界面
+
+启用 `OBSERVABILITY_PUBLIC_ENABLED=true` 后，Tripilot 登录会话可以访问同域的
+`/grafana/` 和 `/jaeger/`。所有有效的演示账号均可查看共享指标和链路。
+Nginx 校验页面和查询请求，Grafana 为这些账号分配 Viewer 角色。
+
+启用前在单独的观测 Compose 中设置以下配置。
+
+- 将 Grafana 接入 `tripilot-production_edge`，网络别名设为 `grafana-monitoring`。
+  Grafana 的 `GF_SERVER_ROOT_URL` 设为生产 HTTPS URL 加 `/grafana/`，并设置
+  `GF_SERVER_SERVE_FROM_SUB_PATH=true`、`GF_AUTH_PROXY_ENABLED=true`、
+  `GF_AUTH_PROXY_AUTO_SIGN_UP=true`、`GF_AUTH_PROXY_WHITELIST=<PROXY_IP>` 和
+  `GF_USERS_AUTO_ASSIGN_ORG_ROLE=Viewer`。保持匿名访问关闭。
+- Jaeger 的查询服务通过现有私网别名 `tripilot-otlp-traces:16686` 访问。
+  保持 Jaeger 的内部 base path 为 `/`，Nginx 会去掉外部路径前缀。
+- Prometheus、OTLP 采集入口和 Grafana、Jaeger 的原生端口继续通过私网访问。
+  从外网检查直接访问和无会话访问均被拒绝，随后验证普通账号登录、
+  Grafana 图表、Jaeger 链路详情、退出和主站健康。回退时将开关恢复为
+  `false` 并重新加载运行配置。
+
 ## 并发边界与参数调整
 
 API 与 Worker 从同一私有运行文件读取参数。PostgreSQL 统一保存接纳与运行状态；
