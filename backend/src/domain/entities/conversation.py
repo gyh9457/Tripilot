@@ -17,7 +17,7 @@ class MessageRole(str, Enum):
 class MessageType(str, Enum):
     # 会话消息上的语义类型。空类型 = 普通对话消息。
     # 当前已登记：GENERATION_FAILED（行程生成失败的对话式呈现）。
-    # 新增语义类型须在 openspec/conversation-session 中 ADDED，本枚举禁止凭空扩展。
+    # 新增语义类型时需在会话契约中记录其行为。
     GENERATION_FAILED = "generation_failed"
 
 

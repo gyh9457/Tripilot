@@ -9,6 +9,22 @@ Tripilot 是一个 AI 驱动的旅行规划应用，采用前后端分离架构�
 - `backend/` — FastAPI + DDD 后端
 - `frontend/` — Next.js 前端
 
+## Agent skills
+
+新功能和涉及领域约定的变更使用仓库 [.agents/skills](.agents/skills) 中的 Matt Pocock skills。用 `grill-with-docs` 澄清范围和术语，用 `to-spec` 整理需求与验收口径，用 `to-tickets` 拆成可独立验证的任务。按依赖顺序实现，并用相关测试验证每一项。边界明确的小修复可以直接实现和验证。
+
+### Issue tracker
+
+需求和任务使用 `gyh9457/Tripilot` 的 GitHub Issues。发布、依赖和状态约定见 [任务跟踪](docs/agents/issue-tracker.md)。
+
+### Triage labels
+
+`triage` 使用项目的 [GitHub 标签映射](docs/agents/triage-labels.md)。
+
+### Domain docs
+
+共用一份根目录领域术语表，架构决策存放在 `docs/adr/`。阅读和更新约定见 [领域文档](docs/agents/domain.md)。
+
 ## 生产部署
 
 - 为当前生产服务器生成部署、账号管理或排障命令前，查阅[单机部署文档的私有运行配置](docs/operations/single-host-deployment.md#私有运行配置)，使用该服务器的实际路径。
