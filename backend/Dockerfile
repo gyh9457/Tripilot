@@ -7,7 +7,9 @@ COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --no-default-groups --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv \
+    UV_CONCURRENT_DOWNLOADS=4 UV_HTTP_TIMEOUT=90 UV_HTTP_RETRIES=2 \
+    uv sync --locked --no-dev --no-default-groups --no-install-project
 
 FROM ${PYTHON_IMAGE} AS runtime
 ARG SERVICE_VERSION=unknown

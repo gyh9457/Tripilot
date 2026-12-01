@@ -2,7 +2,7 @@ FROM node:24.12.0-bookworm-slim@sha256:7326fb2dbdce998edd72140946851be64ef4a643e
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 COPY . .
 ARG NEXT_PUBLIC_API_URL=/api/v1
 ARG NEXT_PUBLIC_REGISTRATION_ENABLED=false
