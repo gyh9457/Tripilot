@@ -32,9 +32,9 @@ A：生产制品构建、隔离 TLS 与假供应商、迁移/启动/认证/SSE/�
 
 ### CI 验证和服务器构建
 
-推送到 `main` 后，GitHub Actions 的 **Delivery verification** 自动运行。所有检查通过后，`build-on-server` 通过 SSH 将完整 Git SHA 交给服务器。手动重跑时选择 `main`，勾选 **Build the verified revision on the production server** 可触发同一步骤。CI 自行构建隔离测试用镜像，保留验证报告和发布清单。
+推送到 `main` 后，GitHub Actions 的 **Delivery verification** 自动运行。若相对上一次成功的推送验证只改了 `docs/`、`openspec/`、根目录 `README.md` 或 `AGENTS.md`，CI 跳过隔离生产镜像构建和服务器候选构建。其余变更会执行隔离部署验证，所有检查通过后，`build-on-server` 通过 SSH 将完整 Git SHA 交给服务器构建候选。手动运行会执行完整验证，在 `main` 勾选 **Build the verified revision on the production server** 可触发服务器构建。
 
-推送触发的运行标题包含完整 Git SHA 和提交说明。启用 GitHub Actions 成功通知后，从通知进入运行摘要可复制用于发布的完整 SHA，并查看提交标题和服务器候选目录。构建工作流手动触发时也会生成同样的摘要。
+推送触发的运行标题包含完整 Git SHA 和提交说明。服务器构建成功后，运行摘要会列出用于手动发布的完整 SHA 和服务器候选目录。
 
 服务器使用 `deploy` 用户的 `~/repos/Tripilot` 拉取 `origin/main`，要求 CI 提供的 SHA 与拉取到的分支头一致，然后在独立 Git worktree 中构建。该用户需要能非交互读取 Git 远端、使用 Docker Buildx 并写入 `/srv/tripilot/releases`。构建串行执行，完成后将清单和镜像引用存入 `/srv/tripilot/releases/<Git SHA>/`。Docker 已加载本机构建的镜像。失败的构建不会发布候选目录，重复运行会核对已有候选的版本和镜像身份。
 

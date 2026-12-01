@@ -19,6 +19,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  change-scope:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      build_release: ${{ steps.scope.outputs.build_release }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide whether production artifacts need rebuilding
+        id: scope
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build_release=true
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # A newer push can cancel an unfinished build. Compare from the last
+            # successful delivery run so that push's changes still count.
+            if base_sha=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/verify.yml/runs" \
+                -f branch=main -f event=push -f status=success -F per_page=1 \
+                --jq '.workflow_runs[0].head_sha // empty') &&
+                [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]] &&
+                git merge-base --is-ancestor "$base_sha" "$GITHUB_SHA" &&
+                git diff --name-only --no-renames -z "$base_sha" "$GITHUB_SHA" > "$RUNNER_TEMP/delivery-paths"; then
+              build_release=false
+              while IFS= read -r -d '' changed_path; do
+                case "$changed_path" in
+                  docs/*|openspec/*|README.md|AGENTS.md) ;;
+                  *) build_release=true; break ;;
+                esac
+              done < "$RUNNER_TEMP/delivery-paths"
+            fi
+          fi
+          printf 'build_release=%s\n' "$build_release" >> "$GITHUB_OUTPUT"
+
   backend:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -183,6 +224,8 @@ jobs:
           if-no-files-found: warn
 
   deployment:
+    needs: change-scope
+    if: needs.change-scope.outputs.build_release == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 35
     steps:
@@ -246,28 +289,36 @@ jobs:
 
   verification:
     if: always()
-    needs: [backend, frontend, browser-e2e, deployment, concurrency-verification]
+    needs: [change-scope, backend, frontend, browser-e2e, deployment, concurrency-verification]
     runs-on: ubuntu-26.04
     timeout-minutes: 2
     steps:
       - name: Require all checks to succeed
         env:
+          CHANGE_SCOPE_RESULT: ${{ needs.change-scope.result }}
+          BUILD_RELEASE: ${{ needs.change-scope.outputs.build_release }}
           BACKEND_RESULT: ${{ needs.backend.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           BROWSER_RESULT: ${{ needs.browser-e2e.result }}
           DEPLOYMENT_RESULT: ${{ needs.deployment.result }}
           CONCURRENCY_RESULT: ${{ needs.concurrency-verification.result }}
         run: |
-          printf 'backend=%s frontend=%s browser=%s deployment=%s\n' "$BACKEND_RESULT" "$FRONTEND_RESULT" "$BROWSER_RESULT" "$DEPLOYMENT_RESULT"
+          printf 'scope=%s build_release=%s backend=%s frontend=%s browser=%s deployment=%s concurrency=%s\n' \
+            "$CHANGE_SCOPE_RESULT" "$BUILD_RELEASE" "$BACKEND_RESULT" "$FRONTEND_RESULT" \
+            "$BROWSER_RESULT" "$DEPLOYMENT_RESULT" "$CONCURRENCY_RESULT"
+          test "$CHANGE_SCOPE_RESULT" = success
           test "$BACKEND_RESULT" = success
           test "$FRONTEND_RESULT" = success
           test "$BROWSER_RESULT" = success
-          test "$DEPLOYMENT_RESULT" = success
           test "$CONCURRENCY_RESULT" = success
+          case "$BUILD_RELEASE:$DEPLOYMENT_RESULT" in
+            true:success|false:skipped) ;;
+            *) exit 1 ;;
+          esac
 
   build-on-server:
-    needs: verification
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.build_on_server)
+    needs: [change-scope, verification]
+    if: github.ref == 'refs/heads/main' && needs.change-scope.outputs.build_release == 'true' && (github.event_name == 'push' || inputs.build_on_server)
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:

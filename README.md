@@ -202,7 +202,7 @@ npm run test:watch  # 监听模式
 
 ### 交付验证基线
 
-推送到 `main` 会自动触发 GitHub Actions 的 `Delivery verification`，也可以通过 Actions 页面的 **Run workflow** 手动运行。`main` 的推送通过验证后会触发生产服务器构建候选镜像。
+推送到 `main` 会自动触发 GitHub Actions 的 `Delivery verification`，也可以通过 Actions 页面的 **Run workflow** 手动运行。相对上一次成功验证的推送，纯文档、OpenSpec 或根目录代理指南变更会跳过生产镜像构建。需要构建的推送通过验证后，生产服务器会构建候选镜像。
 后端、前端、浏览器 E2E 和生产部署验证 job 并行执行；`verification` 只有在四项都成功时通过，可作为合并检查。
 日志记录实际检出的 Git SHA 和工具版本。CI 使用 Ubuntu 26.04、Python 3.14、
 uv 0.9.30、Node.js 24.12.0、PostgreSQL 16 及 Redis 7；后端/前端 job 最多运行 15 分钟，浏览器 E2E 最多运行 20 分钟。
