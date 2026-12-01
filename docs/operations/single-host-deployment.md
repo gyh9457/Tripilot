@@ -10,7 +10,7 @@
 | 有数据的更新 | 备齐候选和旧制品 → 进入维护并确认旧写入者退出 → 生成 PostgreSQL 保护点并隔离恢复验证 → 固定保护点并执行 `preflight` → 部署和验收 |
 | 更新失败 | 保持维护 → 核对实际 schema 和迁移 heads → 兼容时恢复旧制品与配置；否则修复前进，或在独立空目标恢复后切换 |
 
-已有 Linux CI 记录覆盖原 Caddy 版本。切到 Nginx 后需取得对应版本的隔离 CI 和真实服务器证据。开放获邀访问前，需在目标主机验证公共 HTTPS 与端口边界，并用真实模型和高德 MCP 完成一次规划，确认 SSE 到终态且刷新后读取同一结果。[CI 验证记录](../../openspec/changes/reproducible-single-host-deployment/verification.md)
+当前部署已上线并完成生产验证。后续首次部署或更新时，需在目标主机验证公共 HTTPS 与端口边界，并用真实模型和高德 MCP 完成一次规划，确认 SSE 到终态且刷新后读取同一结果。[历史验证记录](../../openspec/changes/archive/2026-12-01-reproducible-single-host-deployment/verification.md)
 
 备份、隔离恢复、状态诊断、更新失败及磁盘处理见[单机运维说明](single-host-operations.md)。
 
@@ -18,7 +18,7 @@
 
 ## 前置条件与验证口径
 
-目标服务器为 Ubuntu 26.04 LTS、linux/amd64，使用 Docker Engine 和 Compose 插件（至少支持 `env_file.required`、`up --wait`，建议 Compose v2.24.4+；隔离验证还要求支持 `!reset/!override`）。CI 配置使用 Ubuntu 26.04，目标主机尚待实机验收；CI 结果不能替代该主机上的部署、网络与业务验证。Mac 只用于开发/辅助验证；Apple Silicon 构建时显式指定 linux/amd64，不能将 linux/arm64 制品装到 amd64 主机。CentOS Stream 的 SELinux、安装和防火墙边界需要额外目标主机验证，此版本未承诺兼容。
+目标服务器为 Ubuntu 26.04 LTS、linux/amd64，使用 Docker Engine 和 Compose 插件（至少支持 `env_file.required`、`up --wait`，建议 Compose v2.24.4+；隔离验证还要求支持 `!reset/!override`）。CI 配置使用 Ubuntu 26.04。部署、网络与业务验收在目标主机上执行。Mac 只用于开发/辅助验证；Apple Silicon 构建时显式指定 linux/amd64，不能将 linux/arm64 制品装到 amd64 主机。CentOS Stream 的 SELinux、安装和防火墙边界需要额外目标主机验证，此版本未承诺兼容。
 
 服务器可从 2核/4GB 起做资源验证；同时运行完整观测服务或在服务器构建时可优先考虑8GB。尚未容量压测，不承诺并发数。默认生产 Compose 不启动开发观测栈；监控告警与观测保留策略后续处理。
 
@@ -336,7 +336,7 @@ python3 scripts/build-release.py --platform linux/amd64 --output /tmp/tripilot-v
 
 预期验证退出码0，`test-results/deployment/<run-id>/summary.json` 为 passed，严格协议与防火墙审计无意外出站；每轮仅清理自己的临时容器/卷，不连接现有数据。CA 和私有合成配置只在本轮临时目录/容器生效，不安装进宿主信任库。失败时同目录保留已经生成的脱敏诊断；不可捕获终止后根据 run-id 核对并清理自己的资源。
 
-隔离生产镜像验证运行资源、实际结果与覆盖边界见 [实施验证记录](../../openspec/changes/reproducible-single-host-deployment/verification.md)；不得用原 `make verify-e2e` 的 APP_ENV=test/HTTP/Secure=false 通过结果代替生产 HTTPS 验证。既有测试继续作为回归。
+隔离生产镜像验证运行资源、实际结果与覆盖边界见 [实施验证记录](../../openspec/changes/archive/2026-12-01-reproducible-single-host-deployment/verification.md)；不得用原 `make verify-e2e` 的 APP_ENV=test/HTTP/Secure=false 通过结果代替生产 HTTPS 验证。既有测试继续作为回归。
 
 开放真实用户访问前逐项记录 B：
 
