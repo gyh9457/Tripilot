@@ -54,15 +54,17 @@ def enrich_report(report: dict, cases, *, configuration, split) -> dict:
     return report
 
 
-def check_gate(report, *, min_hit=None, min_recall=None, max_recall_drop=None, require_complete=False):
+def check_gate(report, *, min_hit_at_1=None, min_hit=None, min_recall=None, max_recall_drop=None, require_complete=False):
     failures = []
-    quality_gate = any(value is not None for value in (min_hit, min_recall, max_recall_drop))
+    quality_gate = any(value is not None for value in (min_hit_at_1, min_hit, min_recall, max_recall_drop))
     rows = report.get('cases', [])
     if quality_gate or require_complete:
         if not rows:
             failures.append('No cases executed')
         if any(row.get('status', row.get('outcome')) in {'not_run', 'execution_error'} for row in rows):
             failures.append('Some cases were not run or failed to execute')
+        if any(row.get('outcome') == 'preflight_expectation_failed' for row in rows):
+            failures.append('Some preflight cases failed their expected clarification checks')
         if report.get('mode') == 'retrieval' and any(
                 row.get('status') != 'scored' or not retrieval_strategy_complete(row) for row in rows):
             failures.append('Some requested retrieval strategies are incomplete, degraded, or unverified')
@@ -73,7 +75,7 @@ def check_gate(report, *, min_hit=None, min_recall=None, max_recall_drop=None, r
         if report.get('mode') != 'retrieval' or not summary:
             failures.append('Retrieval quality metrics are unavailable')
         for strategy, metrics in summary.items():
-            for name, threshold in (('hit_at_5', min_hit), ('recall_at_5', min_recall)):
+            for name, threshold in (('hit_at_1', min_hit_at_1), ('hit_at_5', min_hit), ('recall_at_5', min_recall)):
                 if threshold is None:
                     continue
                 value = metrics.get(name)

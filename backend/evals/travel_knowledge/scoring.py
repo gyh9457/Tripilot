@@ -8,6 +8,7 @@ def retrieval_metrics(retrieved: list[str], expected: list[str], k: int = 5) -> 
     hits = relevant.intersection(retrieved[:k])
     rank = next((i for i, item in enumerate(retrieved[:k], 1) if item in relevant), None)
     return {
+        "hit_at_1": float(not relevant.isdisjoint(retrieved[:1])) if relevant else None,
         "hit_at_k": float(bool(hits)) if relevant else None,
         "recall_at_k": len(hits) / len(relevant) if relevant else None,
         "mrr": 1 / rank if rank else (0.0 if relevant else None),
@@ -56,6 +57,7 @@ def summarize_retrieval(rows: list[dict]) -> dict:
             "execution_errors": sum(row["status"] == "execution_error" for row in selected),
         }
         for source, target in (
+            ("hit_at_1", "hit_at_1"),
             ("hit_at_k", "hit_at_5"),
             ("recall_at_k", "recall_at_5"),
             ("mrr", "mrr_at_5"),
@@ -65,6 +67,12 @@ def summarize_retrieval(rows: list[dict]) -> dict:
             item[target] = sum(values) / len(values) if values else None
             degraded_values = [row[source] for row in degraded if row.get(source) is not None]
             item[f'degraded_{target}'] = sum(degraded_values) / len(degraded_values) if degraded_values else None
+        for prefix, bucket in (('', scored), ('degraded_', degraded)):
+            observations = [row['retrieved_source_ids'] for row in bucket
+                            if 'hit_at_k' in row and row['hit_at_k'] is None
+                            and isinstance(row.get('retrieved_source_ids'), list)]
+            item[f'{prefix}no_target_candidate_observations'] = len(observations)
+            item[f'{prefix}no_target_with_candidates'] = sum(map(bool, observations)) if observations else None
         tokens = [row.get("usage", {}).get("provider_tokens") for row in measured]
         item["provider_tokens"] = (
             sum(tokens) if tokens and all(t is not None for t in tokens) else None

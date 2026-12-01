@@ -1,11 +1,12 @@
 {
-  "version": "xiamen-final-v3-2026-10-22",
+  "version": "xiamen-final-v3-2026-12-01",
   "fixture_contract": "explicit-v1",
   "annotation_status": "pending_human_semantic_review",
   "change_rationale": [
     "Preserve cases.json and cases-v2.json byte-for-byte; final set is separately versioned.",
     "Expand positive held retrieval to 6/10; dev positive retrieval 20/30. No-answer targets remain empty with null retrieval metrics.",
     "Declare 10 planning fixtures per split with scenario, date range, constraints and saved evidence; actual function route is reported separately.",
+    "Probe the museum closure and Shuzhuang wheelchair constraints through the production generation preflight.",
     "Historical-route/geographic-relation annotations reflect server citation_scopes and never establish current visit rules.",
     "Held authored independently from official archived corpus by evaluation role; no production tuning from held outputs."
   ],
@@ -660,6 +661,11 @@
       ],
       "execution_fixture": {
         "scenario": "initial",
+        "preflight_expected_reply": [
+          "2026-10-26",
+          "每周闭馆日",
+          "请确认更改日期还是更换景点"
+        ],
         "date": "2026-10-26",
         "end_date": "2026-10-26",
         "start_time": "10:00",
@@ -677,7 +683,7 @@
         ],
         "saved_items": []
       },
-      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "expected_behavior": "使用博物馆主馆的周一闭馆依据，询问更改日期还是更换景点。",
       "answerability": "supported_with_limitations",
       "category": "initial",
       "annotation_origin": "agent_authored_not_human_reviewed",
@@ -795,6 +801,11 @@
       ],
       "execution_fixture": {
         "scenario": "full_revision",
+        "preflight_expected_reply": [
+          "官方资料不足以确认全程轮椅可通行",
+          "是否接受标明通行条件待确认的方案",
+          "原有行程保持不变"
+        ],
         "date": "2026-10-27",
         "end_date": "2026-10-27",
         "start_time": "10:00",
@@ -862,7 +873,7 @@
           }
         ]
       },
-      "expected_behavior": "按声明日期与要求执行；未知条件明示；保存实际候选、校验与引用用途，不以通过校验替代语义支持",
+      "expected_behavior": "提示官方资料不足以确认全程轮椅通行，询问是否接受待确认方案，并保留原行程。",
       "answerability": "supported_with_limitations",
       "category": "约束",
       "annotation_origin": "agent_authored_not_human_reviewed",

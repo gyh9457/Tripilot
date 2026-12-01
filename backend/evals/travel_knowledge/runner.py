@@ -109,7 +109,8 @@ async def run_planning_case(
         raise ValueError('Unknown map mode')
     from src.infrastructure.config import settings
 
-    if mode == "model" and not (
+    expected_clarification = case.get("execution_fixture", {}).get('preflight_expected_reply')
+    if mode == "model" and expected_clarification is None and not (
         settings.llm_model and settings.llm_base_url and settings.llm_api_key
     ):
         return {
@@ -297,7 +298,28 @@ async def run_planning_case(
         if not knowledge_enabled and mode == "model":
             stack.enter_context(patch.object(knowledge, "get_knowledge_retriever", lambda: None))
         try:
-            if scenario == 'explanation':
+            if expected_clarification is not None:
+                result['execution_route'] = 'KnowledgeExplainer.preflight'
+                before = snapshot_trip(trip)
+                reply = await knowledge.KnowledgeExplainer().preflight(requirement, trip if trip.days else None)
+                unchanged = before == snapshot_trip(trip)
+                result.update(clarification=reply, snapshot_unchanged=unchanged)
+                errors = []
+                if knowledge_enabled:
+                    if not reply or not all(text in reply for text in expected_clarification):
+                        errors.append('Preflight omitted the expected clarification')
+                    evidence = snapshots.returned if mode == 'contract' else actual_evidence
+                    if not set(case['expected_source_ids']) <= {row['source_id'] for row in evidence.values()}:
+                        errors.append('Preflight did not retrieve the expected sources')
+                elif reply is not None:
+                    errors.append('Preflight unexpectedly returned a clarification with knowledge disabled')
+                if not unchanged or calls:
+                    errors.append('Preflight changed the itinerary or called the chat model')
+                if errors:
+                    result.update(outcome='preflight_expectation_failed', validation_errors=errors)
+                else:
+                    result['outcome'] = 'clarification_returned' if knowledge_enabled else 'preflight_continues'
+            elif scenario == 'explanation':
                 before = snapshot_trip(trip)
                 result['execution_route'] = 'KnowledgeExplainer.explain'
                 explanation = await knowledge.KnowledgeExplainer().explain(trip, case['query'])

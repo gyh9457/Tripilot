@@ -99,9 +99,15 @@ async def test_contract_executes_real_graph_and_rejects_monday_closure():
 
 
 def test_hit_at_k_is_any_relevant_hit_and_unanswerable_is_unscored():
-    assert retrieval_metrics(["noise", "a"], ["a", "b"], k=5)["hit_at_k"] == 1.0
-    assert retrieval_metrics(["noise"], ["a"], k=5)["hit_at_k"] == 0.0
+    poor_order = retrieval_metrics(["noise", "a"], ["a", "b"], k=5)
+    good_order = retrieval_metrics(["a", "noise"], ["a", "b"], k=5)
+    assert poor_order["hit_at_k"] == good_order["hit_at_k"] == 1.0
+    assert poor_order["recall_at_k"] == good_order["recall_at_k"] == 0.5
+    assert poor_order["hit_at_1"] == 0.0 and good_order["hit_at_1"] == 1.0
+    miss = retrieval_metrics(["noise"], ["a"], k=5)
+    assert miss["hit_at_k"] == miss["hit_at_1"] == 0.0
     unanswerable = retrieval_metrics([], [], k=5)
+    assert unanswerable["hit_at_1"] is None
     assert unanswerable["hit_at_k"] is None
     assert unanswerable["recall_at_k"] is None
 
@@ -225,14 +231,21 @@ async def test_retrieval_usage_and_empty_fallback_mode_come_from_production_stat
 def test_retrieval_summary_exposes_metric_denominator_and_unscored_negatives():
     from evals.travel_knowledge.scoring import summarize_retrieval
     rows = [
-        {'strategy': 'hybrid', 'status': 'scored', 'actual_modes': ['hybrid'], 'hit_at_k': 1.0, 'recall_at_k': 1.0, 'mrr': 1.0},
-        {'strategy': 'hybrid', 'status': 'scored', 'actual_modes': ['hybrid'], 'hit_at_k': None, 'recall_at_k': None, 'mrr': None},
+        {'strategy': 'hybrid', 'status': 'scored', 'actual_modes': ['hybrid'],
+         **retrieval_metrics(['unrelated', 'target'], ['target'])},
+        {'strategy': 'hybrid', 'status': 'scored', 'actual_modes': ['hybrid'],
+         'retrieved_source_ids': ['nearby'], **retrieval_metrics(['nearby'], [])},
+        {'strategy': 'hybrid', 'status': 'scored', 'actual_modes': ['hybrid'],
+         'retrieved_source_ids': [], **retrieval_metrics([], [])},
         {'strategy': 'hybrid', 'status': 'not_run'},
     ]
     summary = summarize_retrieval(rows)['hybrid']
     assert summary['retrieval_metric_case_count'] == 1
-    assert summary['scored_without_retrieval_target'] == 1
-    assert summary['scored'] == 2
+    assert summary['hit_at_1'] == 0.0 and summary['hit_at_5'] == 1.0
+    assert summary['scored_without_retrieval_target'] == 2
+    assert summary['no_target_candidate_observations'] == 2
+    assert summary['no_target_with_candidates'] == 1
+    assert summary['scored'] == 3
 
 @pytest.mark.asyncio
 async def test_suite_tracks_actual_boundaries_separately_by_knowledge_configuration(monkeypatch):

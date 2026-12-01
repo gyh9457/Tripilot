@@ -115,13 +115,14 @@ def review_packet(report):
                                    'citation_ids': item.get('citation_ids', []),
                                    'unknown_or_disputed': item.get('knowledge_unknowns', []),
                                    'reviewer': None, 'support_status': None, 'review_notes': ''})
-        if row.get('explanation'):
-            claims.append({'origin': 'explanation', 'claim_text': row['explanation'],
-                           'cited_excerpts': row.get('evidence', []), 'reviewer': None,
-                           'support_status': None, 'review_notes': ''})
+        for response_kind in ('explanation', 'clarification'):
+            if row.get(response_kind):
+                claims.append({'origin': response_kind, 'claim_text': row[response_kind],
+                               'cited_excerpts': row.get('evidence', []), 'reviewer': None,
+                               'support_status': None, 'review_notes': ''})
         packet['cases'].append({'case_id': row['case_id'], 'question': row.get('query'),
                                 'outcome': row.get('outcome', row.get('status')),
-                                'answer': row.get('plan', row.get('explanation')),
+                                'answer': row.get('plan', row.get('explanation', row.get('clarification'))),
                                 'original_plan': row.get('original_plan'),
                                 'declared_inputs': row.get('declared_inputs'),
                                 'execution_route': row.get('execution_route'),

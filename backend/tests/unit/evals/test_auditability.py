@@ -234,6 +234,97 @@ async def test_final_dev_contract_routes_are_exercised_under_external_guard(tmp_
     assert len(explanations) == 2 and all(r['snapshot_unchanged'] for r in explanations)
     assert sum(r['execution_route'] == 'revision_planner.generate_revision' for r in report['cases']) == 2
     write_review_packet(report, tmp_path / 'final-dev-review')
+    packet = json.loads((tmp_path / 'final-dev-review.json').read_text())
+    closure = next(row for row in packet['cases'] if row['case_id'] == 'final-dev-p02')
+    assert '更换景点' in closure['answer']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('mode', ['contract', 'model'])
+@pytest.mark.parametrize('case_id', ['final-dev-p02', 'final-dev-p05'])
+async def test_clarification_cases_use_preflight_without_chat(monkeypatch, mode, case_id):
+    from unittest.mock import AsyncMock
+
+    from evals.travel_knowledge.automation import check_gate
+    from src.infrastructure.config import settings
+    from src.infrastructure.llm import graph, knowledge
+
+    data = json.loads(Path(runner.__file__).with_name('cases-final-v3.json').read_text())
+    probe = next(row for row in data['cases'] if row['case_id'] == case_id)
+    chat = AsyncMock(side_effect=AssertionError('Preflight should not call the chat model'))
+    monkeypatch.setattr(graph.client, 'llm_chat', chat)
+    monkeypatch.setattr(settings, 'llm_api_key', '')
+    monkeypatch.setattr(knowledge, 'get_knowledge_retriever', runner.SnapshotRetriever)
+
+    on = await runner.run_planning_case(probe, mode=mode, knowledge_enabled=True)
+    off = await runner.run_planning_case(probe, mode=mode, knowledge_enabled=False)
+    assert on['execution_route'] == off['execution_route'] == 'KnowledgeExplainer.preflight'
+    assert on['outcome'] == 'clarification_returned' and off['outcome'] == 'preflight_continues'
+    assert all(text in on['clarification'] for text in probe['execution_fixture']['preflight_expected_reply'])
+    assert off['clarification'] is None
+    assert on['snapshot_unchanged'] and off['snapshot_unchanged']
+    assert on['llm_calls'] == off['llm_calls'] == 0
+    assert 'plan' not in on and 'plan' not in off
+    if mode == 'model':
+        chat.assert_not_awaited()
+    assert not check_gate({'mode': mode, 'cases': [on, off]}, require_complete=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('mode', ['contract', 'model'])
+async def test_preflight_gate_rejects_missing_expected_evidence(monkeypatch, mode):
+    from evals.travel_knowledge.automation import check_gate
+    from src.infrastructure.llm import knowledge
+
+    data = json.loads(Path(runner.__file__).with_name('cases-final-v3.json').read_text())
+    probe = next(row for row in data['cases'] if row['case_id'] == 'final-dev-p05')
+
+    async def no_evidence(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr(runner.SnapshotRetriever, 'retrieve', no_evidence)
+    monkeypatch.setattr(knowledge, 'get_knowledge_retriever', runner.SnapshotRetriever)
+    row = await runner.run_planning_case(probe, mode=mode)
+    assert row['outcome'] == 'preflight_expectation_failed'
+    assert row['clarification']  # The response alone cannot prove the retrieval check ran successfully.
+    assert row['validation_errors'] == ['Preflight did not retrieve the expected sources']
+    assert check_gate({'mode': mode, 'cases': [row]}, require_complete=True)
+
+
+def test_live_preflight_requires_an_actor_without_chat_configuration(monkeypatch, tmp_path):
+    import sys
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from evals.travel_knowledge import automation
+    from evals.travel_knowledge.run import main
+    from src.application.model_actor import current_model_actor
+    from src.infrastructure.config import settings
+    from src.infrastructure.llm import knowledge
+
+    data = json.loads(Path(runner.__file__).with_name('cases-final-v3.json').read_text())
+    data['cases'] = [row for row in data['cases'] if row['case_id'] == 'final-dev-p02']
+    cases, output = tmp_path / 'cases.json', tmp_path / 'report.json'
+    cases.write_text(json.dumps(data))
+    actor = uuid4()
+
+    class ActorCheckedRetriever(runner.SnapshotRetriever):
+        async def retrieve(self, *args, **kwargs):
+            assert current_model_actor() == actor
+            return await super().retrieve(*args, **kwargs)
+
+    validate_actor = AsyncMock()
+    monkeypatch.setattr(automation, 'validate_actor', validate_actor)
+    monkeypatch.setattr(automation, 'capture_index_manifest', AsyncMock(return_value={'status': 'captured'}))
+    monkeypatch.setattr(knowledge, 'get_knowledge_retriever', ActorCheckedRetriever)
+    monkeypatch.setattr(settings, 'knowledge_enabled', True)
+    monkeypatch.setattr(settings, 'llm_api_key', '')
+    monkeypatch.setattr(sys, 'argv', ['eval', '--mode', 'model', '--cases-file', str(cases),
+                                    '--actor-user-id', str(actor), '--output', str(output), '--require-complete'])
+    main()
+    report = json.loads(output.read_text())
+    assert report['gate']['status'] == 'passed' and report['cases'][0]['llm_calls'] == 0
+    validate_actor.assert_awaited_once_with(actor)
 
 
 @pytest.mark.asyncio

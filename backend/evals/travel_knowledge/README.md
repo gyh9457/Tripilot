@@ -3,7 +3,8 @@
 # Xiamen knowledge evaluation
 
 The automated entry point also supports `--publish`, `--env-file`, `--baseline`,
-`--require-complete`, `--min-hit-at-5`, `--min-recall-at-5` and `--max-recall-drop`.
+`--require-complete`, `--min-hit-at-1`, `--min-hit-at-5`, `--min-recall-at-5` and
+`--max-recall-drop`.
 Published reports are available in the authorized internal console at
 `/internal/knowledge-evals`; the page does not start paid requests.
 See [console operation](../../../docs/operations/knowledge-evaluation-console.md)
@@ -128,9 +129,13 @@ uv run python -m evals.travel_knowledge.run --mode retrieval --strategy compare 
 Use the actual import day if it differs. The controller owns the final import,
 configuration and live run; selecting a date does not import metadata or enable services.
 
-Hit@5 is 1 if any expected source is among the first five results; Recall@5 measures the
-fraction of expected source IDs returned. Both are null for deliberately unanswerable
-cases. A match is at source/rule-unit level, not a semantic support judgment.
+Hit@1 is 1 when the first result is an expected source. Hit@5 is 1 if any expected
+source is among the first five results. Recall@5 measures the
+fraction of expected source IDs returned. These scores are null for deliberately
+unanswerable cases. The summary counts observed no-target cases and how many
+returned retrieval candidates. Judge abstention from the actual answer during
+review. When a case supplies a place and that place has fewer than five sources,
+use Hit@1 and MRR to check ordering within the candidate set.
 `latency_ms` measures each retrieval invocation or whole planning invocation, not an
 invented service-only latency. Reports record requested strategy, actual returned modes,
 RRF k=60 and Top-K=5. Each strategy gets a separate retriever instance to avoid sharing
@@ -161,7 +166,7 @@ mark tasks 5.1/5.2 or quality thresholds fully passed based on contract executio
 No generation-task orchestration/full-rerank or explanation-followup end-to-end quality
 score is claimed by this graph/revision harness.
 
-Model mode also returns `not_run/model_provider_unconfigured` with zero LLM calls when
+Model generation probes return `not_run/model_provider_unconfigured` with zero LLM calls when
 model name, endpoint or API key is absent. This preflight does not call a provider.
 
 ## Live actor and evidence provenance
@@ -203,9 +208,19 @@ readable; a legacy `scored` status alone cannot establish the requested executio
 
 Every final planning fixture explicitly declares dates, scenario, constraints,
 travelers, must-visit names and the saved evidence input where applicable. Initial
-and full-revision probes call `graph.plan_itinerary`; partial probes call
-`revision_planner.generate_revision`; explanation probes call
+and full-revision generation probes call `graph.plan_itinerary`. Partial probes call
+`revision_planner.generate_revision`. Explanation probes call
 `KnowledgeExplainer.explain` with saved evidence and record snapshot equality.
+
+The two dev cases with `preflight_expected_reply` call the production
+`KnowledgeExplainer.preflight` with the declared requirements and saved trip.
+With knowledge enabled, the runner checks the expected source and clarification.
+With knowledge disabled, it records whether preflight lets the request proceed.
+Both variants check snapshot equality and complete without calling chat or
+entering generation. A mismatch fails `--require-complete`. In model mode the
+enabled variant uses the configured retriever and requires an active evaluation
+actor for embedding calls.
+
 `intended_scenario`, `execution_route`, `parser_exercised=false` and
 `api_publication_exercised=false` prevent claiming parser/API/ARQ publication coverage.
 Contract mode uses scripted candidates and exact-place corpus fixtures, so it is not

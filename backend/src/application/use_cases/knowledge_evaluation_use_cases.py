@@ -28,7 +28,7 @@ def _comparison_coverage(report: dict, warnings: list[str], label: str) -> dict:
             warnings.append(f'{label}: case lacks strategy or identity')
             continue
         group = coverage.setdefault(strategy, {'cases': set(), 'metrics': {
-            metric: set() for metric in ('hit_at_k', 'recall_at_k', 'mrr')}})
+            metric: set() for metric in ('hit_at_1', 'hit_at_k', 'recall_at_k', 'mrr')}})
         if case_id in group['cases']:
             warnings.append(f'{label}: duplicate case {strategy}/{case_id}')
         group['cases'].add(case_id)
@@ -79,7 +79,7 @@ def compare_reports(current: dict, baseline: dict) -> dict:
         for metric in sorted(left.keys() & right.keys()):
             a, b = left[metric], right[metric]
             if _valid_number(a) and _valid_number(b):
-                row_metric = {'hit_at_5': 'hit_at_k', 'recall_at_5': 'recall_at_k',
+                row_metric = {'hit_at_1': 'hit_at_1', 'hit_at_5': 'hit_at_k', 'recall_at_5': 'recall_at_k',
                               'mrr_at_5': 'mrr'}.get(metric)
                 if row_metric and current_coverage.get(strategy, {}).get('metrics', {}).get(row_metric):
                     has_quality = True

@@ -73,6 +73,46 @@ def test_cli_archives_failed_gate_and_exits_nonzero(tmp_path, monkeypatch):
     assert FileKnowledgeEvaluationRepository(tmp_path / 'reports').list_runs()
 
 
+def test_cli_first_hit_gate_distinguishes_order_at_equal_recall(tmp_path, monkeypatch):
+    import json
+    import sys
+    from unittest.mock import AsyncMock
+
+    from evals.travel_knowledge import run
+    from src.infrastructure.config import settings
+    from src.infrastructure.knowledge import retrieval
+
+    order = ['noise', 'expected']
+    retriever = AsyncMock()
+    retriever.last_retrieval_stats = {}
+
+    async def retrieve(*args, **kwargs):
+        return [{'source_id': identifier, 'retrieval_mode': 'hybrid'} for identifier in order]
+
+    retriever.retrieve.side_effect = retrieve
+    monkeypatch.setattr(settings, 'knowledge_enabled', False)
+    monkeypatch.setattr(retrieval, 'get_knowledge_retriever', lambda: retriever)
+    monkeypatch.setattr(run, 'capture_index_manifest', AsyncMock(return_value={'status': 'captured'}))
+    cases, output = tmp_path / 'cases.json', tmp_path / 'report.json'
+    cases.write_text(json.dumps({'cases': [{'case_id': 'ranking', 'kind': 'retrieval', 'split': 'dev',
+                                           'query': '规则', 'expected_source_ids': ['expected']}]}))
+    monkeypatch.setattr(sys, 'argv', ['eval', '--mode', 'retrieval', '--cases-file', str(cases),
+                                    '--output', str(output), '--min-hit-at-1', '0.8'])
+    with pytest.raises(SystemExit) as result:
+        run.main()
+    assert result.value.code == 2
+    report = json.loads(output.read_text())
+    metrics = report['summary']['hybrid']
+    assert metrics['hit_at_1'] == 0.0 and metrics['hit_at_5'] == metrics['recall_at_5'] == 1.0
+    assert report['gate']['status'] == 'failed' and 'hybrid.hit_at_1' in report['gate']['failures'][0]
+
+    order.reverse()
+    run.main()
+    report = json.loads(output.read_text())
+    assert report['summary']['hybrid']['hit_at_1'] == 1.0
+    assert report['gate']['status'] == 'passed'
+
+
 def test_missing_baseline_fails_before_provider_execution(tmp_path, monkeypatch):
     import sys
     from unittest.mock import AsyncMock

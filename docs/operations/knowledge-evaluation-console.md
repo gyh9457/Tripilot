@@ -25,8 +25,8 @@ uv run python -m evals.travel_knowledge.run --mode contract --split dev \
   --knowledge compare --require-complete --publish
 ```
 
-命令输出`run_id`，刷新内部页面查看。`--require-complete`只证明每例执行完成，校验拒绝也是执行结果，
-不是事实正确率。CI使用同一命令输出JSON artifact，不加载真实模型凭据。
+命令输出 `run_id`，刷新内部页面查看。`--require-complete` 检查每例是否执行完成，并核对预检案例的澄清结果。
+行程校验拒绝也是执行结果，事实正确率需另行复核。CI 使用同一命令输出 JSON artifact。
 
 配置并导入真实资料后，可显式运行真实三策略检索（会消耗embedding额度）：
 
@@ -52,6 +52,8 @@ uv run python -m evals.travel_knowledge.run \
 门禁失败退出码为2，报告仍会保存。参数不兼容或基线不存在会在执行外部请求前报错。
 未运行/执行错误、缺失分数、索引评测期间改变或不可比基线不能通过质量门禁。
 三策略分别检查阈值，若只要求混合检索请使用`--strategy hybrid`。
+通过 `--min-hit-at-1` 可要求首条结果命中预期来源。景点候选少于五份时，用 Hit@1 和 MRR 观察排序。
+报告同时记录无答案题中取回候选的例数。遇到证据不足时系统是否会明确说明，依据实际回复复核。
 
 ## 比较与人工复核
 

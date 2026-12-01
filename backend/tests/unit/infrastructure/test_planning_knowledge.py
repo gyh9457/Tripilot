@@ -38,13 +38,6 @@ async def test_xiamen_planning_actively_retrieves_rules(monkeypatch):
     assert '周一闭馆' in bundle.prompt
 
 
-def test_closure_changes_validation_not_just_citation():
-    from src.infrastructure.llm.knowledge import KnowledgeBundle, validate_knowledge
-    result = plan(citation_ids=['museum-v1-p1'])
-    errors = validate_knowledge(result, KnowledgeBundle({'2026-10-26': [evidence()]}), '普通游览')
-    assert any('闭馆' in error for error in errors)
-
-
 def test_invalid_or_cross_place_citation_rejected():
     from src.infrastructure.llm.knowledge import KnowledgeBundle, validate_knowledge
     result = plan(name='胡里山炮台', citation_ids=['museum-v1-p1'])
@@ -521,7 +514,7 @@ def test_legacy_own_place_evidence_retains_admission_validation_and_gets_purpose
     from src.infrastructure.llm.knowledge import KnowledgeBundle, validate_knowledge
 
     result = plan(citation_ids=['museum-v1-p1'])
-    errors = validate_knowledge(result, KnowledgeBundle({'2026-10-26': [evidence()]}), '')
+    errors = validate_knowledge(result, KnowledgeBundle({'2026-10-26': [evidence()]}), '普通游览')
     assert any('闭馆' in error for error in errors)
     assert result.days[0].items[0].knowledge_evidence[0]['citation_purpose'] == 'visit_rules'
 
@@ -782,21 +775,6 @@ def test_captured_no_visit_project_meal_keeps_positive_visit_guard(description, 
     assert result.days[0].items[0].knowledge_evidence == []
 
 
-@pytest.mark.parametrize(('text', 'required'), [
-    ('无硬性无障碍要求', False),
-    ('没有硬性无障碍要求。', False),
-    ('必须参观厦门市博物馆主馆。没有硬性无障碍要求。', False),
-    ('无硬性无障碍要求，但必须全程轮椅可通行', True),
-    ('必须全程轮椅可通行。没有硬性无障碍要求。', True),
-    ('确保全程无障碍', True),
-    ('并非没有硬性无障碍要求', True),
-])
-def test_explicit_absence_of_hard_accessibility_does_not_hide_positive_requirement(text, required):
-    from src.infrastructure.llm.knowledge import hard_accessibility
-
-    assert hard_accessibility(text) is required
-
-
 @pytest.mark.parametrize('positive', ['', '但必须全程轮椅可通行'])
 async def test_actual_api_parsed_no_accessibility_requirement_does_not_block_preflight(monkeypatch, positive):
     from src.domain.value_objects.preferences import TravelPreferences
@@ -881,6 +859,13 @@ def test_actual_api_nominal_non_visit_meals_preserve_positive_and_double_negativ
 
 
 @pytest.mark.parametrize(('text', 'required'), [
+    ('无硬性无障碍要求', False),
+    ('没有硬性无障碍要求。', False),
+    ('必须参观厦门市博物馆主馆。没有硬性无障碍要求。', False),
+    ('无硬性无障碍要求，但必须全程轮椅可通行', True),
+    ('必须全程轮椅可通行。没有硬性无障碍要求。', True),
+    ('确保全程无障碍', True),
+    ('并非没有硬性无障碍要求', True),
     ('无障碍信息未知就注明', False),
     ('不声称任何全程轮椅保证', False),
     ('无需保证全程轮椅通行', False),

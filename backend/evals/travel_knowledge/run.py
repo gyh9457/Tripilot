@@ -40,6 +40,12 @@ def load_case_set(path: Path) -> dict:
             if case['kind'] == 'planning':
                 from datetime import date
                 fixture = case['execution_fixture']
+                if 'preflight_expected_reply' in fixture:
+                    fragments = fixture['preflight_expected_reply']
+                    if (fixture.get('scenario') not in {'initial', 'full_revision'}
+                            or not isinstance(fragments, list) or not fragments or not case['expected_source_ids']
+                            or not all(isinstance(text, str) and text.strip() for text in fragments)):
+                        raise ValueError
                 date.fromisoformat(fixture['date'])
                 if not all(isinstance(fixture.get(key), str) for key in ('start_time', 'end_time')):
                     raise ValueError
@@ -119,6 +125,7 @@ def main() -> None:
         if not 0 <= number <= 1:
             raise argparse.ArgumentTypeError('Expected a finite ratio between 0 and 1')
         return number
+    parser.add_argument("--min-hit-at-1", type=ratio)
     parser.add_argument("--min-hit-at-5", type=ratio)
     parser.add_argument("--min-recall-at-5", type=ratio)
     parser.add_argument("--max-recall-drop", type=ratio)
@@ -136,8 +143,9 @@ def main() -> None:
         return
     if not args.output and not args.publish:
         parser.error('Provide --output or --publish')
-    quality_gate = any(value is not None for value in (
-        args.min_hit_at_5, args.min_recall_at_5, args.max_recall_drop))
+    thresholds = dict(min_hit_at_1=args.min_hit_at_1, min_hit=args.min_hit_at_5,
+                      min_recall=args.min_recall_at_5, max_recall_drop=args.max_recall_drop)
+    quality_gate = any(value is not None for value in thresholds.values())
     if quality_gate and args.mode != 'retrieval':
         parser.error('Retrieval quality gates require --mode retrieval')
     if args.max_recall_drop is not None and args.baseline is None:
@@ -154,8 +162,14 @@ def main() -> None:
         from dotenv import load_dotenv
         load_dotenv(args.env_file, override=False)
     from src.infrastructure.config import settings
+    cases = case_set['cases']
+    selected = [case for case in cases if args.split == "all" or case["split"] == args.split]
+    live_preflight = settings.knowledge_enabled and args.knowledge != 'disabled' and any(
+        case['kind'] == 'planning' and 'preflight_expected_reply' in case['execution_fixture'] for case in selected
+    )
     needs_actor = ((args.mode == 'retrieval' and settings.knowledge_enabled)
-                   or (args.mode == 'model' and settings.llm_api_key and settings.llm_base_url and settings.llm_model))
+                   or (args.mode == 'model' and (live_preflight
+                       or (settings.llm_api_key and settings.llm_base_url and settings.llm_model))))
     actor = None
     if needs_actor:
         try:
@@ -181,8 +195,6 @@ def main() -> None:
                 baseline = repository.get_run(str(args.baseline))
             except (FileNotFoundError, KeyError):
                 parser.error('Baseline report was not found')
-    cases = case_set['cases']
-    selected = [case for case in cases if args.split == "all" or case["split"] == args.split]
     started_at = datetime.now(UTC).isoformat()
     progress_path = args.progress_output or (args.output.with_suffix('.progress.json') if args.output else None)
 
@@ -252,10 +264,8 @@ def main() -> None:
         from src.application.use_cases.knowledge_evaluation_use_cases import compare_reports
         report['baseline_id'] = str(args.baseline)
         report['comparison'] = compare_reports(report, baseline['report'])
-    failures = check_gate(report, min_hit=args.min_hit_at_5, min_recall=args.min_recall_at_5,
-                          max_recall_drop=args.max_recall_drop, require_complete=args.require_complete)
-    gate_enabled = args.require_complete or any(value is not None for value in (
-        args.min_hit_at_5, args.min_recall_at_5, args.max_recall_drop))
+    failures = check_gate(report, **thresholds, require_complete=args.require_complete)
+    gate_enabled = args.require_complete or quality_gate
     report['gate'] = {'status': ('failed' if failures else 'passed') if gate_enabled else 'not_requested',
                       'failures': failures}
     report = redact_values(report)
