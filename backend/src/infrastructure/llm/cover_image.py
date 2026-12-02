@@ -150,7 +150,10 @@ class CoverImageResolver:
                     else:
                         with tool_data_authorization_scope(authorization):
                             execution = await mcp.execute_tool(self._supplement_tool, {"keywords": poi_name})
-                    result = execution.text if execution.requested and execution.status == "success" else ""
+                    if execution.requested and execution.status == "success":
+                        result = execution.local_evidence
+                    else:
+                        result = ""
                 finally:
                     if progress is not None:
                         await progress(GenerationStage.ENRICHING)

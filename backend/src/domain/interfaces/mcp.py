@@ -30,6 +30,12 @@ class ToolExecutionResult:
     count: int | None = None
     status: ToolStatus = "success"
     reason_code: str = "none"
+    complete_text: str | None = None
+
+    @property
+    def local_evidence(self) -> str:
+        """Prefer the complete tool response when the adapter retained it."""
+        return self.complete_text if self.complete_text is not None else self.text
 
 
 @runtime_checkable

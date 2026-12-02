@@ -133,7 +133,7 @@ class EvidenceSession:
         result = await self.session.execute_tool(name, arguments)
         if not result.requested or result.status != "success":
             return result
-        for key, value in collect_indoor_evidence(name, result.text).items():
+        for key, value in collect_indoor_evidence(name, result.local_evidence).items():
             if key in self.evidence and self.evidence[key] != value:
                 value = {"source": "amap", "categories": ["unknown"]}
             self.evidence[key] = value

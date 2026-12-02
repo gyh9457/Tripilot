@@ -20,7 +20,7 @@ import logging
 from collections.abc import Sequence
 from contextlib import AsyncExitStack
 from datetime import timedelta
-from typing import Any, TypedDict, cast
+from typing import Any, NotRequired, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -33,6 +33,7 @@ from src.domain.interfaces.mcp import McpToolProvider
 from src.domain.services.text_redaction import redact_sensitive
 from src.domain.value_objects.generation_progress import GenerationStage, ProgressCallback
 from src.domain.value_objects.planning_context import PlanningContext
+from src.infrastructure.config import settings
 from src.infrastructure.llm import client
 from src.infrastructure.llm.knowledge import (
     KNOWLEDGE_RULES,
@@ -41,6 +42,7 @@ from src.infrastructure.llm.knowledge import (
     gather_knowledge,
     validate_knowledge_issues,
 )
+from src.infrastructure.llm.map_context import compact_map_context
 from src.infrastructure.llm.map_tool_policy import PolicyError, available_tools, validate_arguments
 from src.infrastructure.llm.mcp_bridge import amap_bridge, reject_tool_request
 from src.infrastructure.llm.prompt_tracking import PromptCall
@@ -116,6 +118,7 @@ class PlanState(TypedDict):
     # generation-hardening D2：首轮工具循环结束后回写累计 messages（含工具结果），
     # 供校验失败重试时复用，避免重跑整轮工具循环。默认 None（首轮）。
     messages: list[dict] | None
+    cover_evidence: NotRequired[dict[int, str]]
     context: PlanningContext | None
     progress: ProgressCallback | None
     knowledge: KnowledgeBundle
@@ -200,6 +203,7 @@ async def _run_tool_loop(
     progress: ProgressCallback | None = None,
     *, prompt_tracking: PromptCall | None = None,
     planning_attempt: int | None = None,
+    cover_evidence: dict[int, str] | None = None,
 ) -> str:
     """驱动「模型 → 工具 → 回填」循环，返回最终模型文本。
 
@@ -237,7 +241,6 @@ async def _run_tool_loop(
                     execution = reject_tool_request(name, exc.reason)
                 else:
                     execution = await mcp.execute_tool(name, arguments)
-                tool_result = execution.text
             except ModelAdmissionError:
                 raise
             except Exception as exc:
@@ -247,7 +250,12 @@ async def _run_tool_loop(
                     "content": "地图查询失败或未执行，无可用结果。",
                 } for pending in tool_calls[index:])
                 raise _McpToolError from exc
-            result, _ = redact_sensitive(tool_result)
+            original = execution.text
+            evidence = execution.local_evidence
+            model_text = original
+            if execution.status == "success" and settings.planning_map_context_mode == "compact":
+                model_text = compact_map_context(name, original, evidence)
+            result, _ = redact_sensitive(model_text)
             if progress is not None:
                 await progress(GenerationStage.GENERATING)
             if execution.requested:
@@ -255,13 +263,9 @@ async def _run_tool_loop(
                     got_result = True
                 else:
                     provider_failed = True
-            messages.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": result,
-                }
-            )
+            if cover_evidence is not None and execution.status == "success" and evidence != result:
+                cover_evidence[len(messages)] = evidence
+            messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": result})
         if got_result:
             consecutive_failures = 0
         elif provider_failed:
@@ -377,6 +381,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
         messages.append(build_data_message("外部知识证据", knowledge.prompt))
 
     stack = AsyncExitStack()
+    cover_evidence: dict[int, str] = {}
     content: str | None = None
     map_error = False
     reason = "unavailable"
@@ -400,6 +405,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
                         messages, tool_schemas, mcp, progress,
                         prompt_tracking=PromptCall(identity),
                         planning_attempt=state["attempts"] + 1,
+                        cover_evidence=cover_evidence,
                     )
             except _McpToolError:
                 map_error = True
@@ -430,6 +436,7 @@ async def _generate(state: PlanState) -> dict[str, Any]:
     result = await _pack_result(content, state["attempts"], progress)
     # 回写累计 messages（含工具结果），供校验失败重试复用，避免重跑工具循环。
     result["messages"] = [*messages, {'role': 'assistant', 'content': redact_sensitive(content)[0]}]
+    result["cover_evidence"] = cover_evidence
     return result
 
 
@@ -535,4 +542,11 @@ async def plan_itinerary(
         )
     if state["plan"] is None or state["errors"]:
         raise ItineraryPlanError(state["errors"])
-    return state["plan"], state["messages"]
+    messages = state["messages"]
+    cover_evidence = state.get("cover_evidence")
+    if messages is not None and cover_evidence:
+        messages = [
+            {**message, "content": cover_evidence[index]} if index in cover_evidence else message
+            for index, message in enumerate(messages)
+        ]
+    return state["plan"], messages

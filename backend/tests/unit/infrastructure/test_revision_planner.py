@@ -1,17 +1,21 @@
 import json
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import replace
 from datetime import date, time
+from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 from litellm import ModelResponse
+from mcp import ClientSession
 
 from src.domain.entities.trip import Day, Trip, TripItem, TripStatus
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.time_slot import TimeSlot
+from tests.map_tools import TOOLS
 
 
 def baseline():
@@ -86,6 +90,77 @@ async def test_strict_indoor_planner_does_not_accept_model_claim_without_tool_ev
     with pytest.raises(RevisionValidationError):
         await revision_planner.generate_revision(trip, {"scope": scope.to_dict()})
     assert trip.days[0].items[0].name == "公园"
+
+
+@pytest.mark.parametrize("mode", ["original", "compact"])
+async def test_indoor_revision_uses_complete_map_evidence_in_both_modes(monkeypatch, mode):
+    from src.domain.services.itinerary_revision import resolve_revision
+    from src.infrastructure.llm import client, mcp_bridge, revision_planner
+
+    trip = baseline()
+    trip.current_version_id = uuid4()
+    scope = resolve_revision(trip, "第一天下午换成室内活动").scope
+    poi = {"id": "B001", "name": "厦门博物馆", "type": "博物馆", "location": "118.089,24.479"}
+    other_pois = [
+        {"id": f"B{number:03d}", "name": f"场馆{number}", "type": "艺术馆", "location": "118.09,24.48",
+         "address": "福建省厦门市思明区体育路街道文化艺术中心北门附近", "business": {"opentime_today": "09:00-17:00"}}
+        for number in range(2, 42)
+    ]
+    raw = json.dumps({"pois": [{
+        "photos": [{"url": "https://store.is.autonavi.com/" + "a" * 4100}],
+        **poi,
+    }, *other_pois]}, ensure_ascii=False)
+    transport = SimpleNamespace(
+        list_tools=AsyncMock(return_value=SimpleNamespace(tools=[
+            SimpleNamespace(name=tool["name"], description=tool["description"],
+                            input_schema=tool["inputSchema"])
+            for tool in TOOLS if tool["name"] == "maps_text_search"
+        ])),
+        call_tool=AsyncMock(return_value=SimpleNamespace(
+            is_error=False, content=[SimpleNamespace(type="text", text=raw)],
+        )),
+    )
+
+    @asynccontextmanager
+    async def open_session():
+        yield mcp_bridge.McpSession(cast(ClientSession, transport), mcp_bridge._SchemaCache())
+
+    monkeypatch.setattr(revision_planner.amap_bridge, "open_session", open_session)
+    monkeypatch.setattr(mcp_bridge._RATE_LIMITER, "acquire", AsyncMock())
+    monkeypatch.setattr(client.settings, "planning_map_context_mode", mode)
+    monkeypatch.setattr(client, "_admit", AsyncMock(return_value="openai/fake"))
+    monkeypatch.setattr(client, "external_permit", lambda kind: nullcontext())
+    request = AsyncMock(side_effect=[
+        ModelResponse(choices=[{"message": {"role": "assistant", "tool_calls": [{
+            "id": "museum", "type": "function",
+            "function": {"name": "maps_text_search", "arguments": '{"keywords":"博物馆","city":"厦门"}'},
+        }]}}]),
+        response(json.dumps({"items": [{
+            "replaces_item_id": str(trip.days[0].items[0].id),
+            "name": poi["name"], "location": {"poi_id": "B001", "lng": 118.089, "lat": 24.479},
+            "start_time": "14:00", "end_time": "16:00",
+        }]})),
+    ])
+    monkeypatch.setattr(client, "_request", request)
+
+    result = await revision_planner.generate_revision(trip, {"scope": scope.to_dict()})
+
+    assert transport.call_tool.await_count == 1
+    assert request.await_count == 2
+    assert result.indoor_evidence["B001"] == {
+        "source": "amap", "categories": ["museum"], "location": {"lng": 118.089, "lat": 24.479},
+    }
+    assert result.trip.days[0].items[0].name == poi["name"]
+    assert result.trip.days[0].items[1].id == trip.days[0].items[1].id
+    assert result.trip.current_version_id == trip.current_version_id
+    assert trip.days[0].items[0].name == "公园"
+    tool = next(m for m in request.call_args.kwargs["messages"] if m["role"] == "tool")
+    assert set(tool) == {"role", "tool_call_id", "content"}
+    if mode == "original":
+        assert poi["name"] not in tool["content"]
+    else:
+        assert 4000 < len(tool["content"]) < len(raw)
+        assert json.loads(tool["content"]) == {"pois": [poi, *other_pois]}
 
 
 def test_indoor_evidence_comes_only_from_supported_structured_place_results():

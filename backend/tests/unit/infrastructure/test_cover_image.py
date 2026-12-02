@@ -5,6 +5,7 @@
 """
 
 import contextlib
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -89,6 +90,24 @@ async def test_non_whitelisted_url_in_messages_ignored(monkeypatch) -> None:
     plan = await CoverImageResolver(ALLOWED).resolve(
         make_plan(), _tool_messages("https://evil.example.com/x.jpg")
     )
+
+    assert plan.days[0].cover_image == GOOD_URL
+    assert len(session.calls) == 1
+
+
+async def test_supplement_uses_photo_beyond_model_text_limit(monkeypatch):
+    prefix = " " * 3999 + "{"
+    session = _FakeMcpSession(lambda _name, _args: prefix)
+    original_execute = session.execute_tool
+
+    async def execute_tool(name, arguments):
+        result = await original_execute(name, arguments)
+        return replace(result, complete_text=prefix + f'"photo": "{GOOD_URL}"}}')
+
+    monkeypatch.setattr(session, "execute_tool", execute_tool)
+    patch_open_session(monkeypatch, session)
+
+    plan = await CoverImageResolver(ALLOWED).resolve(make_plan(), None)
 
     assert plan.days[0].cover_image == GOOD_URL
     assert len(session.calls) == 1

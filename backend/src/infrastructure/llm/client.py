@@ -195,6 +195,8 @@ async def _llm_chat(
     with tracer.start_as_current_span(
         "gen_ai.chat", record_exception=False
     ) as span:
+        if prompt_tracking and prompt_tracking.identity.prompt_id in {"trip_plan", "trip_revision"}:
+            span.set_attribute("tripilot.map_context.mode", settings.planning_map_context_mode)
         try:
             async with asyncio.timeout(settings.model_timeout_seconds):
                 if preview is not None:

@@ -63,6 +63,7 @@ if not logger.handlers:
 
 _AMAP_MCP_URL = "https://mcp.amap.com/mcp?key={key}"
 _MAX_TOOL_RESULT_CHARS = 4000
+_MAX_TOOL_EVIDENCE_CHARS = 64 * 1024
 # 建立连接（含 initialize）与拉取工具列表的预算（秒）；超时视为不可用、降级纯模型。
 _CONNECT_TIMEOUT_SECONDS = 10
 # 单次工具调用的执行预算（秒）。连接复用后这笔预算不再包含建连开销，
@@ -127,7 +128,7 @@ def _is_rate_limit(body: str) -> bool:
     return "EXCEEDED_THE_LIMIT" in body
 
 
-def _extract_text(result: Any, name: str = "") -> str:
+def _extract_text(result: Any, name: str) -> str:
     # 工具返回错误或空结果时不抛异常，若不记日志，模型只会拿到空串并反复重试，
     # 表现为「MCP 全程失败但服务端无异常」。这里显式留痕。
     if getattr(result, "is_error", False):
@@ -156,9 +157,7 @@ def _extract_text(result: Any, name: str = "") -> str:
     text = "\n".join(parts)
     if not text.strip():
         logger.warning("高德 MCP 工具返回空结果: %s", name)
-    if len(text) > _MAX_TOOL_RESULT_CHARS:
-        text = text[:_MAX_TOOL_RESULT_CHARS]
-    return text
+    return text[:_MAX_TOOL_EVIDENCE_CHARS + 1]
 
 
 def _to_schemas(result: Any) -> list[dict]:
@@ -284,7 +283,9 @@ class McpSession:
             activity_id, code = uuid4(), tool_code(name)
             category, subject, count = 'unknown', None, None
 
-            async def finish(text: str, error_type: str = "none") -> ToolExecutionResult:
+            async def finish(
+                text: str, error_type: str = "none", *, complete_text: str | None = None,
+            ) -> ToolExecutionResult:
                 outcome = category if error_type == 'none' else 'not_executed' if not requested else 'empty' if error_type == 'mcp_empty_result' else 'failed'
                 if recorder and requested:
                     await recorder.emit(activity_id, 'tool', code, 'succeeded' if outcome == 'valid' else 'failed',
@@ -295,7 +296,7 @@ class McpSession:
                 )
                 return ToolExecutionResult(text, requested, outcome, subject, count,
                                            "success" if error_type == "none" else "provider_failure",
-                                           error_type)
+                                           error_type, complete_text=complete_text)
 
             # 出站前先取令牌，把速率压在免费限额内（3 次/秒），避免瞬时多发触发限流。
             # 每次重试前也重新取令牌：否则重试调用不受令牌桶约束，可能在退避间隙
@@ -316,7 +317,9 @@ class McpSession:
                     )
                     # _extract_text 遇限流错误会抛 _AmapRateLimitError，须在同一 try 内
                     # 才能被下面的退避重试捕获，而不是冒泡成「失败」被熔断逻辑跳过。
-                    text = _extract_text(result, name)
+                    raw = _extract_text(result, name)
+                    text = raw[:_MAX_TOOL_RESULT_CHARS]
+                    complete_text = raw if len(raw) <= _MAX_TOOL_EVIDENCE_CHARS else None
                     data = getattr(result, 'structured_content', None)
                     if not isinstance(data, dict):
                         try:
@@ -357,7 +360,9 @@ class McpSession:
                     return await finish("", "mcp_transport")
                 if text.strip():
                     logger.info("高德 MCP 工具调用成功: %s", name)
-                return await finish(text, "none" if text.strip() else "mcp_empty_result")
+                return await finish(
+                    text, "none" if text.strip() else "mcp_empty_result", complete_text=complete_text,
+                )
             span.set_attribute("error.type", "mcp_rate_limited")
             span.set_status(Status(StatusCode.ERROR))
             logger.warning("高德 MCP 限流重试耗尽，模型兜底: %s", name)

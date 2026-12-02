@@ -8,16 +8,19 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from litellm import ModelResponse
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from src.domain.entities.trip import Trip
+from src.domain.services.text_redaction import redact_sensitive
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.generation_progress import GenerationStage
 from src.domain.value_objects.planning_context import ContextMessage, PlanningContext
 from src.infrastructure.llm import client, graph, mcp_bridge
+from src.infrastructure.llm.cover_image import CoverImageResolver
 from src.infrastructure.llm.graph import (
     MAX_CONSECUTIVE_TOOL_FAILURES,
     MAX_TOOL_STEPS,
@@ -342,6 +345,77 @@ async def test_tool_loop_runs_and_returns_final(monkeypatch: pytest.MonkeyPatch)
     # 助手 tool_calls 消息与工具结果消息均已回填
     assert any(m.get("role") == "tool" for m in messages)
     assert any(m.get("role") == "assistant" and m.get("tool_calls") for m in messages)
+
+
+@pytest.mark.parametrize("mode", ["original", "compact"])
+async def test_full_plan_map_context_preserves_cover_and_planning_facts(monkeypatch, mode):
+    photos = [f"https://store.is.autonavi.com/photo-{index}.jpg" for index in range(3)]
+    poi = {
+        "id": "B001",
+        "name": "成都博物馆",
+        "type": "博物馆",
+        "location": "104.065,30.657",
+        "business": {"opentime_today": "09:00-17:00"},
+    }
+    raw = json.dumps({"pois": [{**poi, "photos": [{"url": url} for url in photos]}]},
+                     ensure_ascii=False)
+    route = {"distance": "430", "cost": {"duration": "310"}}
+    raw_route = json.dumps({"route": {"paths": [{
+        **route, "steps": [{"instruction": "向南步行", "polyline": "104.065,30.657;104.065,30.653"}],
+    }]}}, ensure_ascii=False)
+    unknown = '{"pois":[{"new_shape":{"photos":["other data"]}}]}'
+    results = {
+        "maps_text_search": raw,
+        "maps_direction_walking": raw_route,
+        "maps_search_detail": unknown,
+    }
+    mcp = _FakeMcpSession(lambda name, arguments: results[name])
+    patch_open_session(monkeypatch, mcp)
+    monkeypatch.setattr(client.settings, "planning_map_context_mode", mode)
+    monkeypatch.setattr(client, "_admit", AsyncMock(return_value="openai/fake"))
+    monkeypatch.setattr(client, "external_permit", lambda kind: contextlib.nullcontext())
+    request = AsyncMock(side_effect=[
+        ModelResponse(choices=[{"message": {"role": "assistant", "tool_calls": [{
+            "id": "poi", "type": "function",
+            "function": {"name": "maps_text_search", "arguments": '{"keywords":"成都博物馆"}'},
+        }, {
+            "id": "walk", "type": "function",
+            "function": {"name": "maps_direction_walking",
+                         "arguments": '{"origin":"104.065,30.657","destination":"104.065,30.653"}'},
+        }, {
+            "id": "detail", "type": "function",
+            "function": {"name": "maps_search_detail", "arguments": '{"id":"B001"}'},
+        }]}}]),
+        ModelResponse(choices=[{"message": {"role": "assistant", "content": json.dumps({
+            "days": [_day(1, "成都博物馆"), _day(2, "武侯祠"), _day(3, "杜甫草堂")],
+        })}}]),
+    ])
+    monkeypatch.setattr(client, "_request", request)
+
+    trip = Trip(
+        user_id=uuid4(),
+        destination=Destination("成都", "中国"),
+        date_range=DateRange(date(2026, 9, 1), date(2026, 9, 3)),
+    )
+    plan, messages = await plan_itinerary(trip)
+    await CoverImageResolver(["store.is.autonavi.com"]).resolve(plan, messages)
+
+    assert request.await_count == 2
+    assert len(mcp.calls) == 3
+    assert [day.cover_image for day in plan.days] == photos
+    sent = {m["tool_call_id"]: m for m in request.call_args.kwargs["messages"] if m["role"] == "tool"}
+    assert set(sent) == {"poi", "walk", "detail"}
+    assert all(set(message) == {"role", "tool_call_id", "content"} for message in sent.values())
+    assert sent["detail"]["content"] == unknown
+    if mode == "original":
+        assert sent["poi"]["content"] == redact_sensitive(raw)[0]
+        assert sent["walk"]["content"] == raw_route
+    else:
+        assert json.loads(sent["poi"]["content"]) == {"pois": [poi]}
+        assert len(sent["poi"]["content"]) < len(raw)
+        assert json.loads(sent["walk"]["content"]) == {
+            "route": {"paths": [{**route, "steps": [{"instruction": "向南步行"}]}]},
+        }
 
 
 async def test_tool_arguments_and_results_redact_credentials(monkeypatch: pytest.MonkeyPatch) -> None:

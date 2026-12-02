@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     planning_execution_limit: PositiveInt = 1
     planning_model_limit: PositiveInt = 2
     planning_mcp_limit: PositiveInt = 1
+    planning_map_context_mode: Literal["original", "compact"] = "original"
     planning_parse_timeout_seconds: PositiveInt = 150
     planning_queue_timeout_seconds: PositiveInt = 600
     planning_job_timeout_seconds: PositiveInt = 300
