@@ -255,7 +255,8 @@ async def test_repeated_model_rejections_use_budget_without_service_degradation(
     await graph._run_tool_loop(messages, await session.list_tools(), session)
     assert chat.await_count == graph.MAX_TOOL_STEPS + 1
     assert len([m for m in messages if m["role"] == "tool"]) == graph.MAX_TOOL_STEPS
-    assert all(call.kwargs.get("tools") for call in chat.await_args_list)
+    assert all(call.kwargs.get("tools") for call in chat.await_args_list[:-1])
+    assert chat.await_args_list[-1].kwargs.get("tools") is None
     raw.call_tool.assert_not_awaited()
     fallback.assert_not_awaited()
 

@@ -159,7 +159,7 @@ done
 整程生成在 `langgraph.generate` 和 `langgraph.validate` 上写出 `validation.result`。
 `attempt=1` 是首轮，`attempt=2` 是自动修正。查看 `stage`（`json`、`schema`、
 `itinerary`、`knowledge`）、`outcome`、`error_count` 和固定的 `rule_codes`，定位被拒绝的阶段。
-`tool_loop.limit_reached` 表示地图工具轮次耗尽时模型仍在请求工具。修正活动的成功表示模型已返回。
+`tool_loop.limit_reached` 表示地图查询已用完轮次预算，下一次 `tool_finalization` 模型调用使用已有证据直接收尾。修正活动的成功表示模型已返回。
 修正结果是否通过，继续查看该轮的校验事件和业务终态。
 
 共享capacity快照取单采样/max，不相加。日志driver为local、10m×3，各服务recreate后才生效。

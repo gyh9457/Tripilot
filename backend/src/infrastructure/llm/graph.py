@@ -101,6 +101,11 @@ _TOOL_FAILURE_NOTICE = (
     + _MAP_EVIDENCE_NOTICE
 )
 
+_TOOL_FINALIZATION_NOTICE = (
+    "地图查询阶段已结束。请依据已获得的信息，按系统约定输出完整的 JSON 结果。"
+    "保留已获得的证据，并明确标记尚待确认的信息。"
+)
+
 
 class PlanState(TypedDict):
     trip: Trip
@@ -198,7 +203,7 @@ async def _run_tool_loop(
 ) -> str:
     """驱动「模型 → 工具 → 回填」循环，返回最终模型文本。
 
-    受 `MAX_TOOL_STEPS` 约束；达上限仍有 tool_calls 时以当前 content 收尾。
+    执行完 `MAX_TOOL_STEPS` 轮查询后，使用已有证据完成输出。
     连续 `MAX_CONSECUTIVE_TOOL_FAILURES` 轮工具全部无有效结果则熔断：
     去掉工具后再问一次模型，让它基于已有信息直接收尾。
     循环发生在单次 `_generate` 内部，不消耗 trip-generation 的校验重试预算。
@@ -261,6 +266,7 @@ async def _run_tool_loop(
             consecutive_failures = 0
         elif provider_failed:
             consecutive_failures += 1
+        steps += 1
         if consecutive_failures >= MAX_CONSECUTIVE_TOOL_FAILURES:
             trace.get_current_span().add_event(
                 "circuit_breaker.open",
@@ -276,17 +282,20 @@ async def _run_tool_loop(
             resp = await client.llm_chat(messages, prompt_tracking=(
                 PromptCall(prompt_tracking.identity, 'tool_fallback') if prompt_tracking else None))
             break
+        if steps == MAX_TOOL_STEPS:
+            if planning_attempt is not None:
+                trace.get_current_span().add_event("tool_loop.limit_reached", {
+                    "attempt": planning_attempt,
+                    "steps": steps,
+                    "max_steps": MAX_TOOL_STEPS,
+                })
+            messages.append({"role": "user", "content": _TOOL_FINALIZATION_NOTICE})
+            resp = await client.llm_chat(messages, prompt_tracking=(
+                PromptCall(prompt_tracking.identity, 'tool_finalization') if prompt_tracking else None))
+            break
         resp = await client.llm_chat(messages, tools=tool_schemas, prompt_tracking=(
             PromptCall(prompt_tracking.identity, 'tool_continuation') if prompt_tracking else None))
-        steps += 1
-    final_message = resp.choices[0].message
-    if planning_attempt is not None and steps == MAX_TOOL_STEPS and final_message.tool_calls:
-        trace.get_current_span().add_event("tool_loop.limit_reached", {
-            "attempt": planning_attempt,
-            "steps": steps,
-            "max_steps": MAX_TOOL_STEPS,
-        })
-    return final_message.content or ""
+    return resp.choices[0].message.content or ""
 
 
 async def _pack_result(

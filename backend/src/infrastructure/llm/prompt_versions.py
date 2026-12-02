@@ -55,7 +55,8 @@ def _manifest(prompt_id: str, knowledge_enabled: bool) -> dict:
     else:
         functions.extend([graph._assistant_toolcall_message,
                           graph._replay_tool_arguments, graph._run_tool_loop])
-        instructions.extend([graph._TOOL_FAILURE_NOTICE, graph._MAP_EVIDENCE_NOTICE])
+        instructions.extend([graph._TOOL_FAILURE_NOTICE, graph._MAP_EVIDENCE_NOTICE,
+                             graph._TOOL_FINALIZATION_NOTICE])
         if prompt_id == 'trip_plan':
             instructions.extend([prompts.SYSTEM_PROMPT, graph._FEEDBACK_HEADER])
             functions.extend([graph.build_validation_feedback, graph._generate, graph._format_errors,

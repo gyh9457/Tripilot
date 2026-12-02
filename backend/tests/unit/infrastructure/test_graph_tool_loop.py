@@ -242,11 +242,11 @@ async def test_exported_tool_loop_distinguishes_why_it_ended(monkeypatch, graph_
     pending = _Resp("", calls)
     final = _Resp(SAMPLE_JSON)
     if ending == "limit_reached":
-        responses = [pending] * (MAX_TOOL_STEPS + 1) + [final]
+        responses = [pending] * MAX_TOOL_STEPS + [final]
     elif ending == "circuit_breaker":
         responses = [pending] * MAX_CONSECUTIVE_TOOL_FAILURES + [final]
     else:
-        responses = [pending] * MAX_TOOL_STEPS + [final]
+        responses = [pending] * (MAX_TOOL_STEPS - 1) + [final]
     model_calls = patch_llm_chat(monkeypatch, responses)
     tool_result = "" if ending == "circuit_breaker" else "SYNTHETIC_PRIVATE_TOOL_RESULT"
     patch_open_session(monkeypatch, _FakeMcpSession(lambda _name, _args: tool_result))
@@ -265,6 +265,8 @@ async def test_exported_tool_loop_distinguishes_why_it_ended(monkeypatch, graph_
     ]
     limit_events = [event for event in events if event.name == "tool_loop.limit_reached"]
     if ending == "limit_reached":
+        assert model_calls[-1]["tools"] is None
+        assert model_calls[-1]["prompt_tracking"].stage == "tool_finalization"
         [limit_event] = limit_events
         assert limit_event.attributes == {
             "attempt": 1, "steps": MAX_TOOL_STEPS, "max_steps": MAX_TOOL_STEPS,
@@ -380,6 +382,32 @@ async def test_tool_loop_respects_max_steps(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert content == "x"
     assert len(mcp.calls) == MAX_TOOL_STEPS
+
+
+async def test_planner_finalizes_at_tool_limit_without_a_validation_retry(monkeypatch):
+    model_calls = []
+    mcp = _FakeMcpSession(lambda _name, args: f"地图证据 {args['keywords']}")
+    patch_open_session(monkeypatch, mcp)
+
+    async def supplier(messages, *, tools=None, prompt_tracking=None):
+        model_calls.append((tools, prompt_tracking.stage, list(messages)))
+        if tools:
+            step = len(model_calls)
+            return _Resp("", [_ToolCall(f"c{step}", "maps_text_search", {"keywords": f"景点{step}"})])
+        return _Resp(SAMPLE_JSON)
+
+    monkeypatch.setattr(client, "llm_chat", supplier)
+    plan, _ = await plan_itinerary(make_trip())
+
+    assert len(plan.days) == 3
+    assert len(mcp.calls) == MAX_TOOL_STEPS
+    assert len(model_calls) == MAX_TOOL_STEPS + 1
+    tools, stage, messages = model_calls[-1]
+    assert tools is None
+    assert stage == "tool_finalization"
+    assert [m["content"] for m in messages if m["role"] == "tool"] == [
+        "地图证据 景点1", "地图证据 景点2", "地图证据 景点3",
+    ]
 
 
 async def test_tool_loop_fuses_after_repeated_empty_results(
