@@ -323,3 +323,41 @@ def test_real_eval_cli_selected_settings_apply_to_quota(monkeypatch, tmp_path):
     monkeypatch.setattr(run, 'run_suite', suite)
     monkeypatch.setattr(run, 'write_report', lambda *args: None)
     run.main()
+
+
+@pytest.mark.parametrize("ending", ["empty", "cancelled", "timeout"])
+async def test_incomplete_planning_stream_does_not_report_completion(monkeypatch, ending, trace_recorder):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from litellm import ModelResponseStream
+
+    from src.infrastructure.llm.plan_preview import plan_preview
+
+    @asynccontextmanager
+    async def permit(_):
+        yield
+
+    tracer, exporter = trace_recorder
+    monkeypatch.setattr(client, "tracer", tracer)
+    monkeypatch.setattr(client, "external_permit", permit)
+    monkeypatch.setattr(client, "_admit", AsyncMock(return_value="test"))
+    errors = {"empty": RuntimeError, "cancelled": asyncio.CancelledError, "timeout": TimeoutError}
+
+    async def chunks():
+        if ending == "empty":
+            return
+        yield ModelResponseStream(model="test", choices=[
+            {"index": 0, "delta": {"content": " ", "reasoning_content": "PRIVATE_REASONING"}}])
+        raise errors[ending]()
+
+    monkeypatch.setattr(client, "_request", AsyncMock(return_value=chunks()))
+    publish = AsyncMock()
+    with plan_preview(publish), pytest.raises(errors[ending]):
+        await client.llm_chat([{"role": "user", "content": "PRIVATE_PROMPT"}])
+
+    publish.assert_not_awaited()
+    [span] = exporter.get_finished_spans()
+    assert [event.name for event in span.events] == ["planning.stream.request_started"]
+    assert "PRIVATE_REASONING" not in span.to_json()
+    assert "PRIVATE_PROMPT" not in span.to_json()

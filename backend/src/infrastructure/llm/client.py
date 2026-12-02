@@ -197,6 +197,8 @@ async def _llm_chat(
     ) as span:
         try:
             async with asyncio.timeout(settings.model_timeout_seconds):
+                if preview is not None:
+                    span.add_event("planning.stream.request_started")
                 result = await _request(
                     prompt_tracking=prompt_tracking,
                     model=resolved_model,
@@ -228,6 +230,9 @@ async def _llm_chat(
 
 async def _collect_chat_stream(stream, preview: PlanPreview, messages: list[dict]) -> ModelResponse:
     chunks = []
+    span = trace.get_current_span()
+    seen_content = False
+    seen_tool_call = False
     try:
         async for chunk in stream:
             chunks.append(chunk)
@@ -235,9 +240,15 @@ async def _collect_chat_stream(stream, preview: PlanPreview, messages: list[dict
                 if choice.index != 0:
                     continue
                 if choice.delta.tool_calls:
+                    seen_tool_call = True
                     await preview.suppress()
                 elif choice.delta.content:
+                    if not seen_content and choice.delta.content.strip():
+                        span.add_event("planning.stream.first_content")
+                        seen_content = True
                     await preview.feed(choice.delta.content)
+        if seen_content or seen_tool_call:
+            span.add_event("planning.stream.ended")
     finally:
         await stream.aclose()
     response = stream_chunk_builder(chunks, messages=messages)

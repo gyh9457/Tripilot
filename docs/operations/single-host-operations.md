@@ -162,6 +162,14 @@ done
 `tool_loop.limit_reached` 表示地图查询已用完轮次预算，下一次 `tool_finalization` 模型调用使用已有证据直接收尾。修正活动的成功表示模型已返回。
 修正结果是否通过，继续查看该轮的校验事件和业务终态。
 
+查看 `gen_ai.chat` 的 `tripilot.prompt.stage` 识别收尾或修正调用。该 span 的事件时间戳可拆开计时：
+
+- `planning.stream.request_started` 到 `planning.stream.first_content` 是收到首段非空正文前的等待。
+- `planning.stream.first_candidate_ready` 表示完整且可展示的单日草稿或局部候选已经就绪，`kind` 区分两者。
+- `planning.stream.ended` 表示有输出的流已正常读完。该区间包含消费模型流时同步执行的草稿解析和发布。取消、超时或空流可能缺少事件。
+
+在同一个 Worker span 上，`planning.first_draft_published` 表示首份非空草稿已成功发到 Redis，`planning.result_persisted` 表示成功结果已持久化。后者附有可用的结果版本 ID，并标记是否复用了原版本。浏览器收帧与渲染的耗时由验收场景另行测量。
+
 共享capacity快照取单采样/max，不相加。日志driver为local、10m×3，各服务recreate后才生效。
 它不限制PG/Redis/备份增长。
 

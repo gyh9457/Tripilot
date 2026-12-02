@@ -80,6 +80,7 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
     op = None
     progress = None
     seq = 0
+    draft_published = False
     trip = None
     revision_result = None
     error = None
@@ -95,11 +96,14 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
                 pass
 
     async def publish_draft(days):
-        nonlocal seq
+        nonlocal seq, draft_published
         seq += 1
         try:
             async with asyncio.timeout(0.5):
-                await progress.publish_draft(trip_id, run_id, seq, days)
+                published = await progress.publish_draft(trip_id, run_id, seq, days)
+            if published and days and not draft_published:
+                span.add_event("planning.first_draft_published")
+                draft_published = True
         except Exception:  # noqa: BLE001, S110 - Preview delivery is best effort.
             pass
 
@@ -175,6 +179,11 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
             metrics.finish("success" if committed and trip else {"failed": "failure", "timed_out": "timeout", "interrupted": "interrupted", "cancelled": "interrupted"}[state], "none" if committed and trip else (error or {}).get("error", "operation_interrupted"))
             set_generation_attributes(span, stats)
             if committed:
+                if terminal is not None and terminal.state == "succeeded":
+                    attributes: dict[str, str | bool] = {"tripilot.result.no_change": terminal.no_change}
+                    if terminal.result_version_id is not None:
+                        attributes["tripilot.result_version_id"] = str(terminal.result_version_id)
+                    span.add_event("planning.result_persisted", attributes)
                 if state != "cancelled":
                     await report(GenerationStage.COMPLETED if trip else GenerationStage.FAILED)
                 if progress is not None:

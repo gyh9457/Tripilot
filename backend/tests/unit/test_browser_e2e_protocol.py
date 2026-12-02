@@ -323,7 +323,7 @@ def test_mcp_transport_rejections_are_recorded_as_violations():
         assert "MCP HTTP error: 406" in client.get("/control/records").json()["violations"]
 
 
-async def test_planning_client_consumes_openai_stream_for_tool_call_and_itinerary(monkeypatch):
+async def test_planning_client_consumes_openai_stream_for_tool_call_and_itinerary(monkeypatch, trace_recorder):
     from contextlib import asynccontextmanager
     from unittest.mock import AsyncMock
 
@@ -341,6 +341,8 @@ async def test_planning_client_consumes_openai_stream_for_tool_call_and_itinerar
 
     app = create_app(browser_gate=False)
     transport = httpx.ASGITransport(app=app)
+    tracer, exporter = trace_recorder
+    monkeypatch.setattr(client, "tracer", tracer)
     async with AsyncOpenAI(
         api_key="test-only",
         base_url="http://supplier.test/v1",
@@ -357,6 +359,10 @@ async def test_planning_client_consumes_openai_stream_for_tool_call_and_itinerar
             tools = await client.llm_chat(first["messages"], tools=first["tools"])
             assert tools.choices[0].message.tool_calls[0].id == "call_e2e_maps"
             publish.assert_not_awaited()
+            [tool_span] = exporter.get_finished_spans()
+            assert [event.name for event in tool_span.events] == [
+                "planning.stream.request_started", "planning.stream.ended",
+            ]
             response = await client.llm_chat(final["messages"], tools=final["tools"])
             assert response.usage.prompt_tokens == 1
             plan = TripPlan.model_validate_json(response.choices[0].message.content)

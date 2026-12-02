@@ -4,6 +4,9 @@ import pytest
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 # Price verification uses the bundled map, never a network lookup.
 os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
@@ -22,6 +25,15 @@ def metric_reader(monkeypatch):
     monkeypatch.setattr(metrics, "_provider", provider)
     monkeypatch.setattr(metrics, "_recorder", metrics.MetricsRecorder(provider))
     yield reader
+    provider.shutdown()
+
+
+@pytest.fixture
+def trace_recorder():
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    yield provider.get_tracer("tripilot.test"), exporter
     provider.shutdown()
 
 

@@ -123,3 +123,58 @@ async def test_worker_routes_partial_run_to_restricted_planner_and_preserves_can
     assert operations.finish_run.call_args.kwargs['revision_result'] == {
         'candidates': planned.candidates, 'indoor_evidence': planned.indoor_evidence}
     full.assert_not_awaited()
+
+
+async def test_worker_traces_first_successfully_published_draft_and_persisted_result(monkeypatch, trace_recorder):
+    from opentelemetry import trace
+
+    from src.infrastructure.jobs import tasks
+    from src.infrastructure.llm.plan_preview import preview_config
+    from src.infrastructure.persistence import planning_operations, planning_reads
+    from src.infrastructure.persistence.planning_activity import SQLPlanningActivity
+
+    tracer, exporter = trace_recorder
+    monkeypatch.setattr(tasks, "tracer", tracer)
+    trip = Trip(uuid4(), Destination("成都", "中国"),
+                DateRange(date(2026, 12, 16), date(2026, 12, 17)), conversation_id=uuid4())
+    run_id = uuid4()
+    version_id = uuid4()
+    operation = PlanningOperation(uuid4(), "succeeded", trip.id, run_id, result_version_id=version_id)
+    operations = AsyncMock()
+    operations.claim_run.return_value = "claimed"
+    operations.run_operation.return_value = operation
+    operations.cancellation_requested.return_value = False
+    operations.finish_run.return_value = True
+    monkeypatch.setattr(planning_operations, "get_planning_operations", lambda: operations)
+    monkeypatch.setattr(planning_reads.SQLPlanningReads, "trip", AsyncMock(return_value=trip))
+    monkeypatch.setattr(SQLPlanningActivity, "append", AsyncMock())
+    monkeypatch.setattr(SQLPlanningActivity, "complete", AsyncMock())
+    progress = AsyncMock()
+    progress.publish_draft.side_effect = [True, False, True, True]
+    monkeypatch.setattr(tasks, "RedisGenerationProgress", lambda: progress)
+    monkeypatch.setattr(tasks, "RedisStatusPublisher", lambda: AsyncMock())
+
+    async def generate(value, context=None, progress=None):
+        publish, _ = preview_config.get()
+        await publish([])
+        span = trace.get_current_span()
+        assert not any(event.name == "planning.first_draft_published" for event in span.events)
+        for day, expected in ((1, 0), (2, 1), (3, 1)):
+            await publish([{"day_number": day, "items": [{"name": "PRIVATE_DRAFT"}]}])
+            assert sum(event.name == "planning.first_draft_published" for event in span.events) == expected
+        return value
+
+    planner = AsyncMock()
+    planner.generate.side_effect = generate
+    monkeypatch.setattr(tasks, "LiteLLMItineraryPlanner", lambda: planner)
+    await tasks.generate_itinerary({}, str(trip.id), str(trip.user_id), run_id=str(run_id))
+
+    [span] = exporter.get_finished_spans()
+    events = [event for event in span.events if event.name.startswith("planning.")]
+    assert [event.name for event in events] == [
+        "planning.first_draft_published", "planning.result_persisted",
+    ]
+    assert dict(events[-1].attributes) == {
+        "tripilot.result.no_change": False, "tripilot.result_version_id": str(version_id),
+    }
+    assert "PRIVATE_DRAFT" not in span.to_json()

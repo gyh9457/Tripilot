@@ -190,12 +190,15 @@ async def test_generate_drops_non_whitelisted_cover_image(monkeypatch):
     assert result.days[0].cover_image is None
 
 
-async def test_generation_previews_a_complete_day_before_model_finishes(monkeypatch):
+async def test_generation_previews_a_complete_day_before_model_finishes(monkeypatch, trace_recorder):
     from unittest.mock import AsyncMock
 
     from litellm import ModelResponseStream
 
     from src.infrastructure.llm.plan_preview import plan_preview
+
+    tracer, exporter = trace_recorder
+    monkeypatch.setattr(client, "tracer", tracer)
 
     @contextlib.asynccontextmanager
     async def permit(_):
@@ -223,6 +226,8 @@ async def test_generation_previews_a_complete_day_before_model_finishes(monkeypa
             before = publish.await_count
             day_json = json.dumps(first)
             yield ModelResponseStream(model="test", choices=[
+                {"index": 0, "delta": {"content": " ", "reasoning_content": "PRIVATE_REASONING"}}])
+            yield ModelResponseStream(model="test", choices=[
                 {"index": 0, "delta": {"content": '{"days":[' + day_json[:-1]}}])
             assert publish.await_count == before
             yield ModelResponseStream(model="test", choices=[
@@ -244,3 +249,19 @@ async def test_generation_previews_a_complete_day_before_model_finishes(monkeypa
 
     assert calls == 2
     assert [day.items[0].name for day in trip.days] == ["明治神宫", "晴空塔", "上野公园"]
+    spans = exporter.get_finished_spans()
+    assert len(spans) == 2
+    for span in spans:
+        events = [event for event in span.events if event.name.startswith("planning.stream.")]
+        assert [event.name for event in events] == [
+            "planning.stream.request_started",
+            "planning.stream.first_content",
+            "planning.stream.first_candidate_ready",
+            "planning.stream.ended",
+        ]
+        assert dict(events[2].attributes) == {"kind": "day"}
+        assert [event.timestamp for event in events] == sorted(event.timestamp for event in events)
+        rendered = span.to_json()
+        assert "PRIVATE_REASONING" not in rendered
+        assert "浅草寺" not in rendered
+        assert "明治神宫" not in rendered

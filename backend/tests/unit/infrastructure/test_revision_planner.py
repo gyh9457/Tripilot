@@ -182,7 +182,7 @@ def test_fake_poi_identity_and_indoor_validation_matrix(
     assert snapshot_trip(trip) == before
 
 
-async def test_partial_planner_previews_only_candidates_inside_revision_scope(monkeypatch):
+async def test_partial_planner_previews_only_candidates_inside_revision_scope(monkeypatch, trace_recorder):
     from litellm import ModelResponseStream
 
     from src.domain.services.itinerary_revision import resolve_revision
@@ -201,6 +201,8 @@ async def test_partial_planner_previews_only_candidates_inside_revision_scope(mo
     scope = resolve_revision(trip, "第一天下午换成咖啡馆").scope
     assert scope is not None
     publish = AsyncMock()
+    tracer, exporter = trace_recorder
+    monkeypatch.setattr(client, "tracer", tracer)
 
     async def supplier(**kwargs):
         assert kwargs["stream"]
@@ -236,3 +238,8 @@ async def test_partial_planner_previews_only_candidates_inside_revision_scope(mo
 
     assert result.trip.days[0].items[0].name == "咖啡馆"
     assert trip.days[0].items[0].name == "公园"
+    [candidate] = [
+        event for span in exporter.get_finished_spans() for event in span.events
+        if event.name == "planning.stream.first_candidate_ready"
+    ]
+    assert dict(candidate.attributes) == {"kind": "revision_item"}

@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from opentelemetry import trace
 from pydantic import ValidationError
 
 from src.domain.services.itinerary_revision import HOTEL_TYPES, PERIODS
@@ -107,6 +108,7 @@ class PlanPreview:
                 self.closed = True
                 return
             self.buffer = self.buffer[end:]
+            first_candidate = not self.days
             try:
                 if self.revision_scope is None:
                     day = DayPlan.model_validate(candidate)
@@ -124,6 +126,10 @@ class PlanPreview:
                     items.append(preview)
             except ValidationError:
                 continue
+            if first_candidate:
+                trace.get_current_span().add_event("planning.stream.first_candidate_ready", {
+                    "kind": "revision_item" if self.revision_scope is not None else "day",
+                })
             await self.publish([
                 {"day_number": number, "items": list(items)}
                 for number, items in sorted(self.days.items())
