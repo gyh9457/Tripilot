@@ -217,21 +217,33 @@ def _hours_on_date(facts, visit):
     return selected, unknowns
 
 
-def validate_knowledge(plan, bundle, query):
+@dataclass(frozen=True)
+class KnowledgeIssue:
+    rule_code: str
+    feedback: str
+
+
+def validate_knowledge(plan, bundle, query) -> list[str]:
+    return [issue.feedback for issue in validate_knowledge_issues(plan, bundle, query)]
+
+
+def validate_knowledge_issues(plan, bundle, query) -> list[KnowledgeIssue]:
     for day in plan.days:
         for item in day.items:
             item.knowledge_evidence = []
             item.knowledge_unknowns = []
     if not bundle.enabled:
         return []
-    errors = []
+    errors: list[KnowledgeIssue] = []
     for day in plan.days:
         rows = bundle.by_date.get(day.date or '', [])
         ids = {row['citation_id']: row for row in rows}
         try:
             visit = date.fromisoformat(day.date) if day.date else None
         except ValueError:
-            errors.append(f'日期格式无效：{day.date}，请使用YYYY-MM-DD并保持原请求日期')
+            errors.append(KnowledgeIssue(
+                'knowledge.date_invalid', f'日期格式无效：{day.date}，请使用YYYY-MM-DD并保持原请求日期',
+            ))
             continue
         for item in day.items:
             item.knowledge_evidence = []
@@ -244,7 +256,9 @@ def validate_knowledge(plan, bundle, query):
                 row = ids.get(citation)
                 purpose = _citation_purpose(row, item.name) if row and not non_visit else None
                 if row is None or purpose is None:
-                    errors.append(f'{item.name}的引用不属于本次该景点证据：{citation}')
+                    errors.append(KnowledgeIssue(
+                        'knowledge.citation_invalid', f'{item.name}的引用不属于本次该景点证据：{citation}',
+                    ))
                 elif not any(saved['citation_id'] == citation for saved in cited):
                     saved = {**row, 'citation_purpose': purpose,
                              'citation_target': _primary_visit_name(item.name)}
@@ -252,7 +266,9 @@ def validate_knowledge(plan, bundle, query):
                         saved['facts'] = {'citation_scopes': row['facts']['citation_scopes']}
                     cited.append(saved)
             if matching and not any(row['citation_purpose'] == 'visit_rules' for row in cited):
-                errors.append(f'{item.name}缺少实际参观依据引用')
+                errors.append(KnowledgeIssue(
+                    'knowledge.citation_missing', f'{item.name}缺少实际参观依据引用',
+                ))
             item.knowledge_evidence = cited
             if _primary_visit_name(item.name) != item.name.strip():
                 item.knowledge_unknowns.append('参观依据仅适用于父景点，所含子设施专项开放、预约及通行条件需另行确认')
@@ -263,7 +279,10 @@ def validate_knowledge(plan, bundle, query):
                 item.knowledge_unknowns.append('官方资料更新时间未标明，出发前需核实现行规则')
             if (attraction is None and item.type in {'restaurant', 'meal', 'rest'}
                     and _has_visit_action(item.name + ' ' + item.description)):
-                errors.append(f'{item.name}混合用餐/休息与参观且参观目标不明确，请拆分为独立参观项目')
+                errors.append(KnowledgeIssue(
+                    'knowledge.visit_target_unclear',
+                    f'{item.name}混合用餐/休息与参观且参观目标不明确，请拆分为独立参观项目',
+                ))
             elif attraction is None and item.type not in {'activity', 'attraction', 'sightseeing'} and not restricted:
                 continue
             if not matching:
@@ -285,14 +304,19 @@ def validate_knowledge(plan, bundle, query):
                     item.knowledge_unknowns.append('官方未明确“重要节假日”的具体适用日期，特殊时段需按访问日期核对')
                 if visit is not None:
                     if visit.weekday() in facts.get('closed_weekdays', []):
-                        errors.append(f'{item.name}在{day.date}闭馆，应调整日期或景点')
+                        errors.append(KnowledgeIssue(
+                            'knowledge.closed_weekday', f'{item.name}在{day.date}闭馆，应调整日期或景点',
+                        ))
                     if ('new_year_eve' in facts.get('closed_lunar_holidays', [])
                             or '除夕闭馆' in condition):
                         eve = is_lunar_new_year_eve(visit)
                         if eve is None:
                             item.knowledge_unknowns.append('访问日期超出支持的农历范围，除夕闭馆规则尚未核对')
                         elif eve and not facts.get('conflict'):
-                            errors.append(f'{item.name}在{day.date}为除夕，官方规则闭馆，应调整日期或景点')
+                            errors.append(KnowledgeIssue(
+                                'knowledge.closed_new_year_eve',
+                                f'{item.name}在{day.date}为除夕，官方规则闭馆，应调整日期或景点',
+                            ))
                 facts, unknowns = _hours_on_date(facts, visit)
                 item.knowledge_unknowns.extend(unknowns)
                 if facts.get('conflict'):
@@ -309,25 +333,40 @@ def validate_knowledge(plan, bundle, query):
                     start, end = parsed_time(item.start_time), parsed_time(item.end_time)
                     opening, closing, entry = (parsed_time(facts.get(k)) for k in ('opening_time', 'closing_time', 'last_entry'))
                 except ValueError:
-                    errors.append(f'{item.name}时间格式无效，无法核对参观条件')
+                    errors.append(KnowledgeIssue(
+                        'knowledge.time_invalid', f'{item.name}时间格式无效，无法核对参观条件',
+                    ))
                     continue
                 if facts and (start is None or end is None):
-                    errors.append(f'{item.name}缺少起止时间，无法核对参观条件')
+                    errors.append(KnowledgeIssue(
+                        'knowledge.time_missing', f'{item.name}缺少起止时间，无法核对参观条件',
+                    ))
                 if start and end and start >= end:
-                    errors.append(f'{item.name}参观起止时间无效')
+                    errors.append(KnowledgeIssue(
+                        'knowledge.time_order_invalid', f'{item.name}参观起止时间无效',
+                    ))
                 if opening and start and start < opening:
-                    errors.append(f'{item.name}安排早于开放时间{opening}')
+                    errors.append(KnowledgeIssue(
+                        'knowledge.before_opening', f'{item.name}安排早于开放时间{opening}',
+                    ))
                 if closing and end and end > closing:
-                    errors.append(f'{item.name}安排晚于关闭时间{closing}')
+                    errors.append(KnowledgeIssue(
+                        'knowledge.after_closing', f'{item.name}安排晚于关闭时间{closing}',
+                    ))
                 if entry and start and start >= entry:
-                    errors.append(f'{item.name}安排晚于停止入馆时间{entry}')
+                    errors.append(KnowledgeIssue(
+                        'knowledge.after_last_entry', f'{item.name}安排晚于停止入馆时间{entry}',
+                    ))
                 if facts.get('reservation_required'):
                     item.knowledge_unknowns.append('需提前预约；当前预约状态和余量未确认')
                 access = access or facts.get('full_route_wheelchair_accessible') is True
             if not access:
                 item.knowledge_unknowns.append('未获得覆盖具体路段的全程轮椅通行证据')
                 if hard_accessibility(query):
-                    errors.append(f'{item.name}缺少全程轮椅通行证据，请先确认是否接受待确认方案')
+                    errors.append(KnowledgeIssue(
+                        'knowledge.accessibility_unproven',
+                        f'{item.name}缺少全程轮椅通行证据，请先确认是否接受待确认方案',
+                    ))
     return errors
 
 

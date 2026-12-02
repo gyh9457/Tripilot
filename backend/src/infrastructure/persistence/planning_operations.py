@@ -2,6 +2,7 @@
 import logging
 import os
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4, uuid5, uuid7
 from copy import deepcopy
@@ -14,8 +15,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from src.application.operation_identity import fingerprint
 from src.domain.entities.conversation import Message, MessageRole, MessageType
 from src.domain.exceptions import ConversationNotFoundError, PlanningAdmissionError
-from src.domain.interfaces.planning_operations import ACTIVE_STATES, PlanningOperation
+from src.domain.interfaces.planning_operations import (
+    ACTIVE_STATES,
+    TERMINAL_STATES,
+    PlanningOperation,
+)
 from src.infrastructure.config import settings
+from src.infrastructure.observability.tracing import current_trace_id
 from src.infrastructure.persistence.conversation_repository import _message_to_model
 from src.infrastructure.persistence.database import bounded_session, get_session_factory
 from src.infrastructure.persistence.models import (
@@ -33,6 +39,17 @@ from src.infrastructure.persistence.trip_repository import _trip_to_model
 logger = logging.getLogger(__name__)
 
 PROCESS_OWNER = os.getenv("PLANNING_OWNER_INSTANCE") or str(uuid4())
+
+
+@dataclass(frozen=True)
+class _PlanningTransition:
+    state: str
+    operation_id: UUID
+    run_id: UUID | None
+    queue_seconds: float | None = None
+    execution_seconds: float | None = None
+    cancel_seconds: float | None = None
+    error_code: str | None = None
 
 
 def now_utc():
@@ -71,9 +88,20 @@ class SQLPlanningOperations:
                 record_planning_admission,
                 record_planning_transition,
             )
-            for state, queue_seconds, execution_seconds, operation_id, run_id, cancel_seconds in session.info.get("planning_transitions", []):
-                record_planning_transition(state, queue_seconds=queue_seconds, execution_seconds=execution_seconds, cancel_seconds=cancel_seconds)
-                logger.info("planning.transition operation_id=%s run_id=%s state=%s", operation_id, run_id, state)
+            for transition in session.info.get("planning_transitions", []):
+                record_planning_transition(
+                    transition.state, queue_seconds=transition.queue_seconds,
+                    execution_seconds=transition.execution_seconds,
+                    cancel_seconds=transition.cancel_seconds,
+                )
+                details = ""
+                if transition.state in TERMINAL_STATES:
+                    details = f" error_code={transition.error_code or 'none'}"
+                    trace_id = current_trace_id()
+                    if trace_id is not None:
+                        details += f" trace_id={trace_id}"
+                logger.info("planning.transition operation_id=%s run_id=%s state=%s%s",
+                            transition.operation_id, transition.run_id, transition.state, details)
             for event in session.info.get("activity_notifications", []):
                 try:
                     from src.infrastructure.persistence.planning_activity import publish_activity
@@ -123,7 +151,9 @@ class SQLPlanningOperations:
                 if op.state in ("dispatch_pending", "queued") and op.owner_instance is None:
                     await self._finish(session, op, run, "cancelled", safe_error("operation_cancelled"))
                 else:
-                    session.info.setdefault("planning_transitions", []).append(("cancel_requested", None, None, op.operation_id, op.run_id, None))
+                    session.info.setdefault("planning_transitions", []).append(
+                        _PlanningTransition("cancel_requested", op.operation_id, op.run_id)
+                    )
                     op.state = "cancel_requested"
                     if run:
                         run.state = "cancel_requested"
@@ -302,8 +332,12 @@ class SQLPlanningOperations:
             run.state, run.error, run.finished_at, run.owner_instance = state, error, op.finished_at, None
         queue_seconds = (run.started_at - run.created_at).total_seconds() if run and run.started_at else None
         execution_seconds = (run.finished_at - run.started_at).total_seconds() if run and run.started_at else None
-        session.info.setdefault("planning_transitions", []).append((state, queue_seconds, execution_seconds, op.operation_id, op.run_id,
-            (op.finished_at - op.cancel_requested_at).total_seconds() if op.cancel_requested_at else None))
+        cancel_seconds = (op.finished_at - op.cancel_requested_at).total_seconds() if op.cancel_requested_at else None
+        session.info.setdefault("planning_transitions", []).append(_PlanningTransition(
+            state, op.operation_id, op.run_id, queue_seconds=queue_seconds,
+            execution_seconds=execution_seconds, cancel_seconds=cancel_seconds,
+            error_code=error.get("error") if error else None,
+        ))
         if error and state != "cancelled" and op.trip_id and op.conversation_id:
             content = error.get("message", "行程生成失败，请重试。")
             if (op.revision or {}).get("mode") == "partial":

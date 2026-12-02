@@ -145,7 +145,25 @@ done
 
 当前Worker实例心跳与消费证据分开：本实例就绪不等于可消费；消费能力必须由受控假任务queued→running/终态证明。常规检查不作付费或真实地图调用，model/mcp默认not_checked；DNS/TLS连通也不能替代协议/授权/业务可用。对外ready被代理隐藏，不输出连接串/密钥/堆栈/内部拓扑。
 
-在可信终端复用 `docker compose ... logs --no-color --tail 200 --since 10m api worker`，按operation_id→run_id→owner及有条件可用的X-Trace-Id定位。已有OTLP禁用时不假定有trace平台；共享capacity快照取单采样/max，不相加。日志driver为local、10m×3，各服务recreate后才生效；它不限制PG/Redis/备份增长。
+在可信终端复用 `docker compose ... logs --no-color --tail 200 --since 10m api worker`。
+只有会话 ID 时，按[规划运行历史](planning-activity.md#查询与恢复)和故障时间找到对应的
+`trip_id`、`operation_id`、`run_id`。只有行程 ID 时，先从本人可见的行程详情取会话 ID，
+再按行程和时间筛选运行历史，避免把手动重试后的当前运行当成原故障。
+
+在日志中按 `operation_id` 或 `run_id` 找 `planning.transition`。终态日志在事务提交后写出，
+含已落库的 `state`、`error_code` 和有上下文时的 `trace_id`。用该 ID 或原始触发请求的
+`X-Trace-Id` 打开 Jaeger。缺少 ID 时，按故障时间和 `trip.id` 查找
+`tripilot-worker` 的 `process generate_itinerary`，核对 span 上的操作和运行标识。
+事后状态查询的 `X-Trace-Id` 对应查询本身。关闭 OTLP、未采样或链路已过期时，以持久化终态和规划活动为准。
+
+整程生成在 `langgraph.generate` 和 `langgraph.validate` 上写出 `validation.result`。
+`attempt=1` 是首轮，`attempt=2` 是自动修正。查看 `stage`（`json`、`schema`、
+`itinerary`、`knowledge`）、`outcome`、`error_count` 和固定的 `rule_codes`，定位被拒绝的阶段。
+`tool_loop.limit_reached` 表示地图工具轮次耗尽时模型仍在请求工具。修正活动的成功表示模型已返回。
+修正结果是否通过，继续查看该轮的校验事件和业务终态。
+
+共享capacity快照取单采样/max，不相加。日志driver为local、10m×3，各服务recreate后才生效。
+它不限制PG/Redis/备份增长。
 
 | 故障 | 定位与解除后的核对 |
 |---|---|

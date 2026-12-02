@@ -4,16 +4,20 @@ import contextlib
 import json
 from datetime import date
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from src.domain.entities.trip import Trip
 from src.domain.value_objects.date_range import DateRange
 from src.domain.value_objects.destination import Destination
 from src.domain.value_objects.generation_progress import GenerationStage
 from src.domain.value_objects.planning_context import ContextMessage, PlanningContext
-from src.infrastructure.llm import client, mcp_bridge
+from src.infrastructure.llm import client, graph, mcp_bridge
 from src.infrastructure.llm.graph import (
     MAX_CONSECUTIVE_TOOL_FAILURES,
     MAX_TOOL_STEPS,
@@ -21,6 +25,8 @@ from src.infrastructure.llm.graph import (
     _run_tool_loop,
     plan_itinerary,
 )
+from src.infrastructure.llm.knowledge import KnowledgeBundle
+from src.infrastructure.observability.diagnostics import RedactingSpanExporter
 from tests.map_tools import execution, schemas
 
 
@@ -151,6 +157,132 @@ def patch_open_session(monkeypatch: pytest.MonkeyPatch, session: Any) -> None:
 
 
 # --- 测试 ---
+
+
+@pytest.fixture
+def graph_spans(monkeypatch):
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(RedactingSpanExporter(exporter)))
+    # The decorators captured this proxy at import time.
+    monkeypatch.setattr(graph.tracer, "_real_tracer", provider.get_tracer("test"))
+    return exporter
+
+
+def validation_events(exporter):
+    return {
+        (event.attributes["attempt"], event.attributes["stage"]): event.attributes
+        for span in exporter.get_finished_spans()
+        for event in span.events
+        if event.name == "validation.result"
+    }
+
+
+@pytest.mark.parametrize(
+    ("first_reply", "rejected_stage", "code"),
+    [
+        ("", "json", "json.empty_output"),
+        ("SYNTHETIC_PRIVATE_RESPONSE", "json", "json.invalid"),
+        ('{"input":"SYNTHETIC_PRIVATE_RESPONSE"}', "schema", "schema.missing_field"),
+        ('{"days":"SYNTHETIC_PRIVATE_RESPONSE"}', "schema", "schema.expected_list"),
+        ('{"days":[{"day_number":"SYNTHETIC_PRIVATE_RESPONSE"}]}', "schema", "schema.expected_integer"),
+        ('{"days":[{"items":[{"name":123}]}]}', "schema", "schema.expected_string"),
+    ],
+)
+async def test_exported_validation_identifies_rejected_output_and_successful_repair(
+    monkeypatch, graph_spans, first_reply, rejected_stage, code,
+):
+    patch_open_session(monkeypatch, None)
+    patch_llm_chat(monkeypatch, [_Resp(first_reply), _Resp(SAMPLE_JSON)])
+
+    plan, _ = await plan_itinerary(make_trip())
+
+    assert len(plan.days) == 3
+    events = validation_events(graph_spans)
+    assert events[1, rejected_stage]["outcome"] == "rejected"
+    assert events[1, rejected_stage]["rule_codes"] == (code,)
+    assert events[1, "itinerary"]["outcome"] == "skipped"
+    assert events[2, "json"]["outcome"] == "passed"
+    assert events[2, "schema"]["outcome"] == "passed"
+    assert events[2, "itinerary"]["outcome"] == "passed"
+    assert events[2, "knowledge"]["outcome"] == "skipped"
+    exported = "\n".join(span.to_json() for span in graph_spans.get_finished_spans())
+    assert "SYNTHETIC_PRIVATE_RESPONSE" not in exported
+
+
+async def test_exported_validation_distinguishes_itinerary_and_knowledge_rejections(
+    monkeypatch, graph_spans,
+):
+    patch_open_session(monkeypatch, None)
+    monkeypatch.setattr(graph, "gather_knowledge", AsyncMock(return_value=KnowledgeBundle({})))
+    first = json.dumps({"days": [_day(1, "浅草寺")]})
+    corrected = json.loads(SAMPLE_JSON)
+    item = corrected["days"][1]["items"][0]
+    item["citation_ids"] = ["SYNTHETIC_PRIVATE_CITATION", "another-private-citation"]
+    calls = patch_llm_chat(monkeypatch, [_Resp(first), _Resp(json.dumps(corrected))])
+
+    with pytest.raises(graph.ItineraryPlanError, match="SYNTHETIC_PRIVATE_CITATION"):
+        await plan_itinerary(make_trip())
+
+    assert "实际输出了 1 天" in calls[1]["messages"][-1]["content"]
+    events = validation_events(graph_spans)
+    assert events[1, "itinerary"]["rule_codes"] == ("itinerary.day_count_mismatch",)
+    assert events[2, "schema"]["outcome"] == "passed"
+    assert events[2, "itinerary"]["outcome"] == "passed"
+    assert events[2, "knowledge"]["outcome"] == "rejected"
+    assert events[2, "knowledge"]["rule_codes"] == ("knowledge.citation_invalid",)
+    assert events[2, "knowledge"]["error_count"] == 2
+    exported = "\n".join(span.to_json() for span in graph_spans.get_finished_spans())
+    assert "SYNTHETIC_PRIVATE_CITATION" not in exported
+
+
+@pytest.mark.parametrize("ending", ["limit_reached", "finished", "circuit_breaker"])
+async def test_exported_tool_loop_distinguishes_why_it_ended(monkeypatch, graph_spans, ending):
+    calls = [_ToolCall("c", "maps_text_search", {"keywords": "东京"})]
+    pending = _Resp("", calls)
+    final = _Resp(SAMPLE_JSON)
+    if ending == "limit_reached":
+        responses = [pending] * (MAX_TOOL_STEPS + 1) + [final]
+    elif ending == "circuit_breaker":
+        responses = [pending] * MAX_CONSECUTIVE_TOOL_FAILURES + [final]
+    else:
+        responses = [pending] * MAX_TOOL_STEPS + [final]
+    model_calls = patch_llm_chat(monkeypatch, responses)
+    tool_result = "" if ending == "circuit_breaker" else "SYNTHETIC_PRIVATE_TOOL_RESULT"
+    patch_open_session(monkeypatch, _FakeMcpSession(lambda _name, _args: tool_result))
+    context = PlanningContext(
+        history=(),
+        latest_user_text="SYNTHETIC_PRIVATE_USER_REQUEST",
+        trip_summary=None,
+    )
+
+    plan, _ = await plan_itinerary(make_trip(), context)
+
+    assert len(plan.days) == 3
+    events = [
+        event for span in graph_spans.get_finished_spans() if span.name == "langgraph.generate"
+        for event in span.events
+    ]
+    limit_events = [event for event in events if event.name == "tool_loop.limit_reached"]
+    if ending == "limit_reached":
+        [limit_event] = limit_events
+        assert limit_event.attributes == {
+            "attempt": 1, "steps": MAX_TOOL_STEPS, "max_steps": MAX_TOOL_STEPS,
+        }
+        assert events.index(limit_event) < next(
+            index for index, event in enumerate(events) if event.name == "validation.result"
+        )
+    else:
+        assert not limit_events
+    assert any(event.name == "circuit_breaker.open" for event in events) == (
+        ending == "circuit_breaker"
+    )
+    assert "SYNTHETIC_PRIVATE_USER_REQUEST" in repr(model_calls)
+    if tool_result:
+        assert tool_result in repr(model_calls)
+    exported = "\n".join(span.to_json() for span in graph_spans.get_finished_spans())
+    assert "SYNTHETIC_PRIVATE_USER_REQUEST" not in exported
+    assert "SYNTHETIC_PRIVATE_TOOL_RESULT" not in exported
 
 
 async def test_pure_model_reports_generation_and_validation_without_map(monkeypatch):

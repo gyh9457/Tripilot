@@ -386,13 +386,13 @@ async def test_date_instructions_do_not_turn_accessibility_information_into_requ
     gather = AsyncMock(return_value=KnowledgeBundle({}))
     monkeypatch.setattr(graph, 'gather_knowledge', gather)
     checked = []
-    from src.infrastructure.llm.knowledge import hard_accessibility
+    from src.infrastructure.llm.knowledge import KnowledgeIssue, hard_accessibility
 
     def validate(plan, bundle, query):
         checked.append(query)
-        return ['误判硬性无障碍'] if hard_accessibility(query) else []
+        return [KnowledgeIssue('test.hard_accessibility', '误判硬性无障碍')] if hard_accessibility(query) else []
 
-    monkeypatch.setattr(graph, 'validate_knowledge', validate)
+    monkeypatch.setattr(graph, 'validate_knowledge_issues', validate)
     context = PlanningContext(history=(), trip_summary=None, latest_user_text='无障碍信息未知就注明')
     await graph.plan_itinerary(_trip(), context)
     assert checked == ['无障碍信息未知就注明']

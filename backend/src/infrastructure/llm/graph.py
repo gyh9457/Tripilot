@@ -17,13 +17,16 @@ from src.domain.exceptions import ModelAdmissionError
 
 import json
 import logging
+from collections.abc import Sequence
 from contextlib import AsyncExitStack
+from datetime import timedelta
 from typing import Any, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from opentelemetry import trace
 from pydantic import ValidationError
+from pydantic_core import ErrorDetails
 
 from src.domain.entities.trip import Trip
 from src.domain.interfaces.mcp import McpToolProvider
@@ -34,8 +37,9 @@ from src.infrastructure.llm import client
 from src.infrastructure.llm.knowledge import (
     KNOWLEDGE_RULES,
     KnowledgeBundle,
+    KnowledgeIssue,
     gather_knowledge,
-    validate_knowledge,
+    validate_knowledge_issues,
 )
 from src.infrastructure.llm.map_tool_policy import PolicyError, available_tools, validate_arguments
 from src.infrastructure.llm.mcp_bridge import amap_bridge, reject_tool_request
@@ -71,6 +75,17 @@ tracer = trace.get_tracer(__name__)
 
 # 单次回传的错误条数上限,避免异常输出把 prompt 撑爆。
 _MAX_ERRORS_IN_FEEDBACK = 10
+
+_SCHEMA_ERROR_CODES = {
+    "missing": "schema.missing_field",
+    "list_type": "schema.expected_list",
+    "model_type": "schema.expected_object",
+    "dict_type": "schema.expected_object",
+    "string_type": "schema.expected_string",
+    "int_type": "schema.expected_integer",
+    "int_parsing": "schema.expected_integer",
+    "int_from_float": "schema.expected_integer",
+}
 
 _FEEDBACK_HEADER = "\n\n上一次的输出未通过校验,请修正以下问题后重新输出完整的 JSON:\n"
 
@@ -114,12 +129,25 @@ class _McpToolError(Exception):
     """Only errors raised by a map tool can select the map fallback."""
 
 
-def _validation_messages(exc: ValidationError) -> list[str]:
+def _validation_messages(details: list[ErrorDetails]) -> list[str]:
     messages = []
-    for err in exc.errors():
+    for err in details[:_MAX_ERRORS_IN_FEEDBACK]:
         field = ".".join(str(part) for part in err["loc"])
         messages.append(f"{field}: {err['msg']}" if field else err["msg"])
-    return messages[:_MAX_ERRORS_IN_FEEDBACK]
+    return messages
+
+
+def _record_validation(attempt: int, stage: str, rule_codes: Sequence[str] | None = None) -> None:
+    outcome = "skipped"
+    if rule_codes is not None:
+        outcome = "rejected" if rule_codes else "passed"
+    trace.get_current_span().add_event("validation.result", {
+        "attempt": attempt,
+        "stage": stage,
+        "outcome": outcome,
+        "error_count": len(rule_codes or ()),
+        "rule_codes": tuple(dict.fromkeys(rule_codes or ())),
+    })
 
 
 def _format_errors(errors: list[str]) -> str:
@@ -166,6 +194,7 @@ async def _run_tool_loop(
     messages: list[dict], tool_schemas: list[dict], mcp: McpToolProvider,
     progress: ProgressCallback | None = None,
     *, prompt_tracking: PromptCall | None = None,
+    planning_attempt: int | None = None,
 ) -> str:
     """驱动「模型 → 工具 → 回填」循环，返回最终模型文本。
 
@@ -250,7 +279,14 @@ async def _run_tool_loop(
         resp = await client.llm_chat(messages, tools=tool_schemas, prompt_tracking=(
             PromptCall(prompt_tracking.identity, 'tool_continuation') if prompt_tracking else None))
         steps += 1
-    return resp.choices[0].message.content or ""
+    final_message = resp.choices[0].message
+    if planning_attempt is not None and steps == MAX_TOOL_STEPS and final_message.tool_calls:
+        trace.get_current_span().add_event("tool_loop.limit_reached", {
+            "attempt": planning_attempt,
+            "steps": steps,
+            "max_steps": MAX_TOOL_STEPS,
+        })
+    return final_message.content or ""
 
 
 async def _pack_result(
@@ -259,13 +295,29 @@ async def _pack_result(
     await phase('validating')
     if progress is not None:
         await progress(GenerationStage.VALIDATING)
+    attempt = attempts + 1
     plan: TripPlan | None = None
     errors: list[str] = []
     try:
         plan = TripPlan.model_validate_json(raw)
     except ValidationError as exc:
-        errors = [f"输出不符合约定格式:{msg}" for msg in _validation_messages(exc)]
-    return {"plan": plan, "errors": errors, "attempts": attempts + 1}
+        details = exc.errors(include_url=False, include_context=False, include_input=False)
+        errors = [f"输出不符合约定格式:{msg}" for msg in _validation_messages(details)]
+        if details[0]["type"] == "json_invalid":
+            code = "json.invalid" if raw.strip() else "json.empty_output"
+            _record_validation(attempt, "json", [code])
+            _record_validation(attempt, "schema")
+        else:
+            schema_codes = [
+                _SCHEMA_ERROR_CODES.get(detail["type"], "schema.invalid_structure")
+                for detail in details
+            ]
+            _record_validation(attempt, "json", [])
+            _record_validation(attempt, "schema", schema_codes)
+    else:
+        _record_validation(attempt, "json", [])
+        _record_validation(attempt, "schema", [])
+    return {"plan": plan, "errors": errors, "attempts": attempt}
 
 
 @tracer.start_as_current_span("langgraph.generate", record_exception=False)
@@ -335,8 +387,11 @@ async def _generate(state: PlanState) -> dict[str, Any]:
             try:
                 authorization = build_tool_data_authorization(context, state["trip"])
                 with tool_data_authorization_scope(authorization):
-                    content = await _run_tool_loop(messages, tool_schemas, mcp, progress,
-                                                   prompt_tracking=PromptCall(identity))
+                    content = await _run_tool_loop(
+                        messages, tool_schemas, mcp, progress,
+                        prompt_tracking=PromptCall(identity),
+                        planning_attempt=state["attempts"] + 1,
+                    )
             except _McpToolError:
                 map_error = True
     finally:
@@ -372,30 +427,46 @@ async def _generate(state: PlanState) -> dict[str, Any]:
 @tracer.start_as_current_span("langgraph.validate", record_exception=False)
 async def _validate(state: PlanState) -> dict[str, Any]:
     plan = state["plan"]
+    attempt = state["attempts"]
     if plan is None:
+        _record_validation(attempt, "itinerary")
+        _record_validation(attempt, "knowledge")
         return {}  # 解析已失败,保留 _generate 收集的错误
 
     trip = state["trip"]
-    errors: list[str] = []
+    itinerary_issues: list[tuple[str, str]] = []
     if not plan.days:
-        errors.append("行程至少要有 1 天")
+        itinerary_issues.append(("itinerary.days_empty", "行程至少要有 1 天"))
     elif len(plan.days) != trip.date_range.num_days:
-        errors.append(f"行程应为 {trip.date_range.num_days} 天,实际输出了 {len(plan.days)} 天")
+        itinerary_issues.append((
+            "itinerary.day_count_mismatch",
+            f"行程应为 {trip.date_range.num_days} 天,实际输出了 {len(plan.days)} 天",
+        ))
     for idx, day in enumerate(plan.days, 1):
         if not day.items:
-            errors.append(f"第 {idx} 天没有任何安排,请至少安排 1 个地点")
+            itinerary_issues.append((
+                "itinerary.day_items_empty", f"第 {idx} 天没有任何安排,请至少安排 1 个地点",
+            ))
+    _record_validation(attempt, "itinerary", [code for code, _ in itinerary_issues])
 
     knowledge = state.get('knowledge')
+    knowledge_enabled = knowledge is not None and knowledge.enabled
+    knowledge_issues: list[KnowledgeIssue] = []
+    if knowledge_enabled:
+        for idx, day in enumerate(plan.days):
+            expected = (trip.date_range.start_date + timedelta(days=idx)).isoformat()
+            if day.date is None:
+                day.date = expected
+            elif day.date != expected:
+                knowledge_issues.append(KnowledgeIssue(
+                    'knowledge.date_mismatch', f'第{idx + 1}天日期应为{expected}，不能改变日期绕过参观条件',
+                ))
     if knowledge is not None:
-        if knowledge.enabled:
-            from datetime import timedelta
-            for idx, day in enumerate(plan.days):
-                expected = (trip.date_range.start_date + timedelta(days=idx)).isoformat()
-                if day.date is None:
-                    day.date = expected
-                elif day.date != expected:
-                    errors.append(f'第{idx + 1}天日期应为{expected}，不能改变日期绕过参观条件')
-        errors.extend(validate_knowledge(plan, knowledge, state.get('knowledge_query', '')))
+        knowledge_issues.extend(validate_knowledge_issues(plan, knowledge, state.get('knowledge_query', '')))
+    knowledge_codes = [issue.rule_code for issue in knowledge_issues] if knowledge_enabled else None
+    _record_validation(attempt, "knowledge", knowledge_codes)
+    errors = [feedback for _, feedback in itinerary_issues]
+    errors.extend(issue.feedback for issue in knowledge_issues)
     trace.get_current_span().set_attribute("tripilot.validation.error_count", len(errors))
     return {"errors": errors}
 

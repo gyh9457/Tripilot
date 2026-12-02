@@ -1,9 +1,11 @@
 """Real PostgreSQL admission, fencing and recovery contracts."""
 import asyncio
+import logging
 from datetime import datetime, timedelta, UTC
 from uuid import uuid4
 
 import pytest
+from opentelemetry.sdk.trace import TracerProvider
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy import select
 
@@ -25,6 +27,78 @@ async def identity(operations):
         await session.flush()
         session.add(ConversationModel(id=conversation_id, user_id=user_id))
     return user_id, conversation_id
+
+
+@pytest.mark.parametrize(
+    ("requested_state", "terminal_state", "terminal_code", "with_trace"),
+    [
+        ("failed", "failed", "planning_failed", True),
+        ("timed_out", "timed_out", "operation_timeout", False),
+        ("failed", "cancelled", "operation_cancelled", True),
+    ],
+)
+async def test_committed_run_transition_logs_safe_correlation(
+    operations, monkeypatch, caplog, requested_state, terminal_state, terminal_code, with_trace,
+):
+    from contextlib import nullcontext
+    from datetime import date
+
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session
+
+    from src.domain.entities.trip import Trip
+    from src.domain.exceptions import PlanningAdmissionError
+    from src.domain.value_objects.date_range import DateRange
+    from src.domain.value_objects.destination import Destination
+
+    user, conversation = await identity(operations)
+    op_id = uuid4()
+    await operations.reserve(op_id, user, "create", conversation, {})
+    trip = Trip(user, Destination("Tokyo", "Japan"), DateRange(date(2026, 10, 1), date(2026, 10, 2)),
+                conversation_id=conversation)
+    staged = await operations.complete_response(op_id, {"trip": str(trip.id)}, 201, trip=trip)
+    assert await operations.claim_run(staged.run_id) == "claimed"
+    if terminal_state == "cancelled":
+        await operations.cancel(op_id, user)
+
+    logger = logging.getLogger("src.infrastructure.persistence.planning_operations")
+    monkeypatch.setattr(logger, "handlers", [caplog.handler])
+    monkeypatch.setattr(logger, "propagate", False)
+    tracer = TracerProvider().get_tracer("test")
+    worker_span = tracer.start_as_current_span("worker") if with_trace else nullcontext()
+    original_code = "operation_timeout" if requested_state == "timed_out" else "planning_failed"
+    failure = {"error": original_code, "message": "SYNTHETIC_PRIVATE_FAILURE_MESSAGE"}
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger=logger.name), worker_span as span:
+        if terminal_state == "failed":
+            def fail_outer_commit(session):
+                if not session.in_nested_transaction():
+                    raise OSError("synthetic commit failure")
+
+            event.listen(Session, "before_commit", fail_outer_commit)
+            try:
+                with pytest.raises(PlanningAdmissionError) as exc:
+                    await operations.finish_run(staged.run_id, state=requested_state, error=failure)
+                assert exc.value.code == "admission_unavailable"
+            finally:
+                event.remove(Session, "before_commit", fail_outer_commit)
+            assert not caplog.messages
+            assert (await operations.get(op_id, user)).state == "running"
+
+        assert await operations.finish_run(staged.run_id, state=requested_state, error=failure)
+        assert not await operations.finish_run(staged.run_id, state=requested_state, error=failure)
+
+    terminal = await operations.get(op_id, user)
+    assert terminal.state == terminal_state
+    assert terminal.error["error"] == terminal_code
+    [message] = [line for line in caplog.messages if line.startswith("planning.transition ")]
+    assert f"operation_id={op_id} run_id={staged.run_id} state={terminal.state}" in message
+    assert f"error_code={terminal_code}" in message
+    if span is None:
+        assert "trace_id=" not in message
+    else:
+        assert f"trace_id={span.get_span_context().trace_id:032x}" in message
+    assert "SYNTHETIC_PRIVATE_FAILURE_MESSAGE" not in caplog.text
 
 
 @pytest.mark.asyncio
