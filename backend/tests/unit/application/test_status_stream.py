@@ -1,3 +1,4 @@
+import contextlib
 import json
 from typing import cast
 from uuid import uuid4
@@ -263,3 +264,31 @@ async def test_activity_stream_preserves_independent_out_of_order_seq_and_isolat
     message=await anext(stream)
     assert 'event: activity' in message and '"seq": 4' in message
     await stream.aclose()
+
+
+async def test_status_stream_replays_latest_draft_and_forwards_repair_only_for_current_run():
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    trip_id, run_id = uuid4(), uuid7()
+    progress = RedisGenerationProgress(redis)
+    await progress.claim_run(trip_id, run_id)
+    original = [{"day_number": 1, "items": [{"name": "浅草寺"}]}]
+    repaired = [{"day_number": 1, "items": [{"name": "明治神宫"}]}]
+    assert await progress.publish_draft(trip_id, run_id, 1, original)
+
+    async with contextlib.aclosing(_status_stream(
+        trip_id, uuid4(), cast("TripUseCases", StubTrips(TripStatus.PLANNING)), redis,
+    )) as stream:
+        assert (await anext(stream)).startswith("event: status")
+        snapshot = await anext(stream)
+        assert snapshot.startswith("event: draft")
+        assert json.loads(snapshot.split("data: ")[1])["days"] == original
+        assert not await progress.publish_draft(trip_id, uuid7(), 2, original)
+        assert not await progress.publish_draft(trip_id, run_id, 1, original)
+        assert await progress.publish_draft(trip_id, run_id, 2, repaired)
+        assert json.loads((await anext(stream)).split("data: ")[1])["days"] == repaired
+        await progress.publish(trip_id, run_id, GenerationStage.COMPLETED, 3)
+        assert (await anext(stream)).startswith("event: progress")
+        assert '"operation_state": "succeeded"' in await anext(stream)
+        assert not await progress.publish_draft(trip_id, run_id, 4, repaired)
+        with pytest.raises(StopAsyncIteration):
+            await anext(stream)

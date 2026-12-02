@@ -188,3 +188,59 @@ async def test_generate_drops_non_whitelisted_cover_image(monkeypatch):
     result = await LiteLLMItineraryPlanner().generate(make_trip())
 
     assert result.days[0].cover_image is None
+
+
+async def test_generation_previews_a_complete_day_before_model_finishes(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from litellm import ModelResponseStream
+
+    from src.infrastructure.llm.plan_preview import plan_preview
+
+    @contextlib.asynccontextmanager
+    async def permit(_):
+        yield
+
+    @contextlib.asynccontextmanager
+    async def no_map():
+        yield None
+
+    publish = AsyncMock()
+    original = _day(1, "浅草寺")
+    repaired = _day(1, "明治神宫")
+    calls = 0
+
+    async def supplier(**kwargs):
+        nonlocal calls
+        assert kwargs["stream"]
+        calls += 1
+        first = original if calls == 1 else repaired
+        remainder = "]}" if calls == 1 else "," + ",".join(
+            json.dumps(day) for day in [_day(2, "晴空塔"), _day(3, "上野公园")]
+        ) + "]}"
+
+        async def chunks():
+            before = publish.await_count
+            day_json = json.dumps(first)
+            yield ModelResponseStream(model="test", choices=[
+                {"index": 0, "delta": {"content": '{"days":[' + day_json[:-1]}}])
+            assert publish.await_count == before
+            yield ModelResponseStream(model="test", choices=[
+                {"index": 0, "delta": {"content": day_json[-1:]}}])
+            assert publish.await_args.args[0][0]["items"][0]["name"] == first["items"][0]["name"]
+            assert len(publish.await_args.args[0]) == 1
+            yield ModelResponseStream(model="test", choices=[
+                {"index": 0, "delta": {"content": remainder}, "finish_reason": "stop"}])
+
+        return chunks()
+
+    monkeypatch.setattr(client, "_admit", AsyncMock(return_value="test"))
+    monkeypatch.setattr(client, "external_permit", permit)
+    monkeypatch.setattr(client, "_request", supplier)
+    monkeypatch.setattr(mcp_bridge.amap_bridge, "open_session", no_map)
+
+    with plan_preview(publish):
+        trip = await LiteLLMItineraryPlanner().generate(make_trip())
+
+    assert calls == 2
+    assert [day.items[0].name for day in trip.days] == ["明治神宫", "晴空塔", "上野公园"]

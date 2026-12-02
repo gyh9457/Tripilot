@@ -207,6 +207,17 @@ def _progress_sse_event(data: dict) -> str:
     return f"event: progress\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+def _generation_terminal_sse(trip_id: UUID, run_id: str, stage: str, status: TripStatus) -> str:
+    completed = stage == "completed"
+    return _sse_event({
+        "trip_id": str(trip_id),
+        "status": TripStatus.GENERATED.value if completed else status.value,
+        "failed": not completed,
+        "run_id": run_id,
+        "operation_state": "succeeded" if completed else "failed",
+    })
+
+
 async def _status_stream(
     trip_id: UUID,
     user_id: UUID,
@@ -220,6 +231,7 @@ async def _status_stream(
     pubsub = subscription_pubsub(redis)
     channel = RedisStatusPublisher.channel(trip_id)
     progress = RedisGenerationProgress(redis)
+    draft_channel = progress.draft_channel(trip_id)
     try:
         trip = await trips.get_trip(trip_id, user_id)
         planning = getattr(trips, "planning", None)
@@ -232,7 +244,7 @@ async def _status_stream(
                     "result_version_id": str(operation.result_version_id) if operation.result_version_id else None,
                     "no_change": operation.no_change})
                 return
-        await pubsub.subscribe(channel, progress.channel(trip_id), activity_channel(trip_id))
+        await pubsub.subscribe(channel, progress.channel(trip_id), activity_channel(trip_id), draft_channel)
         # generation-hardening D4：补 created_at，前端据此算「已等待 Xs」，
         # 刷新/重连后时间戳一致（避免本地计时归零跳变）。
         yield _sse_event(
@@ -246,7 +258,7 @@ async def _status_stream(
         partial_active = operation is not None and operation.revision and operation.revision.get('mode') == 'partial'
         if trip.status != TripStatus.PLANNING and not partial_active:
             return
-        expected_run = getattr(trip, "run_id", None)
+        expected_run = (operation.run_id if operation else None) or getattr(trip, "run_id", None)
         latest = await progress.snapshot(trip_id)
         if latest is not None and (expected_run is not None and latest.run_id != expected_run or await progress.current_run(trip_id) != latest.run_id):
             latest = None
@@ -255,18 +267,34 @@ async def _status_stream(
         if latest is not None:
             yield _progress_sse_event(latest.to_dict())
             if latest.stage.value in {"completed", "failed"}:
-                yield _sse_event({
-                    "trip_id": str(trip_id),
-                    "status": trip.status.value if partial_active else "GENERATED" if latest.stage.value == "completed" else "PLANNING",
-                    "failed": latest.stage.value == "failed",
-                    "run_id": str(latest.run_id),
-                    "operation_state": "succeeded" if latest.stage.value == "completed" else "failed",
-                })
+                yield _generation_terminal_sse(trip_id, str(latest.run_id), latest.stage.value, trip.status)
                 return
+        draft_run = expected_run or await progress.current_run(trip_id)
+        draft_seq = -1
+        if draft_run is not None and await progress.is_current(trip_id, draft_run):
+            draft = await progress.draft_snapshot(trip_id, draft_run)
+            if draft is not None:
+                draft_seq = draft["seq"]
+                yield f"event: draft\ndata: {json.dumps(draft, ensure_ascii=False)}\n\n"
         async for message in pubsub.listen():
             if message["type"] != "message":
                 continue
             payload = json.loads(message["data"])
+            if message["channel"] == draft_channel:
+                current_run = await progress.current_run(trip_id)
+                if (
+                    current_run is None
+                    or (expected_run is not None and current_run != expected_run)
+                    or payload.get("trip_id") != str(trip_id)
+                    or payload.get("run_id") != str(current_run)
+                    or type(payload.get("seq")) is not int
+                ):
+                    continue
+                if draft_run == current_run and payload["seq"] <= draft_seq:
+                    continue
+                draft_run, draft_seq = current_run, payload["seq"]
+                yield f"event: draft\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                continue
             if message['channel'] == activity_channel(trip_id):
                 current_run = expected_run or await progress.current_run(trip_id)
                 if payload.get('trip_id') != str(trip_id) or current_run is None or payload.get('run_id') != str(current_run):
@@ -288,6 +316,7 @@ async def _status_stream(
                 last_run, last_seq = payload["run_id"], payload["seq"]
                 yield _progress_sse_event(payload)
                 if payload["stage"] in {"completed", "failed"}:
+                    yield _generation_terminal_sse(trip_id, payload["run_id"], payload["stage"], trip.status)
                     return
                 continue
             if payload.get("run_id"):

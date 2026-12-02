@@ -62,6 +62,7 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
     from src.domain.entities.trip import TripStatus
     from src.domain.value_objects.generation_progress import GenerationStage
     from src.infrastructure.config import settings
+    from src.infrastructure.llm.plan_preview import plan_preview
     from src.infrastructure.observability.generation import generation_telemetry
     from src.infrastructure.observability.metrics import planning_metrics
     from src.infrastructure.persistence.planning_activity import SQLPlanningActivity
@@ -93,6 +94,15 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
             except Exception:  # noqa: BLE001, S110 - Progress publication is best effort after the DB claim.
                 pass
 
+    async def publish_draft(days):
+        nonlocal seq
+        seq += 1
+        try:
+            async with asyncio.timeout(0.5):
+                await progress.publish_draft(trip_id, run_id, seq, days)
+        except Exception:  # noqa: BLE001, S110 - Preview delivery is best effort.
+            pass
+
     with generation_telemetry() as stats, planning_metrics() as metrics:
         metrics.start()
         try:
@@ -120,11 +130,13 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
                             if version is None:
                                 raise PlanningAdmissionError('stale_itinerary_version', http_status=409)
                             trip = trip_from_snapshot(version['snapshot'])
-                        planned = await generate_revision(trip, op.revision, context, progress=report)
+                        with plan_preview(publish_draft, op.revision["scope"]):
+                            planned = await generate_revision(trip, op.revision, context, progress=report)
                         trip = planned.trip
                         revision_result = {'candidates': planned.candidates, 'indoor_evidence': planned.indoor_evidence}
                     else:
-                        trip = await LiteLLMItineraryPlanner().generate(trip, context, progress=report)
+                        with plan_preview(publish_draft):
+                            trip = await LiteLLMItineraryPlanner().generate(trip, context, progress=report)
                     trip.status = TripStatus.GENERATED
         except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001 - Every claimed run receives a durable safe terminal.
             error = failure(exc)
@@ -165,6 +177,12 @@ async def _durable_generate(ctx, trip_id, user_id, context, run_id):
             if committed:
                 if state != "cancelled":
                     await report(GenerationStage.COMPLETED if trip else GenerationStage.FAILED)
+                if progress is not None:
+                    try:
+                        async with asyncio.timeout(0.5):
+                            await progress.clear_draft(trip_id, run_id)
+                    except Exception:  # noqa: BLE001, S110 - The draft also expires automatically.
+                        pass
                 try:
                     final_trip = await SQLPlanningReads().trip(trip_id, user_id) if state == "cancelled" or op and op.revision and op.revision.get('mode') == 'partial' else trip
                     await RedisStatusPublisher().publish(trip_id, final_trip.status if final_trip else TripStatus.PLANNING, failed=trip is None and state != "cancelled", run_id=run_id, operation_state=terminal.state if terminal else None)

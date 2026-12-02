@@ -180,3 +180,59 @@ def test_fake_poi_identity_and_indoor_validation_matrix(
         with pytest.raises(RevisionValidationError):
             merge_revision(trip, scope, candidates, indoor_evidence=evidence)
     assert snapshot_trip(trip) == before
+
+
+async def test_partial_planner_previews_only_candidates_inside_revision_scope(monkeypatch):
+    from litellm import ModelResponseStream
+
+    from src.domain.services.itinerary_revision import resolve_revision
+    from src.infrastructure.llm import client, revision_planner
+    from src.infrastructure.llm.plan_preview import plan_preview
+
+    @asynccontextmanager
+    async def permit(_):
+        yield
+
+    @asynccontextmanager
+    async def no_map():
+        yield None
+
+    trip = baseline()
+    scope = resolve_revision(trip, "第一天下午换成咖啡馆").scope
+    assert scope is not None
+    publish = AsyncMock()
+
+    async def supplier(**kwargs):
+        assert kwargs["stream"]
+        item = next(candidates)
+
+        async def chunks():
+            yield ModelResponseStream(model="test", choices=[{"index": 0, "delta": {
+                "content": '{"items":[' + json.dumps(item),
+            }}])
+            if item["name"] == "咖啡馆":
+                assert publish.await_args.args[0] == [{
+                    "day_number": 1, "items": [item],
+                }]
+            else:
+                publish.assert_not_awaited()
+            yield ModelResponseStream(model="test", choices=[{"index": 0,
+                "delta": {"content": "]}"}, "finish_reason": "stop",
+            }])
+
+        return chunks()
+
+    candidates = iter([
+        {"name": "早茶", "start_time": "09:00", "end_time": "10:00"},
+        {"name": "咖啡馆", "start_time": "14:00", "end_time": "16:00"},
+    ])
+    monkeypatch.setattr(client, "_admit", AsyncMock(return_value="test"))
+    monkeypatch.setattr(client, "_request", supplier)
+    monkeypatch.setattr(client, "external_permit", permit)
+    monkeypatch.setattr(revision_planner.amap_bridge, "open_session", no_map)
+
+    with plan_preview(publish, scope.to_dict()):
+        result = await revision_planner.generate_revision(trip, {"scope": scope.to_dict()})
+
+    assert result.trip.days[0].items[0].name == "咖啡馆"
+    assert trip.days[0].items[0].name == "公园"

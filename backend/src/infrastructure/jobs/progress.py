@@ -44,6 +44,50 @@ class RedisGenerationProgress:
     def run_key(trip_id: UUID) -> str:
         return f"trip:{trip_id}:progress:run"
 
+    @staticmethod
+    def draft_channel(trip_id: UUID) -> str:
+        return f"trip:{trip_id}:draft"
+
+    @staticmethod
+    def _draft_key(trip_id: UUID, run_id: UUID) -> str:
+        return f"trip:{trip_id}:draft:{run_id}"
+
+    async def publish_draft(
+        self, trip_id: UUID, run_id: UUID, seq: int, days: list[dict],
+    ) -> bool:
+        run_key = self.run_key(trip_id)
+        progress_key = self.snapshot_key(trip_id)
+        draft_key = self._draft_key(trip_id, run_id)
+        encoded = json.dumps({
+            "trip_id": str(trip_id), "run_id": str(run_id), "seq": seq, "days": days,
+        }, ensure_ascii=False)
+        while True:
+            async with self.redis.pipeline(transaction=True) as pipe:
+                try:
+                    await pipe.watch(run_key, progress_key, draft_key)
+                    if await pipe.get(run_key) != str(run_id):
+                        return False
+                    status = await pipe.get(progress_key)
+                    if status and json.loads(status)["stage"] in {"completed", "failed"}:
+                        return False
+                    previous = await pipe.get(draft_key)
+                    if previous and json.loads(previous)["seq"] >= seq:
+                        return False
+                    pipe.multi()
+                    pipe.set(draft_key, encoded, ex=settings.planning_job_timeout_seconds)
+                    pipe.publish(self.draft_channel(trip_id), encoded)
+                    await pipe.execute()
+                    return True
+                except WatchError:
+                    continue
+
+    async def draft_snapshot(self, trip_id: UUID, run_id: UUID) -> dict | None:
+        raw = await self.redis.get(self._draft_key(trip_id, run_id))
+        return json.loads(raw) if raw else None
+
+    async def clear_draft(self, trip_id: UUID, run_id: UUID) -> None:
+        await self.redis.delete(self._draft_key(trip_id, run_id))
+
     async def claim_run(self, trip_id: UUID, run_id: UUID) -> bool:
         key = self.run_key(trip_id)
         while True:

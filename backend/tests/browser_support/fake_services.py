@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.tools.base import Tool
 from mcp.types import ClientNotification, ClientRequest, JSONRPCNotification, JSONRPCRequest
@@ -236,11 +236,34 @@ def create_app(*, gate_timeout: float = 30, transport_security=None,
         if stage.startswith(("generation_", "revision_")) and scenario == "failure":
             return error("deterministic E2E generation failure", "e2e_generation_failure")
         message = response_message(payload, allow_failure_fallback=stage == "generation_fallback")
-        return {"id": "chatcmpl-e2e", "object": "chat.completion", "created": 1,
-                "model": payload.get("model", "gpt-4o-mini"), "choices": [{
-                    "index": 0, "message": message,
-                    "finish_reason": "tool_calls" if message.get("tool_calls") else "stop",
-                }], "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}
+        metadata = {"id": "chatcmpl-e2e", "created": 1, "model": payload.get("model", "gpt-4o-mini")}
+        usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+        finish = "tool_calls" if message.get("tool_calls") else "stop"
+        if payload.get("stream"):
+            async def chunks():
+                delta = dict(message)
+                if finish == "tool_calls":
+                    delta["tool_calls"] = [
+                        {**tool, "index": index} for index, tool in enumerate(message["tool_calls"])
+                    ]
+                content = delta.pop("content", None)
+                deltas = [delta]
+                if content:
+                    deltas.extend({"content": content[i:i + 256]} for i in range(0, len(content), 256))
+                frames = [
+                    *({"choices": [{"index": 0, "delta": value, "finish_reason": None}]} for value in deltas),
+                    {"choices": [{"index": 0, "delta": {}, "finish_reason": finish}]},
+                    {"choices": [], "usage": usage},
+                ]
+                for frame in frames:
+                    chunk = {**metadata, "object": "chat.completion.chunk", **frame}
+                    yield f"data: {json.dumps(chunk)}\n\n"
+                yield "data: [DONE]\n\n"
+
+            return StreamingResponse(chunks(), media_type="text/event-stream")
+        return {**metadata, "object": "chat.completion", "choices": [{
+            "index": 0, "message": message, "finish_reason": finish,
+        }], "usage": usage}
 
     app.mount("/", mcp_app)
     app.add_middleware(SessionObserver, controls=controls)

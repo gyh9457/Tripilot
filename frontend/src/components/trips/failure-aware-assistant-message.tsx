@@ -35,6 +35,10 @@ export function FailureAwareAssistantMessage({
     return first?.type === 'text' ? (first.text ?? '') : '';
   });
   const messageId = useAuiState((s) => s.message.id);
+  const waitingForReply = useAuiState(
+    (s) => s.message.status?.type === 'running' &&
+      s.message.parts.every((part) => part.type === 'text' && !part.text.trim()),
+  );
 
   if (messageType === 'GENERATION_FAILED') {
     if (hideHistoricalFailure) return null;
@@ -53,6 +57,11 @@ export function FailureAwareAssistantMessage({
       className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150"
     >
       <div className="text-foreground px-2 leading-relaxed wrap-break-word">
+        {waitingForReply && (
+          <p role="status" className="text-sm text-muted-foreground">
+            正在理解你的旅行需求…
+          </p>
+        )}
         <MessagePrimitive.Parts />
         {children}
       </div>

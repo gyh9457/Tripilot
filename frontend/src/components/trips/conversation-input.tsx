@@ -19,12 +19,12 @@ import { ConversationDetail } from '@/components/conversations/conversation-deta
 import { ConversationHeader } from '@/components/trips/conversation-header';
 import { PlanningActivityBlock } from '@/components/trips/planning-activity-block';
 import { usePlanningActivities } from '@/hooks/use-planning-activities';
-import type { PlanningRun } from '@/lib/planning-activity';
+import { runIsActive, type PlanningRun } from '@/lib/planning-activity';
 import { GenerationFailureBubble } from '@/components/trips/generation-failure-bubble';
 import { PlanDaySection } from '@/components/trips/plan-day-section';
 import { FailureAwareAssistantMessage } from '@/components/trips/failure-aware-assistant-message';
 import { Skeleton } from '@/components/ui/skeleton';
-import { api, streamTripStatus, type TripProgressEvent } from '@/lib/api';
+import { api, streamTripStatus, type TripDraftEvent, type TripProgressEvent } from '@/lib/api';
 import { acceptProgress } from '@/lib/generation-progress';
 import { operationFailed, preserveOperationId, recoverOperation } from '@/lib/operation-recovery';
 import { notifyConversationsChanged } from '@/lib/conversations-store';
@@ -47,7 +47,7 @@ import {
 const StableThread = memo(Thread);
 
 const COMPOSER_PLACEHOLDER: Record<FlowState, string> = {
-  empty: '说说你想去哪，比如「东京 5 天」',
+  empty: '说说你想去哪，比如「成都 5 天」',
   clarifying: '说说你的想法，或让我继续优化…',
   generating: '说说你的想法，或让我继续优化…',
   failed: '说说你的想法，或让我继续优化…',
@@ -88,7 +88,7 @@ function ConversationWelcome() {
       </div>
       <h1 className="mt-6 text-[28px] font-bold leading-tight text-foreground">今天想去哪儿？</h1>
       <p className="mt-2 text-[15px] text-muted-foreground">
-        告诉我目的地、天数、偏好，我来帮你规划行程
+        告诉我你想去的国内城市、天数和偏好，我来帮你规划行程
       </p>
 
     </div>
@@ -246,6 +246,7 @@ function ConversationThread({
       : null,
   );
   const [generationProgress, setGenerationProgress] = useState<TripProgressEvent | null>(null);
+  const [generationDraft, setGenerationDraft] = useState<{ token: number; event: TripDraftEvent } | null>(null);
   const generationProgressRef = useRef<TripProgressEvent | null>(null);
   const [trip, setTrip] = useState<Trip | null>(initialTrip);
   const [generatedPlan, setGeneratedPlan] = useState<Trip | null>(
@@ -390,7 +391,7 @@ function ConversationThread({
         }
         if (event.status !== 'GENERATED' || (event.operation_state && event.operation_state !== 'succeeded')) return;
         if (conversationIdRef.current) releaseExecution(conversationIdRef.current, currentOperationRef.current);
-        // 终态：停止订阅并取回方案（SSE 仅推状态，不携带 days）
+        // 终态后从 API 读取正式发布的行程。
         controller.abort();
         notifyConversationsChanged();
         api.trips
@@ -401,7 +402,11 @@ function ConversationThread({
             setGeneratedPlan(nextTrip);
             setActiveGeneration(null);
           })
-          .catch(() => setParseError('行程已生成，但加载详情失败，请刷新重试。'));
+          .catch(() => {
+            if (runTokenRef.current !== activeGeneration.token) return;
+            setActiveGeneration(null);
+            setParseError('行程已生成，但加载详情失败，请刷新重试。');
+          });
       },
       controller.signal,
       (event) => {
@@ -415,7 +420,19 @@ function ConversationThread({
           finishFailedGeneration();
         }
       },
-      { onActivity, onOpen: onActivityOpen },
+      {
+        onActivity,
+        onOpen: onActivityOpen,
+        onDraft: (event) => {
+          if (controller.signal.aborted || runTokenRef.current !== activeGeneration.token ||
+            event.trip_id !== tripId || (activeGeneration.runId && event.run_id !== activeGeneration.runId)) return;
+          setGenerationDraft(previous =>
+            previous?.token === activeGeneration.token && previous.event.run_id === event.run_id && previous.event.seq >= event.seq
+              ? previous
+              : { token: activeGeneration.token, event },
+          );
+        },
+      },
     ).catch(() => {
       if (controller.signal.aborted) return;
       setStreamDisconnected(true);
@@ -702,11 +719,33 @@ function ConversationThread({
   useEffect(() => {
     if (((publishedRunId && !resultRun) || (restoredPlan && !successfulRun)) && nextCursor && !loadingMore && !listError) loadMore();
   }, [publishedRunId, resultRun, restoredPlan, successfulRun, nextCursor, loadingMore, listError, loadMore]);
+  const draft = activeGeneration && generationDraft?.token === activeGeneration.token ? generationDraft.event : null;
+  const draftRun = draft && (processRuns.find(run => run.run_id === draft.run_id) ??
+    processRuns.find(run => run.trip_id === draft.trip_id && run.operation_id === (trip?.operation_id ?? '')));
   const planningActivities = processRuns.map(run => ({ run, content: <><PlanningActivityBlock key={run.run_id}
     run={run} entries={activity.entries[run.run_id] ?? []}
     stopped={['cancel_requested', 'cancelled'].includes(run.state) || Boolean(resolvedConversationId && operationWasStopped(resolvedConversationId, run.operation_id)) || (stopped && run.operation_id === (trip?.operation_id ?? ''))}
     error={activity.errors[run.run_id]} onExpand={() => { void activity.backfill(run.run_id); }}
     progress={run.trip_id === activeGeneration?.tripId && run.operation_id === (trip?.operation_id ?? '') ? generationProgress : null} />
+    {draft && run === draftRun && runIsActive(run.state) && draft.days.length > 0 &&
+      <section aria-label="行程草稿" className="mt-3 space-y-3 rounded-md border border-dashed border-border p-4">
+        <p className="text-sm font-medium">{run.revision?.mode === 'partial'
+          ? `${revisionScopeLabel(run.revision.scope)}修改草稿`
+          : '行程草稿'}</p>
+        {draft.days.map(day => (
+          <div key={day.day_number}>
+            <p className="text-sm font-medium">第 {day.day_number} 天</p>
+            <ul className="mt-1 space-y-1 text-sm text-muted-foreground">
+              {day.items.map((item, index) => (
+                <li key={index} className="flex flex-wrap gap-x-2">
+                  {item.start_time && <span>{item.start_time}{item.end_time ? `–${item.end_time}` : ''}</span>}
+                  <span className="break-all">{item.name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>}
     {run.state === 'succeeded' && run.result_version_id && !run.no_change
       ? <PublishedItinerary tripId={run.trip_id} versionId={run.result_version_id}
           initialTrip={generatedPlan?.current_version_id === run.result_version_id ? generatedPlan : undefined}

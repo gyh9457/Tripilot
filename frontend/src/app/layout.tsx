@@ -7,7 +7,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Tripilot',
-  description: 'AI 旅行行程规划助手',
+  description: 'AI 国内旅行规划助手',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

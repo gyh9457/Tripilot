@@ -99,6 +99,25 @@ describe('streamTripStatus', () => {
     expect(stages).toEqual(['validating']);
   });
 
+  it('delivers valid draft snapshots while the trip is still planning', async () => {
+    const onDraft = vi.fn();
+    const onStatus = vi.fn();
+    const finished = streamTripStatus('1', onStatus, undefined, undefined, { onActivity: vi.fn(), onDraft });
+    const es = MockEventSource.instances[0];
+    const draft = { trip_id: '1', run_id: 'r', seq: 1, days: [
+      { day_number: 1, items: [{ name: '浅草寺', start_time: '09:00' }] },
+    ] };
+    es.emit('draft', JSON.stringify({ ...draft, trip_id: '2' }));
+    es.emit('draft', JSON.stringify({ ...draft, days: [{ day_number: 1, items: [{}] }] }));
+    es.emit('draft', JSON.stringify(draft));
+    expect(onDraft).toHaveBeenCalledExactlyOnceWith(draft);
+    expect(onStatus).not.toHaveBeenCalled();
+    es.emit('status', '{"trip_id":"1","status":"GENERATED"}');
+    await finished;
+    es.emit('draft', JSON.stringify({ ...draft, seq: 2 }));
+    expect(onDraft).toHaveBeenCalledOnce();
+  });
+
   it('validates named activity frames and reports opens without changing progress callbacks', async () => {
     const onActivity = vi.fn();
     const onOpen = vi.fn();

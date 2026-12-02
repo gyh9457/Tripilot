@@ -321,3 +321,44 @@ def test_mcp_transport_rejections_are_recorded_as_violations():
                                headers={"Accept": "application/xml"})
         assert response.status_code == 406
         assert "MCP HTTP error: 406" in client.get("/control/records").json()["violations"]
+
+
+async def test_planning_client_consumes_openai_stream_for_tool_call_and_itinerary(monkeypatch):
+    from contextlib import asynccontextmanager
+    from unittest.mock import AsyncMock
+
+    from litellm import acompletion
+    from openai import AsyncOpenAI
+
+    from src.infrastructure.llm import client
+    from src.infrastructure.llm.plan_preview import plan_preview
+    from tests.browser_support.fake_services import create_app
+    from tests.browser_support.scenarios import POI_RESULT
+
+    @asynccontextmanager
+    async def permit(_):
+        yield
+
+    app = create_app(browser_gate=False)
+    transport = httpx.ASGITransport(app=app)
+    async with AsyncOpenAI(
+        api_key="test-only",
+        base_url="http://supplier.test/v1",
+        http_client=httpx.AsyncClient(transport=transport),
+    ) as model:
+        monkeypatch.setattr(client, "_admit", AsyncMock(return_value="openai/gpt-4o-mini"))
+        monkeypatch.setattr(client, "external_permit", permit)
+        monkeypatch.setattr(client, "acompletion", acompletion)
+        monkeypatch.setattr(client, "get_model_client", lambda: model)
+        publish = AsyncMock()
+        first = generation_request()
+        final = generation_request(json.dumps(POI_RESULT, ensure_ascii=False))
+        with plan_preview(publish):
+            tools = await client.llm_chat(first["messages"], tools=first["tools"])
+            assert tools.choices[0].message.tool_calls[0].id == "call_e2e_maps"
+            publish.assert_not_awaited()
+            response = await client.llm_chat(final["messages"], tools=final["tools"])
+            assert response.usage.prompt_tokens == 1
+            plan = TripPlan.model_validate_json(response.choices[0].message.content)
+            assert [day.day_number for day in plan.days] == [1, 2]
+            assert [len(call.args[0]) for call in publish.await_args_list] == [1, 2]

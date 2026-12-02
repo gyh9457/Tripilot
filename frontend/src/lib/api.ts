@@ -140,6 +140,16 @@ export interface TripProgressEvent {
   occurred_at: string;
 }
 
+export interface TripDraftEvent {
+  trip_id: string;
+  run_id: string;
+  seq: number;
+  days: {
+    day_number: number;
+    items: { name: string; start_time?: string; end_time?: string }[];
+  }[];
+}
+
 /**
  * 通过原生 EventSource 订阅行程状态流。
  *
@@ -155,7 +165,11 @@ export function streamTripStatus(
   onEvent: (event: TripStatusEvent) => void,
   signal?: AbortSignal,
   onProgress?: (event: TripProgressEvent) => void,
-  activity?: { onActivity: (event: PlanningActivity) => void; onOpen?: () => void },
+  activity?: {
+    onActivity: (event: PlanningActivity) => void;
+    onOpen?: () => void;
+    onDraft?: (event: TripDraftEvent) => void;
+  },
 ): Promise<void> {
   if (invalidated) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
@@ -206,6 +220,21 @@ export function streamTripStatus(
         resumeConnection();
         activity?.onActivity(event);
       } catch { /* Ignore invalid activity frames independently of status. */ }
+    });
+
+    es.addEventListener('draft', (e) => {
+      if (settled || !activity?.onDraft) return;
+      try {
+        const event = JSON.parse((e as MessageEvent).data) as TripDraftEvent;
+        if (event.trip_id !== id || typeof event.run_id !== 'string' || !event.run_id ||
+          !Number.isInteger(event.seq) || event.seq < 1 || !Array.isArray(event.days) ||
+          !event.days.every(day => day && Number.isInteger(day.day_number) && day.day_number > 0 &&
+            Array.isArray(day.items) && day.items.every(item => item && typeof item.name === 'string' &&
+              (item.start_time === undefined || typeof item.start_time === 'string') &&
+              (item.end_time === undefined || typeof item.end_time === 'string')))) return;
+        resumeConnection();
+        activity.onDraft(event);
+      } catch { /* Ignore malformed drafts independently of generation status. */ }
     });
 
     es.addEventListener('status', (e) => {

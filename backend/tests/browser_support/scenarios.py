@@ -49,8 +49,8 @@ TRIP_PLAN = TripPlan.model_validate({"days": [
 
 def classify_request(payload: dict, *, allow_failure_fallback: bool = False) -> str:
     messages = payload.get("messages")
-    if not isinstance(messages, list) or not messages or payload.get("stream"):
-        raise ValueError("expected non-streaming chat messages")
+    if not isinstance(messages, list) or not messages:
+        raise ValueError("expected chat messages")
     if not all(isinstance(message, dict) for message in messages):
         raise ValueError("invalid chat messages")
     prompt = messages[0].get("content", "")
@@ -73,6 +73,8 @@ def classify_request(payload: dict, *, allow_failure_fallback: bool = False) -> 
             raise ValueError("unexpected revision tool evidence")
         return "revision_plan"
     if '"title": "RequirementParse"' in prompt and "旅行需求解析助手" in prompt:
+        if payload.get("stream"):
+            raise ValueError("requirement parsing expects a complete response")
         prefix = "请从以下需求中抽取行程参数:\n"
         if latest.startswith(prefix):
             latest = latest.removeprefix(prefix)

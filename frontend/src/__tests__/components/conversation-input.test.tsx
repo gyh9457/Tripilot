@@ -77,7 +77,7 @@ vi.mock('@/lib/api', () => ({
 
 import { ConversationInput } from '@/components/trips/conversation-input';
 
-const PLACEHOLDER = '说说你想去哪，比如「东京 5 天」';
+const PLACEHOLDER = '说说你想去哪，比如「成都 5 天」';
 
 function full(overrides: Partial<ParsedRequirement> = {}): ParsedRequirement {
   return {
@@ -171,7 +171,12 @@ describe('ConversationInput', () => {
     mockApi.planningRuns.mockImplementation(async () => ({ items: runs, next_cursor: null }));
     mockApi.activities.mockImplementation(async (_trip, runId) => ({ items: [], has_more: false, next_seq: 0, run_state: (runs as { run_id: string; state: string }[]).find(run => run.run_id === runId)?.state ?? 'succeeded', history_availability: 'available' }));
     let onStatus!: (value: unknown) => void;
-    mockApi.streamTripStatus.mockImplementation((_id, callback) => { onStatus = callback; return new Promise(() => {}); });
+    let onDraft!: (value: unknown) => void;
+    mockApi.streamTripStatus.mockImplementation((_id, callback, _signal, _progress, handlers) => {
+      onStatus = callback;
+      onDraft = handlers.onDraft;
+      return new Promise(() => {});
+    });
     const revision = { mode: 'partial', state: 'accepted', baseline_version_id: 'v1', scope };
     mockApi.turn.mockImplementation(async (_conversation, messageId, text) => {
       runs = [{ ...oldRun, operation_id: messageId, run_id: 'r2', trigger_message_id: messageId, state: 'running', revision, result_version_id: null, created_at: new Date().toISOString() }, oldRun];
@@ -190,6 +195,17 @@ describe('ConversationInput', () => {
     expect(screen.queryByTestId('generation-failure-bubble')).not.toBeInTheDocument();
     await act(async () => onStatus({ trip_id: 't', run_id: 'r2', status: 'GENERATED', operation_state: 'running' }));
     expect(screen.queryByText('新博物馆', { exact: false })).not.toBeInTheDocument();
+    const candidate = { trip_id: 't', run_id: 'r2', seq: 1,
+      days: [{ day_number: 2, items: [{ name: '草稿博物馆', start_time: '14:00' }] }] };
+    act(() => onDraft({ ...candidate, run_id: 'r1' }));
+    expect(screen.queryByText('草稿博物馆')).not.toBeInTheDocument();
+    act(() => onDraft(candidate));
+    expect(screen.getByText('草稿博物馆')).toBeInTheDocument();
+    expect(screen.getByText('旧公园', { exact: false })).toBeInTheDocument();
+    act(() => onDraft({ ...candidate, seq: 2, days: [{ day_number: 2, items: [{ name: '修正后的展馆' }] }] }));
+    act(() => onDraft(candidate));
+    expect(screen.queryByText('草稿博物馆')).not.toBeInTheDocument();
+    expect(screen.getByText('修正后的展馆')).toBeInTheDocument();
     const next = { ...original, operation_id: mockApi.turn.mock.calls[0][1], run_id: 'r2', published_run_id: 'r2', current_version_id: 'v2', revision,
       days: [{ ...original.days[0], items: [{ ...original.days[0].items[0], id: 'new', name: '新博物馆' }] }] };
     mockApi.getTrip.mockResolvedValue(next);
@@ -198,6 +214,7 @@ describe('ConversationInput', () => {
     mockApi.versionDiff.mockResolvedValue({ from_version_id: 'v1', to_version_id: 'v2', changes: [{ kind: 'replaced', before: { name: '旧公园' }, after: { name: '新博物馆' }, changed_fields: ['name'] }], derived_changes: [] });
     await act(async () => onStatus({ trip_id: 't', run_id: 'r2', status: 'GENERATED', operation_state: 'succeeded' }));
     await screen.findByText('新博物馆', { exact: false });
+    expect(screen.queryByText('修正后的展馆')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('旧公园', { exact: false }).closest('[data-role="assistant"]')).toHaveTextContent('原方案'));
     expect(screen.getAllByTestId('plan-day-section')).toHaveLength(2);
     await user.click(await screen.findByRole('button', { name: '查看本次差异' }));
@@ -234,12 +251,14 @@ describe('ConversationInput', () => {
     render(<ConversationInput />);
     await submit('第一条');
     await waitFor(() => expect(mockApi.turn).toHaveBeenCalledOnce());
+    expect(screen.getByText('正在理解你的旅行需求…')).toBeInTheDocument();
     const input = screen.getByLabelText('Message input');
     await user.type(input, '第二条');
     await user.keyboard('{Enter}');
     await screen.findByLabelText('待发送消息');
     await user.type(input, '未发草稿');
     await user.click(screen.getByRole('button', { name: 'Stop generating' }));
+    expect(screen.queryByText('正在理解你的旅行需求…')).not.toBeInTheDocument();
     expect(screen.getByLabelText('保留的消息')).toHaveValue('第二条');
     expect(input).toHaveValue('未发草稿');
     expect(screen.queryByLabelText('待发送消息')).not.toBeInTheDocument();
@@ -249,6 +268,32 @@ describe('ConversationInput', () => {
     expect(screen.queryByText('迟到回复')).not.toBeInTheDocument();
     expect(mockApi.turn).toHaveBeenCalledOnce();
     expect(screen.queryByText(/正在停止|已停止|无法确认|停止失败/)).not.toBeInTheDocument();
+  });
+
+  it('shows an immediate waiting message and replaces it with the server reply', async () => {
+    let resolveCreation!: (value: unknown) => void;
+    let resolveTurn!: (value: unknown) => void;
+    mockApi.createConv.mockReturnValueOnce(new Promise(resolve => { resolveCreation = resolve; }));
+    mockApi.turn.mockReturnValueOnce(new Promise(resolve => { resolveTurn = resolve; }));
+
+    render(<ConversationInput />);
+    await submit('想去东京');
+
+    const waiting = await screen.findByText('正在理解你的旅行需求…');
+    expect(waiting).toHaveAttribute('role', 'status');
+    const message = waiting.closest('[data-role="assistant"]');
+    expect(message).not.toBeNull();
+    expect(mockApi.turn).not.toHaveBeenCalled();
+    await act(async () => resolveCreation({ id: 'c-1', title: '新会话' }));
+    await waitFor(() => expect(mockApi.turn).toHaveBeenCalledOnce());
+    expect(waiting).toBeInTheDocument();
+
+    await act(async () => resolveTurn({
+      parsed: complete, assistant_message: { content: '你打算什么时候出发？' }, trip: null,
+    }));
+
+    expect((await screen.findByText('你打算什么时候出发？')).closest('[data-role="assistant"]')).toBe(message);
+    expect(waiting).not.toBeInTheDocument();
   });
 
   it('does not cancel the backend when leaving the conversation', async () => {
@@ -265,7 +310,7 @@ describe('ConversationInput', () => {
     render(<ConversationInput />);
     expect(screen.getByPlaceholderText(PLACEHOLDER)).toBeInTheDocument();
     expect(screen.getByText('今天想去哪儿？')).toBeInTheDocument();
-    expect(screen.getByText(/告诉我目的地、天数、偏好/)).toBeInTheDocument();
+    expect(screen.getByText(/告诉我你想去的国内城市、天数和偏好/)).toBeInTheDocument();
     await act(async () => {});
     expect(mockApi.createConv).not.toHaveBeenCalled();
   });
@@ -296,7 +341,9 @@ describe('ConversationInput', () => {
     mockApi.turn.mockRejectedValueOnce(new ApiError('failed', 503, 'queue_unavailable'));
     render(<ConversationInput />);
     await submit('去东京玩 5 天');
-    await userEvent.setup().click(await screen.findByRole('button', { name: '重试发送' }));
+    const retry = await screen.findByRole('button', { name: '重试发送' });
+    expect(screen.queryByText('正在理解你的旅行需求…')).not.toBeInTheDocument();
+    await userEvent.setup().click(retry);
     await waitFor(() => expect(mockApi.turn).toHaveBeenCalledTimes(2));
     expect(mockApi.turn.mock.calls[1][0]).toBe(mockApi.turn.mock.calls[0][0]);
     expect(mockApi.turn.mock.calls[1][1]).not.toBe(mockApi.turn.mock.calls[0][1]);

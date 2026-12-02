@@ -2,7 +2,13 @@ import asyncio
 from math import isfinite
 from typing import cast
 
-from litellm import ModelResponse, acompletion, completion_cost, get_model_info
+from litellm import (
+    ModelResponse,
+    acompletion,
+    completion_cost,
+    get_model_info,
+    stream_chunk_builder,
+)
 from litellm.exceptions import RateLimitError, Timeout
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
@@ -11,6 +17,7 @@ from src.application.model_actor import current_model_actor
 from src.domain.exceptions import ModelUnavailableError
 from src.infrastructure.config import settings
 from src.infrastructure.external_capacity import external_permit
+from src.infrastructure.llm.plan_preview import PlanPreview, preview_config
 from src.infrastructure.llm.prompt_tracking import PromptCall, observe_prompt_call
 from src.infrastructure.model_quota import get_model_quota
 from src.infrastructure.observability.diagnostics import configure_diagnostics
@@ -184,13 +191,13 @@ async def _llm_chat(
     规划链路通过此接口保留数据来源、原生角色及已完成的工具消息。
     """
     resolved_model = await _admit(model)
+    preview = preview_config.get()
     with tracer.start_as_current_span(
         "gen_ai.chat", record_exception=False
     ) as span:
         try:
-            response = cast(
-                ModelResponse,
-                await _request(
+            async with asyncio.timeout(settings.model_timeout_seconds):
+                result = await _request(
                     prompt_tracking=prompt_tracking,
                     model=resolved_model,
                     api_base=settings.llm_base_url or None,
@@ -199,13 +206,17 @@ async def _llm_chat(
                     tools=tools,
                     tool_choice="auto" if tools else None,
                     temperature=0.7,
-                    stream=False,
+                    stream=preview is not None,
                     drop_params=True,
                     timeout=settings.model_timeout_seconds,
                     num_retries=0,
                     max_retries=0,
-                ),
-            )
+                    **({"stream_options": {"include_usage": True}} if preview else {}),
+                )
+                if preview is not None and not isinstance(result, ModelResponse):
+                    response = await _collect_chat_stream(result, PlanPreview(*preview), messages)
+                else:
+                    response = cast(ModelResponse, result)
         except (Exception, asyncio.CancelledError) as exc:
             record_llm_call(resolved_model, "failure", _llm_error_type(exc))
             span.set_attribute("error.type", _llm_error_type(exc))
@@ -213,6 +224,26 @@ async def _llm_chat(
             raise
         _observe_response(span, response, resolved_model)
         return response
+
+
+async def _collect_chat_stream(stream, preview: PlanPreview, messages: list[dict]) -> ModelResponse:
+    chunks = []
+    try:
+        async for chunk in stream:
+            chunks.append(chunk)
+            for choice in chunk.choices:
+                if choice.index != 0:
+                    continue
+                if choice.delta.tool_calls:
+                    await preview.suppress()
+                elif choice.delta.content:
+                    await preview.feed(choice.delta.content)
+    finally:
+        await stream.aclose()
+    response = stream_chunk_builder(chunks, messages=messages)
+    if not isinstance(response, ModelResponse) or not response.choices:
+        raise RuntimeError("LLM stream returned no response")
+    return response
 
 
 async def llm_complete(system_prompt: str, user_prompt: str, *, model: str | None = None,
