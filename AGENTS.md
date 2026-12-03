@@ -25,6 +25,10 @@ Tripilot 是一个 AI 驱动的旅行规划应用，采用前后端分离架构�
 
 共用一份根目录领域术语表，架构决策存放在 `docs/adr/`。阅读和更新约定见 [领域文档](docs/agents/domain.md)。
 
+### 独立代码评审
+
+检查最终 diff 和验证结果后，按 [OCR 风险触发规则](docs/agents/independent-code-review.md) 判断是否补做独立评审，并记录依据；常规评审和测试照常执行。
+
 ## 生产部署
 
 - 为当前生产服务器生成部署、账号管理或排障命令前，查阅[单机部署文档的私有运行配置](docs/operations/single-host-deployment.md#私有运行配置)，使用该服务器的实际路径。

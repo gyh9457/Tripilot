@@ -1,0 +1,110 @@
+name: Independent code review (OCR)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: Base ref or SHA (the selected branch or tag supplies the target)
+        required: true
+        default: origin/main
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ocr-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  review:
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       !github.event.pull_request.draft)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      OCR_NO_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select review range
+        id: scope
+        shell: bash
+        env:
+          BASE_REF: ${{ inputs.base_ref || github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! base=$(git rev-parse --verify --end-of-options "${BASE_REF}^{commit}"); then
+            echo "::error::OCR could not resolve the base revision. Dispatch the workflow with a valid base ref."
+            exit 1
+          fi
+          head=$(git rev-parse HEAD)
+          base=$(git merge-base "$base" "$head")
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+            # Check the entire comparison, including both paths of a rename.
+            risk_paths=$(git diff --name-only --no-renames "$base" "$head" -- \
+              .github/workflows/ \
+              backend/migrations/ backend/alembic.ini \
+              backend/src/infrastructure/persistence/models.py \
+              backend/src/presentation/schemas/ \
+              backend/src/presentation/access_boundary.py backend/src/presentation/dependencies.py \
+              backend/src/presentation/routes/auth.py backend/src/application/use_cases/auth_use_cases.py \
+              backend/src/domain/interfaces/auth.py backend/src/infrastructure/auth/ \
+              backend/src/infrastructure/llm/tool_data_authorization.py \
+              frontend/src/lib/auth-context.tsx frontend/src/components/layout/auth-guard.tsx)
+            if [[ -z "$risk_paths" ]]; then
+              echo "No automatic OCR trigger in this diff."
+              exit 0
+            fi
+            printf 'OCR trigger paths:\n%s\n' "$risk_paths"
+          fi
+          printf 'base=%s\nhead=%s\n' "$base" "$head" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.scope.outputs.base != ''
+        with:
+          node-version: "24.12.0"
+          package-manager-cache: false
+      - name: Install Open Code Review
+        if: steps.scope.outputs.base != ''
+        working-directory: ${{ runner.temp }}
+        run: |
+          git --version
+          npm install --global --no-audit --no-fund @alibaba-group/open-code-review@1.14.7
+          ocr version
+      - name: Run native review
+        id: review
+        if: steps.scope.outputs.base != ''
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.scope.outputs.base }}
+          HEAD_SHA: ${{ steps.scope.outputs.head }}
+          OCR_HOME: ${{ runner.temp }}/tripilot-ocr
+          OCR_LLM_URL: ${{ secrets.OCR_LLM_URL }}
+          OCR_LLM_TOKEN: ${{ secrets.OCR_LLM_TOKEN }}
+          OCR_LLM_MODEL: ${{ vars.OCR_LLM_MODEL }}
+          OCR_LLM_PROTOCOL: ${{ vars.OCR_LLM_PROTOCOL }}
+        run: |
+          if [[ -z "$OCR_LLM_URL" || -z "$OCR_LLM_TOKEN" || -z "$OCR_LLM_MODEL" || -z "$OCR_LLM_PROTOCOL" ]]; then
+            echo "::notice::OCR model configuration is incomplete. Uploading an offline scope preview."
+            ocr review --from "$BASE_SHA" --to "$HEAD_SHA" --preview --format json \
+              --output "$RUNNER_TEMP/ocr-preview.json"
+            exit 0
+          fi
+          ocr review --from "$BASE_SHA" --to "$HEAD_SHA" --timeout 10 --format json --audience agent \
+            --background "For each finding, cite the changed line, triggering condition and concrete impact." \
+            --output "$RUNNER_TEMP/ocr-review.json"
+      - name: Upload OCR report
+        if: ${{ !cancelled() && (steps.review.outcome == 'success' || steps.review.outcome == 'failure') }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ocr-${{ steps.scope.outputs.head }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ocr-*.json
+          retention-days: 7

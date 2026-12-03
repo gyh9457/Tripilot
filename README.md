@@ -273,6 +273,8 @@ make verify \
 GitHub 的触发、失败汇总和报告下载验收记录见
 [交付验证记录](openspec/changes/archive/2026-10-12-delivery-verification-baseline/verification.md)。
 
+涉及接口、权限或迁移等高风险变更时，按 [独立代码评审](docs/agents/independent-code-review.md) 补做 OCR。
+
 ### 并发正确性与容量探索
 
 `make verify-concurrency` 使用两个真实 API 进程、ARQ Worker、迁移后的临时 PostgreSQL 16、
