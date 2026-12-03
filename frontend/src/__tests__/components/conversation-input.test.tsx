@@ -862,6 +862,25 @@ describe('ConversationInput', () => {
     expect(mockApi.retryGeneration).not.toHaveBeenCalled();
   });
 
+  it('recovers a published result after losing the result read on disconnect', async () => {
+    const terminal = { trip_id: 'trip-xyz', status: 'GENERATED' };
+    mockApi.getTrip.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce({
+      id: 'trip-xyz', status: 'GENERATED', destination: complete.destination,
+      date_range: complete.date_range, preferences: complete.preferences, days: [],
+    });
+    render(<ConversationInput />);
+    await submit('可以生成了');
+    await waitFor(() => expect(mockApi.streamTripStatus).toHaveBeenCalledOnce());
+    act(() => mockApi.streamTripStatus.mock.calls[0][1](terminal));
+    await screen.findByRole('button', { name: '重新连接' });
+    act(() => window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(mockApi.streamTripStatus).toHaveBeenCalledTimes(2));
+    act(() => mockApi.streamTripStatus.mock.calls[1][1](terminal));
+    expect(await screen.findByRole('link', { name: /查看行程/ })).toBeInTheDocument();
+    expect(mockApi.turn).toHaveBeenCalledOnce();
+    expect(mockApi.retryGeneration).not.toHaveBeenCalled();
+  });
+
   it('reconnects a published partial edit when the operation lookup fails during refresh', async () => {
     mockApi.getConv.mockResolvedValue({ id: 'c-existing', messages: [], trip_id: 'trip-xyz', active_operation_id: 'op' });
     mockApi.getTrip.mockResolvedValue({

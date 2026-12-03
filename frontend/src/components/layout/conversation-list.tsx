@@ -11,10 +11,12 @@ import { subscribeConversationsChanged } from '@/lib/conversations-store';
 
 // conversation-list-ui：拉取全部摘要供状态判断，只展示有用户消息的会话。
 interface ConversationListProps {
+  emptyMessage?: string;
   onCurrentMessageStateChange?: (id: string | null, hasUserMessage: boolean | null) => void;
+  onNavigate?: () => void;
 }
 
-export function ConversationList({ onCurrentMessageStateChange }: ConversationListProps) {
+export function ConversationList({ emptyMessage = '还没有会话，点击「新建会话」开始规划', onCurrentMessageStateChange, onNavigate }: ConversationListProps) {
   const pathname = usePathname();
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,13 +82,14 @@ export function ConversationList({ onCurrentMessageStateChange }: ConversationLi
     setConversations((prev) => prev.filter((c) => c.id !== id));
     if (id === currentId) {
       router.push('/');
+      onNavigate?.();
     }
   }
 
   if (!loading && visibleConversations.length === 0) {
     return (
       <p className="px-3 py-4 font-sans text-[14px] text-muted-foreground">
-        还没有会话，点击「新建会话」开始规划
+        {emptyMessage}
       </p>
     );
   }
@@ -105,6 +108,7 @@ export function ConversationList({ onCurrentMessageStateChange }: ConversationLi
           hasTrip={deriveHasTrip(c)}
           onRenamed={handleRenamed}
           onDeleted={handleDeleted}
+          onNavigate={onNavigate}
         />
       ))}
     </nav>

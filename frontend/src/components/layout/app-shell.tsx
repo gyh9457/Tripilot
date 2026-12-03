@@ -1,10 +1,12 @@
 // frontend/src/components/layout/app-shell.tsx
 'use client';
 
-import { Suspense } from 'react';
+import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
+import { useNarrowViewport } from '@/lib/use-narrow-viewport';
 import { AppSidebar } from '@/components/layout/app-sidebar';
+import { MobileNavigation } from '@/components/layout/mobile-navigation';
 
 // 认证页不呈现侧边栏。根布局包裹全站，若仅以登录态判定，已登录用户访问 /login
 // 时侧边栏会被挂上，与「登录/注册页形态不变」冲突。
@@ -15,22 +17,39 @@ const AUTH_ROUTES = ['/login', '/register'];
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
   const pathname = usePathname();
+  const narrow = useNarrowViewport();
+  const showShell = !isLoading && Boolean(user) && !AUTH_ROUTES.includes(pathname);
 
-  if (isLoading || !user || AUTH_ROUTES.includes(pathname)) {
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!showShell || !narrow || !viewport) return;
+    const style = document.documentElement.style;
+    const fitViewport = () => {
+      // Keep pinch-to-zoom native. At scale 1 the visible height can shrink around the keyboard.
+      if (viewport.scale !== 1) return;
+      style.setProperty('--tripilot-viewport-height', `${viewport.height}px`);
+      style.setProperty('--tripilot-viewport-top', `${viewport.offsetTop}px`);
+    };
+    fitViewport();
+    viewport.addEventListener('resize', fitViewport);
+    viewport.addEventListener('scroll', fitViewport);
+    return () => {
+      viewport.removeEventListener('resize', fitViewport);
+      viewport.removeEventListener('scroll', fitViewport);
+      style.removeProperty('--tripilot-viewport-height');
+      style.removeProperty('--tripilot-viewport-top');
+    };
+  }, [narrow, showShell]);
+
+  if (!showShell) {
     return <>{children}</>;
   }
 
   return (
-    // 根因修复：必须是「固定视口高度」的 app shell，才能让右侧内容区成为真正的滚动容器。
-    // 原 min-h-screen 会随内容撑高（无上界），导致 flex-1 内容区与下游所有 h-full 都解析成
-    // 「随内容高」而非视口高，overflow-y-auto / min-h-0 永远无法触发滚动——表现为整块右侧
-    // 被撑高、输入框被推走。侧边栏本身已用 h-screen + 内部 min-h-0 自滚，与此配合。
-    <div className="flex h-screen">
-      {/* 侧边栏用 useSearchParams 判定选中态，需 Suspense 边界 */}
-      <Suspense fallback={null}>
-        <AppSidebar />
-      </Suspense>
-      <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
+    // 约束外壳高度，让会话和侧栏各自滚动，避免长消息把输入区推出视口。
+    <div className="tripilot-app-shell flex h-screen max-md:flex-col">
+      {narrow ? <MobileNavigation key={pathname} /> : <AppSidebar />}
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">{children}</div>
     </div>
   );
 }

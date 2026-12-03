@@ -86,6 +86,56 @@ describe('streamTripStatus', () => {
     expect(statuses).toEqual(['PLANNING', 'GENERATED']);
   });
 
+  it('reads the existing planning operation when a page resumes and removes listeners at the terminal state', async () => {
+    const fetchMock = stubFetch(200, { status: 'GENERATED', operation_id: 'operation' });
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: 'GENERATED', operation_id: 'operation' }) });
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ operation_id: 'operation', run_id: 'run', state: 'succeeded' }) });
+    const controller = new AbortController();
+    const status = vi.fn();
+    const finished = streamTripStatus('1', status, controller.signal);
+    try {
+      window.dispatchEvent(new Event('online'));
+      await tick();
+      expect(status).toHaveBeenCalledExactlyOnceWith({ trip_id: '1', status: 'GENERATED', operation_id: 'operation', run_id: 'run', operation_state: 'succeeded' });
+      await finished;
+      window.dispatchEvent(new Event('online'));
+      expect(fetchMock.mock.calls.map(([url, init]) => [new URL(url, 'http://localhost').pathname, init.method])).toEqual([
+        ['/api/v1/trips/1', undefined], ['/api/v1/operations/operation', undefined],
+      ]);
+    } finally {
+      controller.abort();
+    }
+  });
+
+  it('does not replace the observed operation with a newer one in the same trip', async () => {
+    const fetchMock = stubFetch(200, {});
+    fetchMock.mockImplementation(async (url) => ({
+      ok: true,
+      status: 200,
+      json: async () => url.endsWith('/operations/original')
+        ? { operation_id: 'original', run_id: 'earlier-run', state: 'succeeded' }
+        : { status: 'GENERATED', operation_id: 'newer' },
+    }));
+    const controller = new AbortController();
+    const status = vi.fn();
+    const subscription = streamTripStatus('1', status, controller.signal, undefined, {
+      onActivity: vi.fn(), operationId: 'original', runId: 'earlier-run',
+    });
+    try {
+      MockEventSource.instances[0].emit('status', JSON.stringify({
+        trip_id: '1', status: 'GENERATED', operation_id: 'newer', run_id: 'newer-run',
+      }));
+      window.dispatchEvent(new Event('online'));
+      await tick();
+      expect(status).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        operation_id: 'original', run_id: 'earlier-run', operation_state: 'succeeded',
+      }));
+      await subscription;
+    } finally {
+      controller.abort();
+    }
+  });
+
   it('delivers typed progress frames without exposing partial trip data', async () => {
     const stages: string[] = [];
     const controller = new AbortController();

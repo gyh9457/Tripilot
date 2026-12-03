@@ -18,6 +18,7 @@ import {
 } from '@/types';
 
 import { operationFailed, submitOperation } from '@/lib/operation-recovery';
+import { onBrowserResume } from '@/lib/browser-resume';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:8000/api/v1';
 
@@ -169,6 +170,9 @@ export function streamTripStatus(
     onActivity: (event: PlanningActivity) => void;
     onOpen?: () => void;
     onDraft?: (event: TripDraftEvent) => void;
+    operationId?: string | null;
+    runId?: string | null;
+    recoverOnStart?: boolean;
   },
 ): Promise<void> {
   if (invalidated) return Promise.resolve();
@@ -243,6 +247,11 @@ export function streamTripStatus(
       try {
         const event = JSON.parse(data) as TripStatusEvent;
         if (event.trip_id !== id || !['PLANNING', 'GENERATED'].includes(event.status)) return;
+        if ((activity?.operationId && event.operation_id && activity.operationId !== event.operation_id) ||
+          (activity?.runId && event.run_id && activity.runId !== event.run_id)) {
+          void recoverStatus();
+          return;
+        }
         resumeConnection();
         onEvent(event);
         if (event.failed || (event.status === 'GENERATED' && (!event.operation_state || event.operation_state === 'succeeded')) || ['cancel_requested', 'cancelled'].includes(event.operation_state ?? '')) finish(true);
@@ -256,6 +265,7 @@ export function streamTripStatus(
       try {
         const event = JSON.parse((e as MessageEvent).data) as TripProgressEvent;
         if (event.trip_id !== id || !event.run_id || !Number.isInteger(event.seq)) return;
+        if (activity?.runId && activity.runId !== event.run_id) return;
         resumeConnection();
         onProgress?.(event);
       } catch {
@@ -271,8 +281,9 @@ export function streamTripStatus(
       try {
         const trip = await api.trips.get(id, probeController.signal);
         if (settled) return;
-        if (trip.operation_id) {
-          const operation = await api.operations.get(trip.operation_id, probeController.signal);
+        const operationId = activity?.operationId ?? trip.operation_id;
+        if (operationId) {
+          const operation = await api.operations.get(operationId, probeController.signal);
           if (settled) return;
           const event = { trip_id: id, status: trip.status, operation_id: operation.operation_id, run_id: operation.run_id, operation_state: operation.state };
           if (['cancel_requested', 'cancelled'].includes(operation.state)) {
@@ -281,8 +292,8 @@ export function streamTripStatus(
           } else if (operationFailed(operation)) {
             onEvent({ ...event, failed: true });
             finish(true);
-          } else if (operation.state === 'succeeded' && trip.status === 'GENERATED') {
-            onEvent(event);
+          } else if (operation.state === 'succeeded' && (trip.status === 'GENERATED' || operationId !== trip.operation_id)) {
+            onEvent({ ...event, status: 'GENERATED' });
             finish(true);
           }
         } else if (trip.status === 'GENERATED') {
@@ -308,6 +319,8 @@ export function streamTripStatus(
       reconnectTimer ??= setTimeout(exhaustReconnects, 30_000);
       void recoverStatus();
     };
+    onBrowserResume(() => void recoverStatus(), probeController.signal);
+    if (activity?.recoverOnStart) void recoverStatus();
   });
 }
 

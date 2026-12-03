@@ -162,3 +162,95 @@
 @custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
 
 @custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
+
+@media (width < 48rem) {
+  .tripilot-app-shell,
+  .tripilot-mobile-menu {
+    --muted-foreground: color-mix(in srgb, var(--foreground) 64%, var(--background));
+  }
+
+  .tripilot-app-shell {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--tripilot-viewport-top, 0px);
+    height: var(--tripilot-viewport-height, 100dvh);
+    overflow: hidden;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+
+  .tripilot-mobile-navigation {
+    padding-top: env(safe-area-inset-top);
+    background: var(--card);
+  }
+
+  .tripilot-app-shell:has(.tripilot-conversation-header) .tripilot-mobile-navigation {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: env(safe-area-inset-left);
+    z-index: 10;
+    border: 0;
+  }
+
+  .tripilot-app-shell:has(.tripilot-conversation-header) .tripilot-mobile-brand {
+    display: none;
+  }
+
+  .tripilot-conversation-header {
+    min-height: calc(3rem + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 1rem 0 7rem;
+    background: var(--card);
+  }
+
+  .tripilot-mobile-menu {
+    top: var(--tripilot-viewport-top, 0px);
+    height: var(--tripilot-viewport-height, 100dvh);
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  .tripilot-app-shell:has(.tripilot-readonly-itinerary) .tripilot-mobile-navigation {
+    display: none;
+  }
+
+  .tripilot-readonly-itinerary {
+    margin-inline: auto;
+    max-width: 44rem;
+    padding: 0 1rem calc(1rem + env(safe-area-inset-bottom));
+    overflow-wrap: anywhere;
+  }
+
+  .tripilot-itinerary-back {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding-top: env(safe-area-inset-top);
+    background: color-mix(in srgb, var(--background) 94%, transparent);
+    backdrop-filter: blur(12px);
+  }
+
+  .tripilot-mobile-home .aui-thread-root {
+    justify-content: center;
+    background: radial-gradient(ellipse 85% 62% at 50% 35%, color-mix(in srgb, var(--primary) 10%, var(--background)), transparent), var(--background);
+  }
+
+  .tripilot-mobile-home [data-slot="aui_thread-viewport"] {
+    flex: 0 1 auto;
+  }
+
+  .tripilot-mobile-home .aui-thread-viewport-footer {
+    flex-shrink: 0;
+    background: transparent;
+  }
+
+  .tripilot-mobile-home .aui-thread-scroll-to-bottom {
+    display: none;
+  }
+
+  .tripilot-app-shell .aui-user-message-content {
+    background: color-mix(in srgb, var(--primary) 11%, var(--card));
+  }
+
+  .tripilot-app-shell .aui-thread-viewport-footer {
+    position: relative;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}

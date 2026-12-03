@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { MoreVertical, Pencil, Trash2 } from 'lucide-react';
+import { MapPin, MessageSquare, MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatListDate } from '@/lib/conversations';
 import {
@@ -31,6 +31,7 @@ interface ConversationListItemProps {
   hasTrip: boolean;
   onRenamed?: (id: string, title: string) => void;
   onDeleted?: (id: string) => void;
+  onNavigate?: () => void;
 }
 
 // conversation-list-ui：列表项视觉与「已生成行程」标记，并补「重命名 / 删除」操作入口
@@ -45,6 +46,7 @@ export function ConversationListItem({
   hasTrip,
   onRenamed,
   onDeleted,
+  onNavigate,
 }: ConversationListItemProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -125,6 +127,7 @@ export function ConversationListItem({
     <div className="group relative flex items-center">
       <Link
         href={`/conversations/${id}`}
+        onNavigate={onNavigate}
         onClick={(e) => {
           // 已在当前会话（selected）：点击不得触发导航/重载，保持右侧视图不动。
           // 例外：只读行程视图态（?readonly=1）下，列表项 href 不含 readonly，点击即返回续聊态，
@@ -132,16 +135,20 @@ export function ConversationListItem({
           // 在事件回调内读 location，避开 useSearchParams 的 Suspense 边界要求（侧边栏无该边界）。
           if (selected && !window.location.search.includes('readonly=1')) {
             e.preventDefault();
+            onNavigate?.();
           }
         }}
         aria-current={selected ? 'page' : undefined}
-        className={`flex min-w-0 flex-1 items-center gap-2 rounded-sm py-2 pl-3 pr-10 text-[14px] font-sans transition-colors ${
+        className={`flex min-w-0 flex-1 items-center gap-2 rounded-sm py-2 pl-3 pr-10 text-[14px] font-sans transition-colors max-md:min-h-14 max-md:gap-3 max-md:rounded-xl max-md:pr-12 ${
           selected ? 'bg-primary-soft text-primary' : 'text-foreground hover:bg-muted'
         }`}
       >
+        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg border bg-card text-primary md:hidden">
+          {hasTrip ? <MapPin className="size-4" /> : <MessageSquare className="size-4" />}
+        </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate">{title}</div>
-          <div className="flex items-center gap-2">
+          <div className="truncate max-md:font-medium">{title}</div>
+          <div className="flex items-center gap-2 max-md:flex-wrap max-md:gap-x-1.5 max-md:gap-y-0">
             <span className="shrink-0 text-[12px] text-muted-foreground">
               {formatListDate(updatedAt)}
             </span>
@@ -160,8 +167,8 @@ export function ConversationListItem({
             <button
               type="button"
               aria-label="会话操作"
-              className={`absolute right-2 z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-opacity ${
-                menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+            className={`absolute right-2 z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-opacity max-md:h-11 max-md:w-9 ${
+                menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 max-md:opacity-100'
               }`}
             />
           }

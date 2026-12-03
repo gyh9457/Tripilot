@@ -31,5 +31,9 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+  projects: [
+    { name: 'chromium', grepInvert: /@mobile/, use: { browserName: 'chromium' } },
+    { name: 'mobile-chromium', grep: /@mobile/, use: { ...devices['Pixel 7'], viewport: { width: 360, height: 800 } } },
+    { name: 'mobile-webkit', grep: /@mobile/, use: { ...devices['iPhone 14 Pro Max'] } },
+  ],
 });

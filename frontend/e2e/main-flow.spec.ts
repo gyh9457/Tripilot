@@ -46,8 +46,8 @@ async function send(page: Page, text: string) {
   await expect(input).toBeEnabled();
   await input.fill(text);
   const turn = page.waitForResponse((response) =>
-    response.url().includes('/turns') && response.request().method() === 'POST');
-  await page.getByRole('button', { name: '发送', exact: true }).click();
+    response.url().includes('/turns') && response.request().method() === 'POST', { timeout: 30_000 });
+  await page.getByRole('button', { name: /^(发送|开始规划)$/ }).click();
   expect((await turn).ok()).toBeTruthy();
 }
 
@@ -78,6 +78,151 @@ function inspectDatabase(email: string, id: string, status: 'generated' | 'faile
   ], { cwd: path.join(root, 'backend'), env: process.env, encoding: 'utf8', timeout: 15_000 });
   return JSON.parse(output.trim().split('\n').at(-1)!);
 }
+
+test('手机浏览器规划、恢复、查看行程与续聊', { tag: '@mobile' }, async ({ page, context, request }, testInfo) => {
+  expect((await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } })).ok()).toBeTruthy();
+  let turnRequests = 0;
+  page.on('request', (outgoing) => {
+    if (outgoing.method() === 'POST' && outgoing.url().endsWith('/turns')) turnRequests += 1;
+  });
+  // One account per browser project preserves the production-like per-user request limit.
+  const id = await confirmPlanning(page, `${testInfo.project.name}@tripilot.example`);
+  const input = page.getByRole('textbox', { name: 'Message input' });
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ ...viewport, height: 420 });
+  await expect(input).toBeInViewport();
+  await expect(page.getByRole('button', { name: '停止', exact: true })).toBeInViewport();
+  const queueSend = page.getByRole('button', { name: '排队发送' });
+  await expect(queueSend).toBeInViewport();
+  await page.setViewportSize(viewport);
+  await page.getByRole('button', { name: '查看当前进度' }).tap();
+  await expect(page.getByTestId('planning-activity-block').getByRole('button', { name: /收起过程/ })).toHaveAttribute('aria-expanded', 'true');
+  await input.fill('第二天想晚点出门');
+  await input.press('Enter');
+  await expect(input).toHaveValue('第二天想晚点出门\n');
+  await queueSend.tap();
+  const queue = page.getByRole('button', { name: '待发送 1 条' });
+  await expect(queue).toBeVisible();
+  await expect(input).toBeEmpty();
+  await expect(page.getByRole('textbox', { name: '待发送消息' })).toBeHidden();
+  await queue.tap();
+  await expect(page.getByRole('textbox', { name: '待发送消息' })).toHaveValue('第二天想晚点出门');
+  await page.getByRole('button', { name: '撤回' }).tap();
+  await page.getByRole('button', { name: '已保留 1 条' }).tap();
+  const navigation = page.getByRole('button', { name: '打开会话菜单' });
+  await expect(navigation).toBeVisible();
+  await navigation.tap();
+  const menu = page.getByRole('dialog', { name: '会话菜单' });
+  await expect(menu.getByRole('heading', { name: '历史会话' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: '设置' })).toBeVisible();
+  const current = menu.locator(`a[href="/conversations/${id}"]`);
+  await expect(current).toBeVisible();
+  await menu.getByRole('button', { name: '会话操作' }).first().tap();
+  await expect(page.getByRole('menuitem', { name: '重命名' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '删除' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await current.tap();
+  await expect(menu).toBeHidden();
+  await navigation.tap();
+  await menu.getByRole('button', { name: '关闭会话菜单' }).tap();
+  await expect(menu).toBeHidden();
+  await expect(page).toHaveURL(frontendURL + `/conversations/${id}`);
+  await navigation.tap();
+  await expect(menu).toBeVisible();
+  await page.touchscreen.tap(viewport.width - 12, Math.floor(viewport.height / 2));
+  await expect(menu).toBeHidden();
+
+  const runsURL = apiURL + `/api/v1/conversations/${id}/planning-runs`;
+  const beforeDisconnect = await (await context.request.get(runsURL)).json();
+  expect(beforeDisconnect.items).toHaveLength(1);
+  const operationId = beforeDisconnect.items[0].operation_id;
+  await context.setOffline(true);
+  expect((await request.post(fakeURL + '/control/release')).ok()).toBeTruthy();
+  await expect.poll(async () => {
+    const response = await context.request.get(apiURL + `/api/v1/operations/${operationId}`);
+    return (await response.json()).state;
+  }).toBe('succeeded');
+  await context.setOffline(false);
+  const summary = page.getByRole('region', { name: '行程摘要' });
+  await expect(summary).toContainText('共 2 天');
+  await expect(page.getByTestId('plan-day-section').first()).toBeHidden();
+  const recovered = await (await context.request.get(runsURL)).json();
+  expect(recovered.items.map((run: { operation_id: string }) => run.operation_id)).toEqual([operationId]);
+  expect(turnRequests).toBe(3);
+
+  await input.fill('保留第一天和酒店，');
+  await input.press('Enter');
+  await expect(input).toHaveValue('保留第一天和酒店，\n');
+  await input.fill('保留第一天和酒店，只把第二天下午改成室内活动');
+  await page.getByRole('link', { name: '查看行程' }).tap();
+  await expect(page).toHaveURL(/\?readonly=1$/);
+  await expect(navigation).toBeHidden();
+  await expect(page.getByRole('heading', { name: /^第 1 天/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^第 2 天/ })).toBeVisible();
+  const itineraryItem = page.getByRole('heading', { name: '海边散步', exact: true });
+  await itineraryItem.scrollIntoViewIfNeeded();
+  await expect(itineraryItem).toBeInViewport();
+  await expect(page.getByRole('link', { name: '返回会话' })).toBeInViewport();
+  await page.getByRole('link', { name: '返回会话' }).tap();
+  await expect(input).toHaveValue('保留第一天和酒店，只把第二天下午改成室内活动');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  expect((await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } })).ok()).toBeTruthy();
+  await page.getByRole('button', { name: '发送', exact: true }).tap();
+  await expect(page.getByTestId('planning-activity-block').last()).toHaveAttribute('data-state', 'running');
+  await summary.getByRole('link', { name: '查看行程' }).tap();
+  await expect(itineraryItem).toBeVisible();
+  await page.getByRole('link', { name: '返回会话' }).tap();
+  expect((await request.post(fakeURL + '/control/release')).ok()).toBeTruthy();
+  await expect(summary).toBeVisible();
+  await expect(page.getByTestId('planning-activity-block').last()).toHaveAttribute('data-state', 'terminal');
+  await summary.getByRole('link', { name: '查看行程' }).tap();
+  await expect(page.getByRole('heading', { name: '厦门博物馆', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '返回会话' }).tap();
+  expect(turnRequests).toBe(4);
+
+  expect((await request.post(fakeURL + '/control/reset', { data: { scenario: 'failure' } })).ok()).toBeTruthy();
+  await send(page, '保留第一天和酒店，只把第二天下午改成室内活动');
+  expect((await request.post(fakeURL + '/control/release')).ok()).toBeTruthy();
+  await expect(page.getByRole('button', { name: '重试生成', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '查看行程' }).tap();
+  await expect(page.getByRole('heading', { name: '厦门博物馆', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '返回会话' }).tap();
+
+  await navigation.tap();
+  await menu.getByRole('button', { name: '新建规划' }).tap();
+  await expect(page).toHaveURL(frontendURL + '/');
+  await expect(menu).toBeHidden();
+  await expect(input).toBeEmpty();
+  await expect(page.getByRole('button', { name: '开始规划' })).toBeVisible();
+  await expect(current).toBeHidden();
+  await navigation.tap();
+  await expect(menu.getByRole('button', { name: '新建规划' })).toBeDisabled();
+  await current.tap();
+  await expect(page).toHaveURL(frontendURL + `/conversations/${id}`);
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole('link', { name: '查看行程' })).toBeVisible();
+
+  const conversationEndpoint = `${apiURL}/api/v1/conversations/${id}`;
+  await page.route(conversationEndpoint, route => route.abort(), { times: 1 });
+  await page.getByRole('link', { name: '查看行程' }).tap();
+  await expect(page.getByText('加载会话失败')).toBeVisible();
+  await expect(page.getByRole('link', { name: '返回新对话' })).toBeHidden();
+  await page.getByRole('link', { name: '返回会话' }).tap();
+  await expect(page).toHaveURL(frontendURL + `/conversations/${id}`);
+
+  expect((await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } })).ok()).toBeTruthy();
+  await send(page, '保留第一天和酒店，只把第二天下午改成室内活动');
+  await expect(page.getByTestId('planning-activity-block').last()).toHaveAttribute('data-state', 'running');
+  await input.fill('待发送的补充要求');
+  await queueSend.tap();
+  await input.fill('还未提交的草稿');
+  await page.getByRole('button', { name: '停止', exact: true }).tap();
+  await expect(input).toHaveValue('还未提交的草稿');
+  await page.getByRole('button', { name: '已保留 2 条' }).tap();
+  await expect(page.getByRole('textbox', { name: '保留的消息' }).last()).toHaveValue('待发送的补充要求');
+  expect((await request.post(fakeURL + '/control/release')).ok()).toBeTruthy();
+});
 
 test('登录、澄清、生成、刷新和重新进入均使用真实持久化结果', async ({ page, request }, testInfo) => {
   expect((await request.post(fakeURL + '/control/reset', { data: { scenario: 'success' } })).ok()).toBeTruthy();

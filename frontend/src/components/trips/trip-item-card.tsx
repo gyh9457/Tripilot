@@ -9,30 +9,28 @@ const typeIcons: Record<string, string> = {
   activity: '🎯',
 };
 
-export function TripItemCard({ item }: { item: TripItem }) {
+export function TripItemCard({ item, timeline = false }: { item: TripItem; timeline?: boolean }) {
   const icon = typeIcons[item.type] || '📍';
+  const address = typeof item.location?.address === 'string' ? item.location.address.trim() : '';
 
   return (
-    <div className="rounded-lg border bg-card p-3">
-      <div className="flex items-start gap-2">
-        <span className="text-lg">{icon}</span>
-        <div className="min-w-0 flex-1">
-          <h5 className="font-medium">{item.name}</h5>
+    <div className={`rounded-lg border bg-card p-3 ${timeline ? 'max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:px-0' : ''}`}>
+      <div className="flex items-start gap-2 max-md:flex-wrap">
+        <span aria-hidden="true" className={`text-lg ${timeline ? 'max-md:hidden' : ''}`}>{icon}</span>
+        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <h5 className="font-medium max-md:font-semibold">{item.name}</h5>
           {item.description && (
             <p className="mt-0.5 text-sm text-muted-foreground">{item.description}</p>
           )}
           <KnowledgeEvidenceDetails item={item} />
           {item.location && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              📍{' '}
-              {typeof item.location === 'object' && item.location !== null
-                ? (item.location as Record<string, string>).address || JSON.stringify(item.location)
-                : ''}
+            <p className={`mt-1 text-xs text-muted-foreground ${timeline && !address ? 'max-md:hidden' : ''}`}>
+              📍 {address || JSON.stringify(item.location)}
             </p>
           )}
         </div>
         {item.start_time && item.end_time && (
-          <span className="shrink-0 text-xs text-muted-foreground">
+          <span className={`shrink-0 text-xs text-muted-foreground ${timeline ? 'max-md:hidden' : 'max-md:w-full max-md:pl-7'}`}>
             {item.start_time} - {item.end_time}
           </span>
         )}

@@ -8,6 +8,7 @@ import { accessErrorMessage } from '@/lib/access-errors';
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Compass } from 'lucide-react';
 import {
   AssistantRuntimeProvider,
   useLocalRuntime,
@@ -25,10 +26,11 @@ import { PlanDaySection } from '@/components/trips/plan-day-section';
 import { FailureAwareAssistantMessage } from '@/components/trips/failure-aware-assistant-message';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, streamTripStatus, type TripDraftEvent, type TripProgressEvent } from '@/lib/api';
+import { onBrowserResume } from '@/lib/browser-resume';
 import { acceptProgress } from '@/lib/generation-progress';
 import { operationFailed, preserveOperationId, recoverOperation } from '@/lib/operation-recovery';
 import { notifyConversationsChanged } from '@/lib/conversations-store';
-import { ConversationMessage, ConversationTurn, Day, Trip } from '@/types';
+import { ApiError, ConversationMessage, ConversationTurn, Day, Trip } from '@/types';
 import { createRequirementAdapter } from '@/lib/assistant/requirement-adapter';
 import {
   firstUserMessageText,
@@ -82,12 +84,16 @@ export function ConversationInput({ conversationId, readOnly = false }: Conversa
 
 function ConversationWelcome() {
   return (
-    <div className="aui-thread-welcome-root mb-6 flex flex-col items-center px-4 text-center">
-      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary-soft text-2xl font-bold text-primary">
+    <div className="aui-thread-welcome-root mb-6 flex flex-col items-center px-4 text-center max-md:mb-5">
+      <div className="grid size-12 place-items-center rounded-2xl border bg-card text-primary shadow-sm md:hidden">
+        <Compass aria-hidden="true" className="size-6" strokeWidth={1.75} />
+      </div>
+      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary-soft text-2xl font-bold text-primary max-md:hidden">
         T
       </div>
-      <h1 className="mt-6 text-[28px] font-bold leading-tight text-foreground">今天想去哪儿？</h1>
-      <p className="mt-2 text-[15px] text-muted-foreground">
+      <h1 className="mt-6 text-[28px] font-bold leading-tight text-foreground max-md:mt-4 max-md:text-[32px] max-md:tracking-tight">今天想去哪儿？</h1>
+      <p className="mt-2 text-sm text-muted-foreground md:hidden">说说目的地、天数和旅行偏好</p>
+      <p className="mt-2 text-[15px] text-muted-foreground max-md:hidden">
         告诉我你想去的国内城市、天数和偏好，我来帮你规划行程
       </p>
 
@@ -100,6 +106,7 @@ interface ActiveGeneration {
   tripId: string;
   runId?: string | null;
   token: number;
+  recoverOnStart?: boolean;
 }
 
 /**
@@ -397,13 +404,17 @@ function ConversationThread({
         api.trips
           .get(tripId)
           .then((nextTrip) => {
-            if (runTokenRef.current !== activeGeneration.token) return;
+            if (!mountedRef.current || runTokenRef.current !== activeGeneration.token) return;
             setTrip(nextTrip);
-            setGeneratedPlan(nextTrip);
+            if (nextTrip.status === 'GENERATED') setGeneratedPlan(nextTrip);
             setActiveGeneration(null);
           })
-          .catch(() => {
-            if (runTokenRef.current !== activeGeneration.token) return;
+          .catch((error: unknown) => {
+            if (!mountedRef.current || runTokenRef.current !== activeGeneration.token) return;
+            if (error instanceof TypeError || (error instanceof ApiError && error.status >= 500)) {
+              setStreamDisconnected(true);
+              return;
+            }
             setActiveGeneration(null);
             setParseError('行程已生成，但加载详情失败，请刷新重试。');
           });
@@ -423,6 +434,9 @@ function ConversationThread({
       {
         onActivity,
         onOpen: onActivityOpen,
+        operationId: currentOperationRef.current,
+        runId: activeGeneration.runId,
+        recoverOnStart: activeGeneration.recoverOnStart,
         onDraft: (event) => {
           if (controller.signal.aborted || runTokenRef.current !== activeGeneration.token ||
             event.trip_id !== tripId || (activeGeneration.runId && event.run_id !== activeGeneration.runId)) return;
@@ -443,6 +457,20 @@ function ConversationThread({
       controller.abort();
     };
   }, [activeGeneration, finishFailedGeneration, refreshFailureState, onActivity, onActivityOpen, refreshActivities, freezeActivities]);
+
+  const reconnectGeneration = useCallback(() => {
+    if (!activeGeneration) return;
+    setStreamDisconnected(false);
+    runTokenRef.current += 1;
+    setActiveGeneration({ ...activeGeneration, token: runTokenRef.current, recoverOnStart: true });
+  }, [activeGeneration]);
+
+  useEffect(() => {
+    if (!streamDisconnected) return;
+    const controller = new AbortController();
+    onBrowserResume(reconnectGeneration, controller.signal);
+    return () => controller.abort();
+  }, [streamDisconnected, reconnectGeneration]);
 
   const onTurn = useCallback((turn: ConversationTurn) => {
     setStopped(false);
@@ -655,9 +683,17 @@ function ConversationThread({
 
   const title = deriveConversationTitle(trip, firstUserMessageText(initialMessages));
   const dayCount = generatedPlan ? tripDayCount(generatedPlan) : 0;
+  const startPlanning = flowState === 'empty' && !resolvedConversationId;
+  const progressDisclosure = useRef<HTMLButtonElement>(null);
+  const viewProgress = useCallback(() => {
+    const button = progressDisclosure.current;
+    if (!button) return;
+    button.focus();
+    if (button.getAttribute('aria-expanded') === 'false') button.click();
+  }, []);
 
   const planSection = generatedPlan ? (
-    <div className="flex flex-col gap-6 pb-6">
+    <div className="hidden flex-col gap-6 pb-6 md:flex">
       {isRefinement && (
         <p className="text-center text-[13px] text-muted-foreground">··· 以上为之前的对话 ···</p>
       )}
@@ -689,6 +725,7 @@ function ConversationThread({
       state: 'running', history_availability: 'available', revision: trip.revision,
     } as PlanningRun);
   }
+  const currentProgressRun = stopped ? undefined : processRuns.findLast(run => run.operation_id === trip?.operation_id && runIsActive(run.state));
   const fallbackPlanRun = useMemo<PlanningRun | null>(() => {
     if (!generatedPlan) return null;
     const messages = runtime.thread.getState().messages.length ? runtime.thread.getState().messages : initialMessages;
@@ -726,9 +763,10 @@ function ConversationThread({
     run={run} entries={activity.entries[run.run_id] ?? []}
     stopped={['cancel_requested', 'cancelled'].includes(run.state) || Boolean(resolvedConversationId && operationWasStopped(resolvedConversationId, run.operation_id)) || (stopped && run.operation_id === (trip?.operation_id ?? ''))}
     error={activity.errors[run.run_id]} onExpand={() => { void activity.backfill(run.run_id); }}
+    disclosureRef={run === currentProgressRun ? progressDisclosure : undefined}
     progress={run.trip_id === activeGeneration?.tripId && run.operation_id === (trip?.operation_id ?? '') ? generationProgress : null} />
     {draft && run === draftRun && runIsActive(run.state) && draft.days.length > 0 &&
-      <section aria-label="行程草稿" className="mt-3 space-y-3 rounded-md border border-dashed border-border p-4">
+      <section aria-label="行程草稿" className="mt-3 hidden space-y-3 rounded-md border border-dashed border-border p-4 md:block">
         <p className="text-sm font-medium">{run.revision?.mode === 'partial'
           ? `${revisionScopeLabel(run.revision.scope)}修改草稿`
           : '行程草稿'}</p>
@@ -765,22 +803,24 @@ function ConversationThread({
     AssistantMessage: AssistantMessageComponent,
     composerPlaceholder: COMPOSER_PLACEHOLDER[flowState],
     composer: <PlanningComposer runtime={runtime.thread} conversationId={resolvedConversationId}
-      busy={activeGeneration !== null || restoring || retrying} placeholder={COMPOSER_PLACEHOLDER[flowState]} onStop={stop} />,
+      busy={activeGeneration !== null || restoring || retrying} placeholder={COMPOSER_PLACEHOLDER[flowState]} onStop={stop}
+      onViewProgress={currentProgressRun ? viewProgress : undefined} startPlanning={startPlanning} />,
     afterMessages: hasFailure && liveFailure ? (
       <div className="pb-6"><GenerationFailureBubble message={liveFailure} onRetry={retry} /></div>
     ) : null,
     planningActivities,
     beforeMessages,
-  }), [AssistantMessageComponent, flowState, hasFailure, liveFailure, retry, runtime, resolvedConversationId, activeGeneration, restoring, retrying, stop, planningActivities, beforeMessages]);
+  }), [AssistantMessageComponent, flowState, hasFailure, liveFailure, retry, runtime, resolvedConversationId, activeGeneration, restoring, retrying, stop, currentProgressRun, viewProgress, startPlanning, planningActivities, beforeMessages]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <div className="flex h-full min-h-0 flex-col">
+      <div className={`flex h-full min-h-0 flex-col ${startPlanning ? 'tripilot-mobile-home' : ''}`}>
         {flowState !== 'empty' && (
           <ConversationHeader
             title={title}
             state={flowState}
             hasPublishedPlan={generatedPlan !== null}
+            publishedDayCount={generatedPlan?.days.length ?? 0}
             revisionLabel={activeGeneration && trip?.revision?.mode === 'partial' ? revisionScopeLabel(trip.revision.scope) : undefined}
             conversationId={conversationId ?? resolvedConversationId}
           />
@@ -816,15 +856,11 @@ function ConversationThread({
 
         {streamDisconnected && activeGeneration && (
           <div className="mx-auto w-full max-w-2xl px-4 py-2 text-sm text-muted-foreground">
-            <p>进度连接已断开，后台生成仍会继续。</p>
+            <p>暂时无法读取规划进度或结果。</p>
             <button
               type="button"
               className="mt-1 text-primary underline"
-              onClick={() => {
-                setStreamDisconnected(false);
-                runTokenRef.current += 1;
-                setActiveGeneration({ ...activeGeneration, token: runTokenRef.current });
-              }}
+              onClick={reconnectGeneration}
             >
               重新连接
             </button>

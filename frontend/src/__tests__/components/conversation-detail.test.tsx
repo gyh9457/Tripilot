@@ -77,7 +77,9 @@ describe('ConversationDetail (只读行程视图)', () => {
   it('shows an error state when the conversation fetch fails', async () => {
     mockGet.mockRejectedValue(new Error('boom'));
     render(<ConversationDetail id="c-1" />);
+    expect(screen.getByRole('link', { name: /返回会话/ })).toHaveAttribute('href', '/conversations/c-1');
     expect(await screen.findByText(/加载会话失败|会话不存在/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /返回会话/ })).toHaveAttribute('href', '/conversations/c-1');
   });
 
   it('renders the structured trip timeline (DayTimeline) with a trip-derived title', async () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type Ref } from 'react';
 import { ChevronDown, LoaderCircle } from 'lucide-react';
 import {
   ACTIVITY_LABELS,
@@ -28,6 +28,7 @@ export function PlanningActivityBlock({
   error = false,
   onExpand,
   progress,
+  disclosureRef,
 }: {
   run: PlanningRun;
   entries: ActivityEntry[];
@@ -35,6 +36,7 @@ export function PlanningActivityBlock({
   error?: boolean;
   onExpand?: () => void;
   progress?: TripProgressEvent | null;
+  disclosureRef?: Ref<HTMLButtonElement>;
 }) {
   const running = !stopped && runIsActive(run.state);
   const [disclosure, setDisclosure] = useState({ expanded: false, terminal: !running });
@@ -121,13 +123,14 @@ export function PlanningActivityBlock({
       data-testid="planning-activity-block"
       data-run-id={run.run_id}
       data-state={running ? 'running' : 'terminal'}
-      className="my-2 text-sm"
+      className="my-2 text-sm max-md:rounded-2xl max-md:border max-md:bg-card max-md:px-3.5 max-md:shadow-sm"
     >
       <button
+        ref={disclosureRef}
         type="button"
         aria-expanded={disclosure.expanded}
         aria-controls={detailId}
-        className="flex w-full items-center gap-2 text-left font-medium"
+        className="flex w-full items-center gap-2 text-left font-medium max-md:min-h-11"
         onClick={() => {
           if (!disclosure.expanded) onExpand?.();
           setDisclosure((previous) => ({ ...previous, expanded: !previous.expanded }));
@@ -140,21 +143,22 @@ export function PlanningActivityBlock({
           />
         )}
         <span>{title}</span>
+        <span className="ml-auto text-xs text-muted-foreground md:hidden">{disclosure.expanded ? '收起过程' : '查看过程'}</span>
         <ChevronDown
           aria-hidden="true"
-          className={`ml-auto h-4 w-4 ${disclosure.expanded ? 'rotate-180' : ''}`}
+          className={`ml-auto h-4 w-4 max-md:ml-0 ${disclosure.expanded ? 'rotate-180' : ''}`}
         />
       </button>
       {running && (
-        <div className="mt-3 space-y-2">
+        <div className="mt-3 space-y-2 max-md:mt-0 max-md:pb-3">
           <p className="font-medium text-primary">
             {label}
             {current?.subject ? ` · ${current.subject}` : ''}
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="hidden text-xs text-muted-foreground md:block">
             {seconds >= 30 ? '仍在处理中 · ' : ''}已等待 {seconds}s
           </p>
-          <p className="text-xs text-muted-foreground">可以离开页面，完成后在行程列表中可见</p>
+          <p className="hidden text-xs text-muted-foreground md:block">可以离开页面，完成后在行程列表中可见</p>
         </div>
       )}
       {run.history_availability === 'legacy' && (
@@ -166,7 +170,7 @@ export function PlanningActivityBlock({
       <div
         id={detailId}
         hidden={!disclosure.expanded}
-        className="mt-3 space-y-3 border-t border-border pt-3"
+        className="mt-3 space-y-3 border-t border-border pt-3 max-md:mb-3"
       >
         {entries.length > 0 && (
           <ol className="space-y-3">

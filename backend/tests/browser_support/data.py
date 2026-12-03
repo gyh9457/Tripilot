@@ -10,7 +10,8 @@ from tests.browser_support.bootstrap import prepare_environment
 
 ACCOUNTS = ("cancel@tripilot.example", "success@tripilot.example", "failure@tripilot.example",
             "quota@tripilot.example", "session@tripilot.example", "exclusion@tripilot.example",
-            "cookie-old@tripilot.example", "cookie-new@tripilot.example")
+            "cookie-old@tripilot.example", "cookie-new@tripilot.example",
+            "mobile-chromium@tripilot.example", "mobile-webkit@tripilot.example")
 PASSWORD = "E2e-password-2099!"
 
 

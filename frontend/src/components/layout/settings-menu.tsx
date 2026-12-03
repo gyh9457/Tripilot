@@ -22,7 +22,7 @@ import { SettingsDialog } from './settings-dialog';
 // 退出登录用 variant="destructive"（自动排除非 destructive 变体在 focus 时把子孙文字压成深色的规则、
 // 并带浅红 hover 底），再将其颜色覆盖回画布红 #E5484D（不走项目 token #D64545，按「重实还原」决策），
 // 从而保证正常态与 hover/focus 态文字与图标均保持 #E5484D。
-export function SettingsMenu() {
+export function SettingsMenu({ showLabel = false }: { showLabel?: boolean } = {}) {
   const { logout, user } = useAuth();
   const [evalAllowed, setEvalAllowed] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -56,11 +56,14 @@ export function SettingsMenu() {
             <button
               type="button"
               aria-label="设置"
-              className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center text-muted-foreground"
+              className={showLabel
+                ? 'flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-sm hover:bg-background/60'
+                : 'ml-auto flex h-7 w-7 shrink-0 items-center justify-center text-muted-foreground'}
             />
           }
         >
-          <Settings className="h-6 w-6" />
+          <Settings aria-hidden="true" className={showLabel ? 'size-5' : 'size-6'} />
+          {showLabel && '设置'}
         </DropdownMenuTrigger>
 
         <DropdownMenuContent

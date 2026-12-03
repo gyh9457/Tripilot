@@ -11,6 +11,44 @@ describe('planning composer durable queue', () => {
   beforeEach(() => { localStorage.clear(); vi.resetAllMocks(); });
   afterEach(() => { Reflect.deleteProperty(navigator, 'locks'); });
 
+  it('inserts a newline on touch keyboards and sends only via the button', async () => {
+    const mediaResult = window.matchMedia.bind(window);
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      ...mediaResult(query),
+      matches: query.includes('pointer: coarse'),
+    }));
+    const user = userEvent.setup();
+    try {
+      render(<PlanningComposer runtime={runtime} conversationId={null} busy={false} placeholder="draft" onStop={vi.fn()} />);
+      const input = screen.getByRole('textbox', { name: 'Message input' });
+      await user.type(input, '厦门{Enter}两天');
+      expect(input).toHaveValue('厦门\n两天');
+      expect(append).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: '发送' }));
+      expect(append).toHaveBeenCalledExactlyOnceWith({ role: 'user', content: [{ type: 'text', text: '厦门\n两天' }] });
+    } finally {
+      media.mockRestore();
+    }
+  });
+
+  it('keeps Enter available for queueing on touch during generation', async () => {
+    const mediaResult = window.matchMedia.bind(window);
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      ...mediaResult(query),
+      matches: query.includes('pointer: coarse'),
+    }));
+    try {
+      const user = userEvent.setup();
+      render(<PlanningComposer runtime={runtime} conversationId={null} busy placeholder="draft" onStop={vi.fn()} />);
+      await user.type(screen.getByRole('textbox', { name: 'Message input' }), '再安排一个室内景点{Enter}');
+      expect(screen.getByRole('textbox', { name: '待发送消息' })).toHaveValue('再安排一个室内景点');
+      expect(screen.getByRole('button', { name: 'Stop generating' })).toBeVisible();
+      expect(append).not.toHaveBeenCalled();
+    } finally {
+      media.mockRestore();
+    }
+  });
+
   it('shows only stop during generation and restores send after completion', () => {
     const props = { runtime, conversationId: 'c', placeholder: 'draft', onStop: vi.fn() };
     const view = render(<PlanningComposer {...props} busy />);

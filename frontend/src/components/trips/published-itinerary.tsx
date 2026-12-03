@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { useNarrowViewport } from '@/lib/use-narrow-viewport';
 import type { ItineraryVersion, Trip } from '@/types';
 import { PlanDaySection } from '@/components/trips/plan-day-section';
 
@@ -17,6 +18,7 @@ export function PublishedItinerary(props: Props) {
 }
 
 function VersionContent({ tripId, versionId, initialTrip, current }: Props) {
+  const narrow = useNarrowViewport();
   const [snapshot, setSnapshot] = useState<ItineraryVersion['snapshot'] | null>(
     initialTrip?.current_version_id === versionId ? initialTrip : null,
   );
@@ -36,7 +38,9 @@ function VersionContent({ tripId, versionId, initialTrip, current }: Props) {
     return () => controller.abort();
   }, [snapshot, tripId, versionId, attempt]);
 
-  return <section data-testid="published-itinerary" data-version-id={versionId}
+  if (narrow && current) return null;
+
+  const content = <section data-testid="published-itinerary" data-version-id={versionId}
     aria-label={current ? '当前行程方案' : '历史行程方案'} className="flex flex-col gap-6 pb-6">
     <p className="text-xs text-muted-foreground">{current ? '当前方案' : '历史方案'}</p>
     {!snapshot ? error ? <p role="status">当时的方案暂时无法读取。<button type="button"
@@ -47,4 +51,11 @@ function VersionContent({ tripId, versionId, initialTrip, current }: Props) {
         {snapshot.days.map(day => <PlanDaySection key={day.id} day={day} />)}
       </>}
   </section>;
+
+  return narrow ? (
+    <details className="mb-4 rounded-lg border px-3">
+      <summary className="min-h-11 cursor-pointer py-3 text-sm text-primary">查看历史方案</summary>
+      {content}
+    </details>
+  ) : content;
 }

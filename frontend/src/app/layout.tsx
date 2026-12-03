@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { AuthProvider } from '@/lib/auth-context';
 import { AppShell } from '@/components/layout/app-shell';
 import { Toaster } from '@/components/ui/toaster';
@@ -9,6 +9,8 @@ export const metadata: Metadata = {
   title: 'Tripilot',
   description: 'AI 国内旅行规划助手',
 };
+
+export const viewport: Viewport = { viewportFit: 'cover' };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (

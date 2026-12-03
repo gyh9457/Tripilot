@@ -302,6 +302,9 @@ make explore-capacity CAPACITY_LEVELS=3,6 CAPACITY_REPEAT=2
 `make verify-e2e` 使用生产构建的 Next.js、真实 FastAPI、独立 ARQ Worker、PostgreSQL 16
 和 Redis 7，覆盖 UI 登录、首次发送创建会话、澄清日期、对话确认、真实进度、行程展示、
 刷新与侧栏重新进入、只读行程，以及生成失败后恢复输入和保存失败消息。
+[手机浏览器规范](docs/interaction/mobile-web-spec.md) 的主流程在移动 Chromium 和 WebKit 模拟环境中覆盖会话菜单、触屏回车换行、
+重新联网后的生成恢复、行程页返回草稿及局部修改。发布前另用 iOS Safari 和 Android Chrome
+真机验证中文输入法、键盘弹起、锁屏和切回前台。
 LLM 和地图使用本地 OpenAI 兼容 / MCP 协议假服务；无需真实凭据，不产生模型费用。
 它验证生产项目的应用集成，生产 TLS、真实供应商连通性与容量仍需部署环境单独验收。
 
@@ -311,13 +314,14 @@ LLM 和地图使用本地 OpenAI 兼容 / MCP 协议假服务；无需真实凭�
 
 ```bash
 cd frontend
-npx playwright install --with-deps chromium  # Linux 安装浏览器及系统依赖
-# macOS 可使用 npx playwright install chromium
+npx playwright install --with-deps chromium webkit  # Linux 安装浏览器及系统依赖
+# macOS 可使用 npx playwright install chromium webkit
 cd ..
 make verify-e2e
 
 # 定位单个场景（仍启动完整隔离环境）
 make verify-e2e PLAYWRIGHT_ARGS='--grep Worker'
+make verify-e2e PLAYWRIGHT_ARGS='--grep @mobile'
 ```
 
 入口自动创建名称为 `tripilot-e2e-<run-id>-pg/redis` 的临时容器，随机端口只绑定
