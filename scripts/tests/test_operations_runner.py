@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,6 +22,49 @@ def module(name, path):
 
 
 class RunnerSafetyTests(unittest.TestCase):
+    def check_deployment_disconnect(self, transactions):
+        runner = module('disconnect_deployment_verifier', 'scripts/verify-deployment.py')
+        clock = 0.0
+        process = Mock()
+
+        def sleep(seconds):
+            nonlocal clock
+            clock += seconds
+
+        with tempfile.TemporaryDirectory() as directory:
+            results = Path(directory)
+            state = results / 'state'
+            state.mkdir()
+            (state / 'disconnect-0.json').write_text('{"trip":"test-trip"}')
+            verified = state / 'disconnect-0.verified'
+            process.poll.side_effect = lambda: 0 if verified.exists() else None
+            process.returncode = 0
+            run = runner.Run(results, results, 'test-run')
+            run.execute = Mock(return_value=Mock(stdout='{"network":{"IPAddress":"172.22.0.2"}}'))
+
+            def dc(*args, **kwargs):
+                if 'redis-cli' in args:
+                    return Mock(stdout='status\n0\nprogress\n0\n')
+                if 'psql' in args:
+                    return Mock(stdout=transactions(clock))
+                if args[:2] == ('ps', '-q'):
+                    return Mock(stdout='test-api')
+                raise AssertionError(args)
+
+            run.dc = dc
+            with patch.object(runner.subprocess, 'Popen', return_value=process), \
+                 patch.object(runner.time, 'monotonic', side_effect=lambda: clock), \
+                 patch.object(runner.time, 'sleep', side_effect=sleep):
+                run.browser('flow')
+            self.assertTrue(verified.exists())
+
+    def test_deployment_disconnect_waits_for_database_after_redis(self):
+        self.check_deployment_disconnect(lambda clock: '241|0.1' if clock < 0.2 else '')
+
+    def test_deployment_disconnect_reports_a_persistent_transaction(self):
+        with self.assertRaisesRegex(RuntimeError, r'SSE disconnect retained idle database transactions after 15s.*241'):
+            self.check_deployment_disconnect(lambda clock: '241|15.0')
+
     def test_deployment_audit_preserves_supplier_owned_report(self):
         runner = module('supplier_report_deployment_verifier', 'scripts/verify-deployment.py')
         run = object.__new__(runner.Run)

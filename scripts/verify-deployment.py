@@ -3,6 +3,7 @@
 
 import argparse
 import http.client
+import ipaddress
 import json
 import os
 import platform
@@ -107,28 +108,7 @@ class Run:
                         checkpoint = self.private / "state" / f"disconnect-{index}.json"
                         if checkpoint.exists() and index not in verified:
                             trip = json.loads(checkpoint.read_text())["trip"]
-                            cleanup_deadline = time.monotonic() + 15
-                            while True:
-                                counts = self.dc("exec", "-T", "redis", "redis-cli", "--raw", "PUBSUB",
-                                    "NUMSUB", f"trip:{trip}:status", f"trip:{trip}:progress").stdout.splitlines()
-                                if len(counts) == 4 and counts[1] == counts[3] == "0":
-                                    break
-                                if time.monotonic() >= cleanup_deadline:
-                                    raise RuntimeError("SSE disconnect retained Redis subscriptions after 15s")
-                                time.sleep(0.2)
-                            # The held Worker legitimately owns a transaction during generation.
-                            # Audit only API namespace connections for SSE teardown.
-                            api_id = self.dc("ps", "-q", "api-guard").stdout.strip()
-                            networks = json.loads(self.execute(["docker", "inspect", "--format",
-                                "{{json .NetworkSettings.Networks}}", api_id]).stdout)
-                            addresses = [network["IPAddress"] for network in networks.values()]
-                            import ipaddress
-                            literals = ",".join("'" + str(ipaddress.ip_address(address)) + "'" for address in addresses)
-                            dangling = self.dc("exec", "-T", "db", "psql", "-U", "tripilot", "-d", "tripilot",
-                                "-Atc", "SELECT count(*) FROM pg_stat_activity WHERE datname='tripilot' "
-                                "AND state='idle in transaction' AND client_addr IN (" + literals + ")").stdout.strip()
-                            if dangling != "0":
-                                raise RuntimeError("SSE disconnect retained idle database transactions")
+                            self.wait_for_stream_cleanup(trip)
                             (self.private / "state" / f"disconnect-{index}.verified").touch()
                             verified.add(index)
                     time.sleep(0.2)
@@ -142,6 +122,35 @@ class Run:
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait(timeout=5)
+
+    def wait_for_stream_cleanup(self, trip):
+        # The held Worker legitimately owns a transaction during generation.
+        # Audit only connections from the API namespace.
+        api_id = self.dc("ps", "-q", "api-guard", timeout=5).stdout.strip()
+        networks = json.loads(self.execute(["docker", "inspect", "--format",
+            "{{json .NetworkSettings.Networks}}", api_id], timeout=5).stdout)
+        addresses = [ipaddress.ip_address(network["IPAddress"]) for network in networks.values()]
+        literals = ",".join(f"'{address}'" for address in addresses)
+        deadline = time.monotonic() + 15
+        while True:
+            counts = self.dc("exec", "-T", "redis", "redis-cli", "--raw", "PUBSUB", "NUMSUB",
+                f"trip:{trip}:status", f"trip:{trip}:progress", timeout=5).stdout.splitlines()
+            redis_clear = len(counts) == 4 and counts[1] == counts[3] == "0"
+            if redis_clear:
+                # Redis unsubscribes before the API's request-scoped session closes.
+                # Keep query text out of diagnostics, which are uploaded by CI.
+                dangling = self.dc("exec", "-T", "db", "psql", "-U", "tripilot", "-d", "tripilot",
+                    "-Atc", "SELECT pid, round(EXTRACT(EPOCH FROM clock_timestamp() - xact_start), 1) "
+                    "FROM pg_stat_activity WHERE datname='tripilot' AND state='idle in transaction' "
+                    "AND client_addr IN (" + literals + ") ORDER BY pid", timeout=5).stdout.splitlines()
+                if not dangling:
+                    return
+            if time.monotonic() >= deadline:
+                if not redis_clear:
+                    raise RuntimeError("SSE disconnect retained Redis subscriptions after 15s")
+                raise RuntimeError("SSE disconnect retained idle database transactions after 15s "
+                    f"(PID|transaction age in seconds: {', '.join(dangling)})")
+            time.sleep(0.2)
 
     def supplier_records(self):
         result = self.dc("exec", "-T", "fixture", "python", "-c",

@@ -27,7 +27,7 @@ jobs:
       (github.event.pull_request.head.repo.full_name == github.repository &&
        !github.event.pull_request.draft)
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       OCR_NO_UPDATE: "1"
     steps:
@@ -98,8 +98,8 @@ jobs:
               --output "$RUNNER_TEMP/ocr-preview.json"
             exit 0
           fi
-          ocr review --from "$BASE_SHA" --to "$HEAD_SHA" --timeout 10 --format json --audience agent \
-            --background "For each finding, cite the changed line, triggering condition and concrete impact." \
+          ocr review --from "$BASE_SHA" --to "$HEAD_SHA" --timeout 15 --format json --audience agent \
+            --background "For each finding, cite the changed line, triggering condition and concrete impact. Use literal code searches (use_perl_regexp=false) for identifiers and snippets; use a valid regular expression only when needed." \
             --output "$RUNNER_TEMP/ocr-review.json"
       - name: Upload OCR report
         if: ${{ !cancelled() && (steps.review.outcome == 'success' || steps.review.outcome == 'failure') }}
