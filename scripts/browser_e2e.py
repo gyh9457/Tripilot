@@ -189,6 +189,27 @@ def available_ports(count):
             holder.close()
 
 
+def start_browser_server(resources, run_id, env):
+    dependencies = ROOT / "frontend/node_modules"
+    playwright_version = json.loads((dependencies / "playwright/package.json").read_text())["version"]
+    image = f"mcr.microsoft.com/playwright:v{playwright_version}-resolute"
+    if subprocess.run(["docker", "image", "inspect", image], capture_output=True, timeout=10).returncode:
+        resources.run("playwright-image", ["docker", "pull", image], ROOT, env, timeout=480)
+    name = f"tripilot-e2e-{run_id}-playwright"
+    resources.containers.append(name)
+    docker("run", "-d", "--init", "--user", "pwuser", "--shm-size", "1g", "--pull", "never",
+           "--name", name, "--label", f"tripilot.e2e.run={run_id}", "-p", "127.0.0.1::3000",
+           "--mount", f"type=bind,source={dependencies},target=/tripilot/node_modules,readonly",
+           image, "node", "/tripilot/node_modules/playwright/cli.js", "run-server",
+           "--host", "0.0.0.0", "--port", "3000")
+    address = docker("port", name, "3000").strip()
+    wait_ready(lambda: http_ready(f"http://{address}/json"), [], "Playwright server", timeout=20)
+    # Browser traffic to the two test origins is forwarded to the host runner.
+    # Playwright Test and its Python probes still run directly on the runner.
+    env["PW_TEST_CONNECT_WS_ENDPOINT"] = f"ws://{address}/"
+    env["PW_TEST_CONNECT_EXPOSE_NETWORK"] = f"127.0.0.1:{env['E2E_FRONTEND_PORT']},127.0.0.1:{env['E2E_API_PORT']}"
+
+
 def main():
     check_private_env(ROOT)
     if not PYTHON.exists() or not (ROOT / "frontend/node_modules/@playwright/test").exists():
@@ -221,6 +242,8 @@ def main():
         if len(set(ports.values())) != 5:
             raise RuntimeError("Allocated duplicate ports")
         env = child_environment(run_id, ports, results)
+        if os.environ.get("E2E_PLAYWRIGHT_CONTAINER") == "1":
+            start_browser_server(resources, run_id, env)
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         (results / "run.json").write_text(json.dumps({
             "run_id": run_id, "git_sha": revision, "ports": ports,

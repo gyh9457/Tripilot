@@ -324,6 +324,10 @@ make verify-e2e PLAYWRIGHT_ARGS='--grep Worker'
 make verify-e2e PLAYWRIGHT_ARGS='--grep @mobile'
 ```
 
+GitHub Actions 使用 `E2E_PLAYWRIGHT_CONTAINER=1 make verify-e2e`。入口根据锁定安装的
+Playwright 版本选择官方镜像，镜像提供 Chromium、WebKit 和系统依赖。该模式也可用于本地验证，
+浏览器通过仅绑定本机的端口接入测试，Playwright Test 和数据库检查继续在宿主机运行。
+
 入口自动创建名称为 `tripilot-e2e-<run-id>-pg/redis` 的临时容器，随机端口只绑定
 `127.0.0.1`，每轮使用新的空数据库和队列。数据库从 Alembic 迁移建表，测试账号通过现有
 账号创建逻辑准备，浏览器通过登录界面获取 Cookie。环境变量由入口生成，不接受开发库连接串。
@@ -335,6 +339,8 @@ make verify-e2e PLAYWRIGHT_ARGS='--grep @mobile'
 
 ```bash
 docker rm -fv tripilot-e2e-<run-id>-pg tripilot-e2e-<run-id>-redis
+# 预装镜像模式还会创建以下容器
+docker rm -fv tripilot-e2e-<run-id>-playwright
 ```
 
 报告在 `frontend/test-results/browser-e2e/<run-id>/`：JUnit、HTML、失败 trace/截图/视频、

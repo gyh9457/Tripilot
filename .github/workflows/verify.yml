@@ -209,10 +209,9 @@ jobs:
       - name: Install locked frontend dependencies
         working-directory: frontend
         run: npm ci
-      - name: Install Chromium, WebKit and system dependencies
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium webkit
       - name: Run isolated browser main flow
+        env:
+          E2E_PLAYWRIGHT_CONTAINER: "1"
         run: make verify-e2e
       - name: Upload browser diagnostics
         if: always()
