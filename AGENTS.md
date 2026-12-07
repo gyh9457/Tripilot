@@ -33,14 +33,23 @@ Tripilot 是一个 AI 驱动的旅行规划应用，采用前后端分离架构�
 
 - 为生产服务器生成部署、账号管理或排障命令前，查阅[单机部署文档的私有运行配置](docs/operations/single-host-deployment.md#私有运行配置)，确保 `TRIPILOT_RUNTIME_FILE` 指向目标服务器的实际运行配置路径。
 
-## Git 提交规范
+## Git 规范
+
+### 分支命名
+
+- 统一使用 `<type>/<short-kebab-description>`（全小写英文、连字符分隔），不带个人用户名或 AI 工具前缀。
+  - 示例：`feat/itinerary-export`、`fix/sse-reconnect`、`docs/open-source-readme`、`ci/playwright-cache`
+  - 关联 Issue 时可选带编号：`fix/123-sse-reconnect`
+- `<type>` 与下方 Commit 类型保持一致。
+
+### Commit 规范
 
 遵循 Conventional Commits：
 
 - 格式：`<type>: <subject>`
 - subject 用英文，祈使句，结尾不加句号
 - 不追加 `Co-Authored-By` 尾注
-- **提交前必须等待用户同意，不得自行 commit**
+- **提交与推送前必须等待用户同意，不得自行 commit 或 push**
 
 | 类型 | 用途 |
 |------|------|
@@ -49,6 +58,7 @@ Tripilot 是一个 AI 驱动的旅行规划应用，采用前后端分离架构�
 | `docs` | 文档变更 |
 | `refactor` | 代码重构 |
 | `test` | 测试相关 |
+| `ci` | CI/CD 与工作流配置 |
 | `chore` | 构建、依赖、工具链 |
 
 ## 编码行为准则
