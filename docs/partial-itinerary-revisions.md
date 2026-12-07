@@ -36,7 +36,7 @@
 
 ## 验证与边界
 
-[OpenSpec 验证记录](../openspec/changes/partial-itinerary-revisions/verification.md) 汇总测试、浏览器和迁移证据。[Eval 使用说明](../backend/evals/planning/README.md#8-局部修改契约集partial-revisions-v1) 介绍可控假 LLM/MCP 的局部修改契约集。
+[OpenSpec 验证记录](../openspec/changes/archive/2026-10-20-partial-itinerary-revisions/verification.md) 汇总测试、浏览器和迁移证据。[Eval 使用说明](../backend/evals/planning/README.md#8-局部修改契约集partial-revisions-v1) 介绍可控假 LLM/MCP 的局部修改契约集。
 
 这些测试验证程序边界和固定供应商响应，不等于真实模型质量评估。自然语言范围采用保守解析，无法可靠理解的限定会要求澄清。主观“更轻松”等偏好仍需人工判断；未进行局部与全量的可比性能实验，不声明耗时、Token 或成本优化幅度。没有新增 RAG、Agent 框架、管理后台或额度功能。
 
