@@ -85,13 +85,9 @@ python3 scripts/build-release.py --platform linux/amd64 \
 
 ## 私有运行配置
 
-当前 Tripilot 生产服务器已有运行配置。执行部署、账号管理或排障命令前，设置：
+执行部署、账号管理或排障命令前，先将 `TRIPILOT_RUNTIME_FILE` 指向服务器上的私有运行配置文件（放在仓库 checkout 目录之外）。
 
-```bash
-export TRIPILOT_RUNTIME_FILE=/home/deploy/.config/tripilot/runtime.env
-```
-
-以下为新服务器初始化时的路径示例：
+新服务器初始化路径示例：
 
 ```bash
 # 以下目录在 checkout 之外，路径按宿主权限调整。

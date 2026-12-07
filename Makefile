@@ -4,8 +4,8 @@
 PYTEST_ARGS ?=
 VITEST_ARGS ?=
 
-# 后端只访问国内端点（dashscope / mcp.amap.com）与 localhost，不需要系统 HTTP 代理。
-# 若用户终端导了代理（如 ~/.zshrc 的 Clash 7890）且代理未运行，LLM 调用会 Connection refused。
+# 后端默认访问直连端点与 localhost，不需要系统 HTTP 代理。
+# 若终端环境导出了本地代理且代理未运行，LLM 调用会 Connection refused。
 # 启动后端/worker 时显式清掉代理环境变量，避免继承失效的代理。
 UNPROXY = env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY
 
