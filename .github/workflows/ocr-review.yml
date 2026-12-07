@@ -3,8 +3,38 @@ name: Independent code review (OCR)
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/**"
+      - "backend/migrations/**"
+      - "backend/alembic.ini"
+      - "backend/src/infrastructure/persistence/models.py"
+      - "backend/src/presentation/schemas/**"
+      - "backend/src/presentation/access_boundary.py"
+      - "backend/src/presentation/dependencies.py"
+      - "backend/src/presentation/routes/auth.py"
+      - "backend/src/application/use_cases/auth_use_cases.py"
+      - "backend/src/domain/interfaces/auth.py"
+      - "backend/src/infrastructure/auth/**"
+      - "backend/src/infrastructure/llm/tool_data_authorization.py"
+      - "frontend/src/lib/auth-context.tsx"
+      - "frontend/src/components/layout/auth-guard.tsx"
   push:
     branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "backend/migrations/**"
+      - "backend/alembic.ini"
+      - "backend/src/infrastructure/persistence/models.py"
+      - "backend/src/presentation/schemas/**"
+      - "backend/src/presentation/access_boundary.py"
+      - "backend/src/presentation/dependencies.py"
+      - "backend/src/presentation/routes/auth.py"
+      - "backend/src/application/use_cases/auth_use_cases.py"
+      - "backend/src/domain/interfaces/auth.py"
+      - "backend/src/infrastructure/auth/**"
+      - "backend/src/infrastructure/llm/tool_data_authorization.py"
+      - "frontend/src/lib/auth-context.tsx"
+      - "frontend/src/components/layout/auth-guard.tsx"
   workflow_dispatch:
     inputs:
       base_ref:
