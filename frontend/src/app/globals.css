@@ -163,6 +163,12 @@
 
 @custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
 
+.tripilot-readonly-itinerary {
+  --itinerary-back-height: 3.5rem;
+  --muted-foreground: color-mix(in srgb, var(--foreground) 64%, var(--background));
+  overflow-wrap: anywhere;
+}
+
 @media (width < 48rem) {
   .tripilot-app-shell,
   .tripilot-mobile-menu {
@@ -207,24 +213,30 @@
     padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 
+  .tripilot-app-shell:has(.tripilot-readonly-itinerary) {
+    padding-inline: 0;
+  }
+
   .tripilot-app-shell:has(.tripilot-readonly-itinerary) .tripilot-mobile-navigation {
     display: none;
   }
 
   .tripilot-readonly-itinerary {
-    margin-inline: auto;
-    max-width: 44rem;
-    padding: 0 1rem calc(1rem + env(safe-area-inset-bottom));
-    overflow-wrap: anywhere;
+    --itinerary-back-height: calc(3rem + env(safe-area-inset-top));
+  }
+
+  .tripilot-itinerary-content,
+  .tripilot-itinerary-back {
+    padding-inline: calc(1rem + env(safe-area-inset-left)) calc(1rem + env(safe-area-inset-right));
+  }
+
+  .tripilot-itinerary-content {
+    padding-top: 1rem;
+    padding-bottom: calc(7rem + env(safe-area-inset-bottom));
   }
 
   .tripilot-itinerary-back {
-    position: sticky;
-    top: 0;
-    z-index: 10;
     padding-top: env(safe-area-inset-top);
-    background: color-mix(in srgb, var(--background) 94%, transparent);
-    backdrop-filter: blur(12px);
   }
 
   .tripilot-mobile-home .aui-thread-root {

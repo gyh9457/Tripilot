@@ -1,39 +1,49 @@
+import { BedDouble, Compass, Landmark, MapPin, TrainFront, Utensils } from 'lucide-react';
 import { KnowledgeEvidenceDetails } from '@/components/trips/knowledge-evidence-details';
-import { TripItem } from '@/types';
+import type { TripItem } from '@/types';
 
-const typeIcons: Record<string, string> = {
-  attraction: '🏛',
-  restaurant: '🍽',
-  transport: '🚌',
-  hotel: '🏨',
-  activity: '🎯',
+const itemTypes = new Map([
+  ['attraction', { label: '景点', Icon: Landmark, style: 'bg-blue-50 text-blue-700' }],
+  ['restaurant', { label: '餐饮', Icon: Utensils, style: 'bg-amber-50 text-amber-700' }],
+  ['transport', { label: '交通', Icon: TrainFront, style: 'bg-slate-100 text-slate-700' }],
+  ['hotel', { label: '住宿', Icon: BedDouble, style: 'bg-indigo-50 text-indigo-700' }],
+  ['activity', { label: '体验', Icon: Compass, style: 'bg-emerald-50 text-emerald-700' }],
+]);
+
+const defaultType = {
+  label: '行程',
+  Icon: MapPin,
+  style: 'bg-secondary text-secondary-foreground',
 };
 
-export function TripItemCard({ item, timeline = false }: { item: TripItem; timeline?: boolean }) {
-  const icon = typeIcons[item.type] || '📍';
-  const address = typeof item.location?.address === 'string' ? item.location.address.trim() : '';
+export function TripItemCard({ item }: { item: TripItem }) {
+  const { Icon, label, style } = itemTypes.get(item.type) ?? defaultType;
+  const { address, name } = item.location ?? {};
+  const readableAddress =
+    (typeof address === 'string' && address.trim()) || (typeof name === 'string' && name.trim());
 
   return (
-    <div className={`rounded-lg border bg-card p-3 ${timeline ? 'max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:px-0' : ''}`}>
-      <div className="flex items-start gap-2 max-md:flex-wrap">
-        <span aria-hidden="true" className={`text-lg ${timeline ? 'max-md:hidden' : ''}`}>{icon}</span>
-        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-          <h5 className="font-medium max-md:font-semibold">{item.name}</h5>
-          {item.description && (
-            <p className="mt-0.5 text-sm text-muted-foreground">{item.description}</p>
-          )}
-          <KnowledgeEvidenceDetails item={item} />
-          {item.location && (
-            <p className={`mt-1 text-xs text-muted-foreground ${timeline && !address ? 'max-md:hidden' : ''}`}>
-              📍 {address || JSON.stringify(item.location)}
-            </p>
-          )}
-        </div>
-        {item.start_time && item.end_time && (
-          <span className={`shrink-0 text-xs text-muted-foreground ${timeline ? 'max-md:hidden' : 'max-md:w-full max-md:pl-7'}`}>
-            {item.start_time} - {item.end_time}
+    <div className="flex min-w-0 items-start gap-2.5">
+      <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-xl ${style}`}>
+        <Icon className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1 pt-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h4 className="min-w-0 text-[15px] leading-snug font-semibold text-foreground">{item.name}</h4>
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${style}`}>
+            {label}
           </span>
+        </div>
+        {item.description && (
+          <p className="mt-1.5 text-[13.5px] leading-relaxed text-foreground/72">{item.description}</p>
         )}
+        {readableAddress && (
+          <p className="mt-2 flex items-start gap-1 text-xs text-muted-foreground">
+            <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">{readableAddress}</span>
+          </p>
+        )}
+        <KnowledgeEvidenceDetails item={item} />
       </div>
     </div>
   );
