@@ -481,7 +481,11 @@ test('另一页面退出后受保护请求401清除页面和旧Cookie权限', as
   await page.getByRole('button', { name: '设置' }).click();
   await page.getByRole('menuitem', { name: '退出登录' }).click();
   await expect(page).toHaveURL(/\/login$/);
-  const unauthorized = other.waitForResponse((response) => response.url().endsWith('/usage/me') && response.status() === 401);
+  const unauthorized = other.waitForResponse(
+    (response) =>
+      (response.url().endsWith('/usage/me') || response.url().endsWith('/internal/knowledge-evals/access')) &&
+      response.status() === 401,
+  );
   await other.getByRole('button', { name: '设置' }).click();
   await unauthorized;
   await expect(other).toHaveURL(/\/login$/);
