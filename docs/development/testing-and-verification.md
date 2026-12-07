@@ -28,9 +28,12 @@ npm run test:watch  # 监听模式
 
 ## 交付验证基线
 
-推送到 `main` 会自动触发 GitHub Actions 的 `Delivery verification`，也可以通过 Actions 页面的 **Run workflow** 手动运行。相对上一次成功验证的推送，纯文档、OpenSpec 或根目录代理指南变更会跳过生产镜像构建。
+推送到 `main` 会自动触发 GitHub Actions 的 `Delivery verification`，也可以通过 Actions 页面的 **Run workflow** 手动运行（手动运行始终执行全量检查）。`change-scope` 会以最近一次成功的 `main` 推送为基线，通过 `scripts/ci_scope.py` 按变更路径分流：
 
-后端、前端、浏览器 E2E 和生产部署验证 job 并行执行；`verification` 只有在四项都成功时通过，可作为合并检查。CI 使用 Ubuntu 26.04、Python 3.14、uv 0.9.30、Node.js 24.12.0、PostgreSQL 16 及 Redis 7；依赖缓存按锁文件区分，执行锁文件一致性检查，不复用开发者的 `.env`、证书或数据库。
+- 纯文档、OpenSpec、代理指南或元信息（`docs/`、`openspec/`、`.agents/`、`LICENSE`、`GLOSSARY.md` 及各目录 `README.md` / `AGENTS.md` / `CLAUDE.md`）会跳过全部测试与生产镜像构建。
+- 仅前端变更跳过 `backend` 和 `concurrency-verification`；仅后端变更跳过 `frontend`；仅 `Makefile` 或纯测试文件变更按需运行对应测试并跳过生产镜像构建；未识别路径默认全量执行。
+
+命中的后端、前端、浏览器 E2E、并发验证和生产部署验证 job 并行执行；`verification` 核对所有被调度项均成功且未调度项为跳过后通过，可作为合并检查。CI 使用 Ubuntu 26.04、Python 3.14、uv 0.9.30、Node.js 24.12.0、PostgreSQL 16 及 Redis 7；依赖缓存按锁文件区分，执行锁文件一致性检查，不复用开发者的 `.env`、证书或数据库。
 
 ### 本地复查（与 CI 同口径）
 
