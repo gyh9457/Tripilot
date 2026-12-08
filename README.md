@@ -7,9 +7,7 @@ AI 驱动的对话式旅行规划应用，基于 Next.js 与 FastAPI（DDD 四�
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-336791?logo=postgresql&logoColor=white)
 
-<!-- TODO: 录制演示 GIF 后取消下方注释并替换为实际文件（建议放在 docs/assets/demo.gif）
 ![Tripilot Demo](docs/assets/demo.gif)
--->
 
 ## 核心特性
 
