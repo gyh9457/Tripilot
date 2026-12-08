@@ -373,6 +373,34 @@ jobs:
               -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
               -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
               "deploy@$SSH_HOST" "tripilot-build-release $GITHUB_SHA"
+      - name: Notify Orca release bot
+        shell: bash
+        env:
+          ORCA_WEBHOOK_URL: ${{ secrets.TRIPILOT_ORCA_RELEASE_WEBHOOK_URL }}
+          COMMIT_SHA: ${{ github.sha }}
+          REPO_NAME: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ -z "$ORCA_WEBHOOK_URL" ]]; then
+            echo "TRIPILOT_ORCA_RELEASE_WEBHOOK_URL is not configured; skipping Orca release bot notification."
+            exit 0
+          fi
+          subject=$(git show -s --format=%s "$COMMIT_SHA")
+          payload=$(SUBJECT="$subject" python3 - <<'PY'
+          import json, os
+          print(json.dumps({
+              "event": "release_candidate_ready",
+              "repository": os.environ["REPO_NAME"],
+              "sha": os.environ["COMMIT_SHA"],
+              "commit_subject": os.environ["SUBJECT"],
+              "candidate_dir": f"/srv/tripilot/releases/{os.environ['COMMIT_SHA']}",
+              "workflow_run_url": os.environ["RUN_URL"],
+          }))
+          PY
+          )
+          curl --fail-with-body --silent --show-error --max-time 15 \
+            -X POST -H "Content-Type: application/json" \
+            --data "$payload" "$ORCA_WEBHOOK_URL" >/dev/null
       - name: Summarize the built candidate
         shell: bash
         run: |
