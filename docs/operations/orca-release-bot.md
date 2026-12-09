@@ -50,6 +50,14 @@ tripilot-release-ctl diagnose
 
 确认输出 JSON 中 `"status": "ok"`。
 
+如果生产服务器已配置 PostgreSQL 每日备份，以 `deploy` 用户安装定时脚本。原有 cron 仍执行 `/usr/bin/python3 /home/deploy/.config/tripilot/backup-daily.py`，失败通知继续使用同目录下已配置的 `backup_mail.py`。
+
+```bash
+install -m 0600 scripts/backup-daily.py /home/deploy/.config/tripilot/backup-daily.py
+```
+
+定时脚本持有发布锁，从 `/srv/tripilot/state/current.json` 读取当前版本，核对发布清单和运行镜像，然后在该版本的临时 worktree 中执行备份。可用 `journalctl -t tripilot-backup` 核对执行结果。
+
 ---
 
 ## 二、在 Orca 中创建 Bot 与 Webhook

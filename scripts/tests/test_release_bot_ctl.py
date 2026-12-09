@@ -8,11 +8,16 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "release-bot-ctl.py"
 spec = importlib.util.spec_from_file_location("release_bot_ctl", SCRIPT)
 ctl_mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ctl_mod)
+
+backup_spec = importlib.util.spec_from_file_location("backup_daily", SCRIPT.with_name("backup-daily.py"))
+backup_mod = importlib.util.module_from_spec(backup_spec)
+backup_spec.loader.exec_module(backup_mod)
 
 
 class ReleaseBotCtlTests(unittest.TestCase):
@@ -181,6 +186,45 @@ else:
 
         # Verify all temporary worktrees were cleaned up
         self.assertEqual(self.git(self.repo, "worktree", "list").count("\n"), 0)
+
+    def test_daily_backup_uses_active_revision_after_deploy_worktree_is_removed(self):
+        self.run_cli("init", "--sha", self.sha_v1)
+        self.assertEqual(self.run_cli("deploy", self.sha_v2)[0], 0)
+        deleted_config = self.state_dir / ".worktree-removed/source/deploy/compose.production.yml"
+        self.assertFalse(deleted_config.exists())
+        controller = {
+            **vars(ctl_mod),
+            "DEFAULT_REPOSITORY": self.repo,
+            "DEFAULT_RELEASE_ROOT": self.releases,
+            "DEFAULT_STATE_DIR": self.state_dir,
+            "DEFAULT_BACKUP_ROOT": self.backup_root,
+            "DEFAULT_RUNTIME_FILE": self.runtime,
+            "DEFAULT_PROJECT": "tripilot-test",
+        }
+        images = {"api": self.backend_v2, "worker": self.backend_v2, "frontend": self.frontend_v2}
+
+        def inspect(args, timeout=15):
+            service = args[-1].removeprefix("tripilot-test-").removesuffix("-1")
+            fields = ["true", images[service], "tripilot-test", service]
+            if "project.config_files" in args[-2]:
+                fields.append(str(deleted_config))
+            return "|".join(fields)
+
+        self.events_log.unlink()
+        with patch("runpy.run_path", return_value=controller), patch.object(
+            backup_mod, "command", side_effect=inspect
+        ):
+            self.assertEqual(
+                backup_mod.backup(),
+                f"created revision={self.sha_v2} backup_id=backup-{self.sha_v2[:8]}",
+            )
+            self.assertEqual(self.events_log.read_text().splitlines(), [f"ops:backup:{self.sha_v2}"])
+            self.assertEqual(self.git(self.repo, "worktree", "list").count("\n"), 0)
+
+            self.events_log.unlink()
+            images["frontend"] = self.frontend_v1
+            self.assertRaisesRegex(RuntimeError, "images do not match", backup_mod.backup)
+            self.assertFalse(self.events_log.exists())
 
     def test_deploy_requires_approval_when_migrations_change(self):
         self._write_release(self.sha_v2, self.backend_v2, self.frontend_v2, ["head_b"])
